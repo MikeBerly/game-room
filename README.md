@@ -8,7 +8,17 @@ dress up, the number, letter and puzzle games, and the games to play together on
 - **Grown-up settings** (⚙️, behind a sum): add, edit, reorder or remove players; sounds and spoken
   instructions per device; sign out.
 - **Syncing** uses the same Firebase project and sign-in as the Sticker Board (`firebase-config.js`).
-  Players and progress backups are small records in `families/family/live/…`.
+  The games' records (players, progress backups, playing together) live in the family's **Game Club**,
+  `clubs/{clubId}/live/…`. The first family device to open the Game Room makes the club and copies in the
+  records from before it (`families/family/live/…`).
+- **Friends' devices:** ⚙️ Settings → 👫 Friends' devices has a join link to send to a friend's grown-up.
+  Their device picks a name and picture and asks to join (no email or password); a grown-up here taps
+  Approve. An approved device sees only its own player, plays together with everyone, and can never reach
+  the Sticker Board. Remove a device there at any time.
+- **Firebase setup for friends' devices** (one time): Authentication → Sign-in method → turn on
+  **Anonymous**; and publish the Game Club rules (in the Sticker Board folder's `firestore.rules`, which
+  stays off GitHub because it holds the parents' emails). Until then, everything works as before, minus
+  friends' devices.
 
 ## Files
 

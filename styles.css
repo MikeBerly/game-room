@@ -990,3 +990,15 @@ input[type='color'] { width: 64px; height: 48px; border: 2px solid var(--line); 
 }
 .together-tile b { display: block; font-size: 26px; }
 .together-tile small { display: block; font-size: 17px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+/* ---------- Game Room: friends' devices ---------- */
+.gr-notice { display: block; margin: 4px auto 16px; max-width: 700px; padding: 14px 20px; border-radius: 20px; background: #fff4d6; border: 3px solid #f5a524; font-size: 20px; font-weight: 800; text-align: center; }
+.join-link { display: flex; gap: 8px; align-items: center; margin: 10px 0 4px; }
+.join-link input { font-size: 15px; }
+.gr-settings h3 { margin: 18px 0 4px; font-size: 19px; }
+.join-card { width: min(520px, 100%); }
+.join-card .player-edit { text-align: left; }
+.small-print { font-size: 15px; margin-top: 14px; }
+.small-print .link { font-size: 15px; }
+.wiggle { animation: gr-wiggle 1.6s ease-in-out infinite; display: inline-block; }
+@keyframes gr-wiggle { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }

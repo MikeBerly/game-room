@@ -1,6 +1,12 @@
 /*
  * app.js — the Game Room: pick who's playing, then play.
  *
+ * Two kinds of device:
+ *   family   signed in with the family's email and password: sees every player, manages players, and
+ *            approves friends' devices (⚙️ Settings → Friends' devices).
+ *   guest    a friend's device: opened the family's join link (?join={clubId}), asked to join with its own
+ *            player, and a grown-up approved it. Sees only its own player(s), but plays together with everyone.
+ *
  * Routes:
  *   #/                    Who's playing? (the players)
  *   #/p/{id}/play         that player's games (games.js draws every screen under #/p/…)
@@ -24,12 +30,20 @@ const SOUND_KEY = 'gameRoom.sound';
 
 let players = []; // [{ id, name, avatar, color, sticker, fish, order }]
 let heard = false; // the player list has loaded
+let guest = false; // this is a friend's device (see the top of this file)
+let club = null; // the Game Club's document: { members: { [deviceUid]: { name, players, at } } }
+let clubError = null; // family: the Game Club couldn't open (its Firebase rules aren't published yet)
+let requests = []; // family: friends' devices asking to join
 
 /* ---------- helpers ---------- */
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const playerById = (id) => players.find((p) => p.id === id);
+// The players to pick from on this device: all of them, or a friend's device's own.
+const myPlayers = () => (guest ? players.filter((p) => club?.members?.[store.auth.user?.uid]?.players?.includes(p.id)) : players);
+const waiting = () => requests.filter((r) => r.status === 'waiting');
+const joinLink = () => `${location.origin}${location.pathname}?join=${encodeURIComponent(store.club.id || '')}`;
 const playerHref = (p, sub = '') => `#/p/${encodeURIComponent(p.id)}${sub ? '/' + sub : ''}`;
 const soundOn = () => device.get(SOUND_KEY) !== false;
 
@@ -201,7 +215,7 @@ function topbar(left, title, right = '') {
 const back = (href, label) => `<a class="btn ghost back" href="${href}">‹ ${esc(label)}</a>`;
 
 function homeView() {
-  const cards = players
+  const cards = myPlayers()
     .map(
       (p) => `<a class="player-card" href="${playerHref(p, 'play')}" style="--kid:${esc(p.color)}">
         <span class="player-avatar">${esc(p.avatar)}</span>
@@ -212,13 +226,69 @@ function homeView() {
   return (
     topbar('', '🎮 Game Room', '<a class="icon-btn" href="#/settings" aria-label="Grown-up settings">⚙️</a>') +
     `<main class="players">
-      ${cards ? `<h2 class="players-ask">Who's playing?</h2><div class="player-grid">${cards}</div>` : `<p class="empty">${heard ? 'Tap ⚙️ to add a player.' : 'Loading…'}</p>`}
+      ${
+        !guest && waiting().length
+          ? `<a class="gr-notice" href="#/settings">🔔 ${esc(waiting().map((r) => r.name).join(' and '))} ${waiting().length > 1 ? 'want' : 'wants'} to join. Grown-ups: tap here.</a>`
+          : ''
+      }
+      ${cards ? `<h2 class="players-ask">Who's playing?</h2><div class="player-grid">${cards}</div>` : `<p class="empty">${!heard ? 'Loading…' : guest ? 'Getting your player ready…' : 'Tap ⚙️ to add a player.'}</p>`}
     </main>`
   );
 }
 
 let editing = null; // settings: the player being edited (a copy), or null
+function friendsPanel() {
+  if (clubError)
+    return `<section class="panel"><h2>👫 Friends' devices</h2>
+      <p class="hint">Not switched on yet: the Game Club needs its Firebase rules published first.</p></section>`;
+  if (!store.club?.id) return '';
+  const row = (r, btns) => `<div class="player-row" style="--kid:${esc(r.color || '#8b5cf6')}">
+      <span class="player-avatar sm">${esc(r.avatar || '🙂')}</span><b>${esc(r.name)}</b><span class="row-btns">${btns}</span></div>`;
+  const asking = waiting()
+    .map((r) => row(r, `<button class="btn go small" data-act="approve" data-uid="${esc(r.uid)}">Approve</button><button class="btn ghost small" data-act="decline" data-uid="${esc(r.uid)}">Decline</button>`))
+    .join('');
+  const devices = Object.entries(club?.members || {})
+    .map(([u, m]) => {
+      const p = playerById(m.players?.[0]) || {};
+      return row({ name: m.name, avatar: p.avatar, color: p.color }, `<button class="btn ghost small" data-act="remove-device" data-uid="${esc(u)}">Remove</button>`);
+    })
+    .join('');
+  return `<section class="panel">
+    <h2>👫 Friends' devices</h2>
+    <p class="hint">Send this link to a friend's grown-up. Their device asks to join with a player of its own, and you approve it here.
+      Friends' devices only see the games, never the Sticker Board.</p>
+    <div class="join-link">
+      <input class="field wide" readonly value="${esc(joinLink())}">
+      <button class="btn ghost small" data-act="copy-link">Copy</button>
+      ${navigator.share ? '<button class="btn ghost small" data-act="share-link">Share</button>' : ''}
+    </div>
+    ${asking ? `<h3>Asking to join</h3><div class="player-rows">${asking}</div>` : ''}
+    <h3>Approved devices</h3>
+    <div class="player-rows">${devices || '<p class="hint">None yet.</p>'}</div>
+  </section>`;
+}
+
+function guestSettingsView() {
+  const mine = myPlayers().map((p) => `${esc(p.avatar)} ${esc(p.name)}`).join(', ');
+  return (
+    topbar(back('#/', 'Players'), '⚙️ Settings') +
+    `<main class="settings gr-settings">
+      <section class="panel">
+        <h2>This device</h2>
+        <label class="check"><input type="checkbox" data-act="sound" ${soundOn() ? 'checked' : ''}> Sounds</label>
+        <label class="check"><input type="checkbox" data-act="speech" ${speechOn() ? 'checked' : ''}> Read instructions out loud</label>
+      </section>
+      <section class="panel">
+        <h2>👫 Joined a friend's Game Room</h2>
+        <p class="hint">This device plays as ${mine || 'its own player'}. Only the family who sent the link can add or remove players.</p>
+        <button class="btn ghost" data-act="leave">Leave this Game Room</button>
+      </section>
+    </main>`
+  );
+}
+
 function settingsView() {
+  if (guest) return guestSettingsView();
   const rows = players
     .map(
       (p, i) => `<div class="player-row" style="--kid:${esc(p.color)}">
@@ -243,6 +313,7 @@ function settingsView() {
           <button class="btn ghost" data-act="import">⭐ Copy from the Sticker Board</button>
         </div>
       </section>
+      ${friendsPanel()}
       <section class="panel">
         <h2>This device</h2>
         <label class="check"><input type="checkbox" data-act="sound" ${soundOn() ? 'checked' : ''}> Sounds</label>
@@ -251,7 +322,7 @@ function settingsView() {
       <section class="panel">
         <h2>Syncing</h2>
         ${
-          store.auth
+          !store.local
             ? `<p class="hint">Signed in as ${esc(user?.email || '…')}. Players and game progress sync between your devices.</p>
                <button class="btn ghost" data-act="signout">Sign out</button>`
             : `<p class="hint">${store.syncUnavailable ? "Sync couldn't start. Connect to the internet and reopen the app." : 'Saving on this device only.'}</p>`
@@ -325,6 +396,53 @@ app.addEventListener('click', async (e) => {
       render();
     }
   } else if (act === 'import') importFromBoard({ ask: true });
+  else if (act === 'approve') {
+    const r = requests.find((x) => x.uid === b.dataset.uid);
+    if (!r) return;
+    b.disabled = true;
+    try {
+      // the friend's player joins the list, then their device is let in
+      if (!playerById(r.playerId)) {
+        const p = { id: r.playerId, name: r.name, avatar: r.avatar || '🙂', color: r.color || COLORS[0], sticker: '⭐' };
+        await savePlayers([...players, p]);
+      }
+      await store.club.approve(r);
+      toast(`✅ ${r.name} can play now.`);
+    } catch (err) {
+      console.error(err);
+      toast("⚠️ That didn't work. Check the internet and try again.");
+    }
+    render();
+  } else if (act === 'decline') {
+    const r = requests.find((x) => x.uid === b.dataset.uid);
+    if (r) await store.club.decline(r).catch((err) => console.error(err));
+    render();
+  } else if (act === 'remove-device') {
+    const m = club?.members?.[b.dataset.uid];
+    if (!m) return;
+    const ok = await confirmDialog(`Remove ${m.name}'s device?`, `That device won't be able to open your Game Room any more. ${m.name} stays in the player list (remove them there too if you like).`, 'Remove', true);
+    if (!ok) return;
+    await store.club.removeMember(b.dataset.uid).catch((err) => (console.error(err), toast("⚠️ That didn't work. Try again.")));
+    render();
+  } else if (act === 'copy-link') {
+    const input = app.querySelector('.join-link input');
+    try {
+      await navigator.clipboard.writeText(input.value);
+      toast('📋 Link copied');
+    } catch {
+      input.select();
+      toast('Select the link and copy it');
+    }
+  } else if (act === 'share-link') {
+    navigator.share({ title: 'Join our Game Room', text: 'Open this to play games with us:', url: joinLink() }).catch(() => {});
+  } else if (act === 'leave') {
+    if (!(await confirmDialog('Leave this Game Room?', "This device won't be able to play there any more, until it asks to join again.", 'Leave', true))) return;
+    await store.club.cancelMyRequest(store.club.id).catch(() => {});
+    device.set(CLUB_KEY, null);
+    await store.auth.signOut();
+    location.hash = '#/';
+    location.reload();
+  }
   else if (act === 'signout') {
     if (!(await confirmDialog('Sign out', 'Sign this device out of the Game Room? Nothing is deleted.', 'Sign out'))) return;
     await store.auth.signOut();
@@ -414,6 +532,7 @@ function showSignIn(message = '', email = '') {
         <button class="btn go wide-btn">Sign in</button>
       </form>
       <button type="button" class="link" id="forgot-pw">Forgot password?</button>
+      <p class="hint small-print">Joining a friend's Game Room? Open the link they sent you.</p>
     </div>
   </main>`;
   const form = document.getElementById('signin-form');
@@ -442,6 +561,154 @@ function showSignIn(message = '', email = '') {
   };
 }
 
+/* ---------- a friend's device: ask to join, wait, then play ---------- */
+const CLUB_KEY = 'gameRoom.club'; // a friend's device: { id } of the club it joined (or is asking to join)
+
+function joinView(id, message = '') {
+  window.__appStarted = true;
+  const pick = joinPick;
+  app.innerHTML = `<main class="signin">
+    <div class="panel signin-card join-card" style="--kid:${esc(pick.color)}">
+      <div class="signin-logo">🎮</div>
+      <h1>Join the Game Room</h1>
+      <p class="hint">A friend invited this device to play games with them. Pick a name and picture, then a grown-up there says yes.</p>
+      <form id="join-form" class="player-edit">
+        <label>Your name<input class="field wide" name="name" maxlength="20" value="${esc(pick.name)}" required></label>
+        <p class="label">Picture</p>
+        <div class="avatar-pick">${AVATARS.map((a) => `<button type="button" class="avatar-btn${a === pick.avatar ? ' on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
+        <p class="label">Color</p>
+        <div class="swatches">${COLORS.map((c) => `<button type="button" class="swatch-btn${c === pick.color ? ' on' : ''}" data-col="${c}" style="background:${c}" aria-label="Color"></button>`).join('')}</div>
+        <p class="err"${message ? '' : ' hidden'}>${esc(message)}</p>
+        <button class="btn go wide-btn">🙋 Ask to join</button>
+      </form>
+      <p class="hint small-print">Grown-ups of this family: <button type="button" class="link" id="family-signin">sign in instead</button></p>
+    </div>
+  </main>`;
+  const form = document.getElementById('join-form');
+  form.onclick = (e) => {
+    const av = e.target.closest('[data-av]')?.dataset.av;
+    const col = e.target.closest('[data-col]')?.dataset.col;
+    if (!av && !col) return;
+    pick.name = form.name.value;
+    if (av) pick.avatar = av;
+    if (col) pick.color = col;
+    joinView(id, message);
+  };
+  document.getElementById('family-signin').onclick = () => showSignIn();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = form.name.value.trim();
+    if (!name) return;
+    const btn = form.querySelector('.wide-btn');
+    btn.disabled = true;
+    btn.textContent = 'Asking…';
+    try {
+      if (!store.auth.user) await store.auth.joinAsGuest();
+      await store.club.requestJoin(id, { name, avatar: pick.avatar, color: pick.color, playerId: uid() });
+      device.set(CLUB_KEY, { id });
+      waitForApproval(id);
+    } catch (err) {
+      console.error(err);
+      joinView(id, /permission|denied/i.test(String(err?.code || err?.message)) ? "That link didn't work. Ask for a new one." : "Couldn't ask right now. Check the internet and try again.");
+    }
+  };
+}
+const joinPick = { name: '', avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)], color: COLORS[Math.floor(Math.random() * COLORS.length)] };
+
+function waitForApproval(id) {
+  window.__appStarted = true;
+  const stop = store.club.watchMyRequest(
+    id,
+    (r) => {
+      if (r?.status === 'approved') {
+        stop?.();
+        startGuest(id);
+      } else if (r?.status === 'declined') {
+        stop?.();
+        app.innerHTML = `<main class="signin"><div class="panel signin-card center">
+          <div class="signin-logo">🙈</div><h1>Not this time</h1>
+          <p class="hint">The grown-up said no. Ask them about it, then try again.</p>
+          <button class="btn go wide-btn" id="again">Ask again</button></div></main>`;
+        document.getElementById('again').onclick = async () => {
+          await store.club.cancelMyRequest(id).catch(() => {});
+          joinView(id);
+        };
+      } else if (!r) {
+        stop?.();
+        joinView(id);
+      } else {
+        app.innerHTML = `<main class="signin"><div class="panel signin-card center">
+          <div class="signin-logo wiggle">⏳</div><h1>Asking to join…</h1>
+          <p class="hint">Waiting for a grown-up there to say yes. The games open by themselves once they do.</p>
+          <button class="btn ghost" id="cancel">Cancel</button></div></main>`;
+        document.getElementById('cancel').onclick = async () => {
+          stop?.();
+          await store.club.cancelMyRequest(id).catch(() => {});
+          device.set(CLUB_KEY, null);
+          joinView(id);
+        };
+      }
+    },
+    (err) => {
+      console.error(err);
+      joinView(id, "Couldn't check right now. Check the internet and try again.");
+    }
+  );
+}
+
+function notConnected(id) {
+  window.__appStarted = true;
+  app.innerHTML = `<main class="signin"><div class="panel signin-card center">
+    <div class="signin-logo">🔌</div><h1>Not connected</h1>
+    <p class="hint">This device can't open that Game Room any more. Ask the family who sent the link.</p>
+    <button class="btn go wide-btn" id="again">Ask to join again</button></div></main>`;
+  document.getElementById('again').onclick = async () => {
+    await store.club.cancelMyRequest(id).catch(() => {});
+    joinView(id);
+  };
+}
+
+function startGuest(id) {
+  guest = true;
+  device.set(CLUB_KEY, { id });
+  store.club.open(id);
+  let first = true;
+  store.club.watch(
+    (c) => {
+      club = c;
+      if (first) {
+        first = false;
+        start();
+      } else render();
+    },
+    (err) => {
+      console.error(err);
+      if (/permission|denied/i.test(String(err?.code || err?.message))) notConnected(id);
+    }
+  );
+}
+
+async function startFamily() {
+  try {
+    await store.club.openFamily();
+    store.club.watch((c) => ((club = c), render()), (err) => console.error(err));
+    store.club.watchRequests(
+      (list) => {
+        const before = waiting().length;
+        requests = list;
+        if (waiting().length > before) chime([880, 1174.66]);
+        render();
+      },
+      (err) => console.error(err)
+    );
+  } catch (err) {
+    // Not switched on yet (Firebase rules) or offline the very first time: keep the family's own records.
+    console.warn('The Game Club is not available; using the family records', err);
+    clubError = err;
+  }
+  start();
+}
+
 let started = false;
 function start() {
   if (started) return;
@@ -454,7 +721,7 @@ function start() {
       heard = true;
       players = sorted(rec?.list);
       // The very first time (no player list anywhere yet): start from the Sticker Board's kids.
-      if (first && !rec?.at && !players.length) await importFromBoard();
+      if (first && !guest && !rec?.at && !players.length) await importFromBoard();
       if (first) games.start(); // stickers sent between devices pop up
       render();
     },
@@ -477,8 +744,33 @@ async function init() {
     navigator.serviceWorker.register('sw.js').catch((err) => console.error('Offline support unavailable', err));
   }
   if (store.syncUnavailable) toast("⚠️ Sync couldn't start. Connect to the internet and reopen the app.");
-  if (store.auth && !(await store.auth.ready())) return showSignIn();
-  start();
+  const joinId = new URLSearchParams(location.search).get('join');
+  const user = await store.auth.ready();
+  if (user && !user.isAnonymous) return startFamily(); // a family device (a join link changes nothing)
+  const mine = device.get(CLUB_KEY)?.id;
+  if (user && mine && (!joinId || joinId === mine)) {
+    // a friend's device that asked before: approved (play), or still waiting
+    let done = false;
+    const stop = store.club.watchMyRequest(
+      mine,
+      (r) => {
+        if (done) return;
+        done = true;
+        setTimeout(() => stop?.(), 0);
+        if (r?.status === 'approved') startGuest(mine);
+        else if (r) waitForApproval(mine);
+        else notConnected(mine);
+      },
+      () => {
+        if (done) return;
+        done = true;
+        startGuest(mine); // can't read the request: try the club itself (it says if not allowed)
+      }
+    );
+    return;
+  }
+  if (joinId) return joinView(joinId);
+  showSignIn();
 }
 
 init();

@@ -3,9 +3,20 @@
  * Used only through store.js. Same Firebase project and sign-in as the Sticker Board.
  *
  * Firestore layout (read/write only what's listed):
- *   families/{FAMILY_ID}               the Sticker Board's document: only READ, once, to start the player list
- *   families/{FAMILY_ID}/live/{name}   small shared records: the player list, game progress backups,
- *                                      and playing together (the same records the Sticker Board's games used)
+ *   families/{FAMILY_ID}                   the Sticker Board's document: only READ, to start the player list
+ *   families/{FAMILY_ID}/live/gameclub     { id }: which Game Club is the family's
+ *   families/{FAMILY_ID}/live/{name}       where the games' records were before the Game Club (copied once)
+ *   clubs/{clubId}                         { members: { [deviceUid]: { name, players: [playerId], at } } }
+ *                                          friends' devices a grown-up approved (only the family can change it)
+ *   clubs/{clubId}/live/{name}             the games' shared records: the player list, progress backups,
+ *                                          playing together. Family and approved devices.
+ *   clubs/{clubId}/requests/{deviceUid}    a friend's device asking to join: { name, avatar, color, playerId,
+ *                                          status: waiting | approved | declined, at }
+ *
+ * Family devices sign in with the family's email and password. A friend's device signs in anonymously
+ * (no email or password): that alone gets it nothing; the rules (firestore.rules, kept off GitHub) only let
+ * it ask to join, and then use the club once a grown-up approves it.
+ * Until the rules for clubs are published, family devices keep using families/{FAMILY_ID}/live as before.
  *
  * The start-up safeguards below (broken offline cache, full iPad, no live connection) are the same as
  * the Sticker Board's firebase-store.js.
@@ -173,7 +184,24 @@ export async function createCloudStore(config, familyId) {
   });
   if (longPoll) console.info('Firestore is using long polling on this device');
   const familyRef = F.doc(db, 'families', familyId);
-  const liveDoc = (name) => F.doc(familyRef, 'live', name);
+  let base = familyRef; // where the live records are: the family's (before the Game Club) or the club's
+  const liveDoc = (name) => F.doc(base, 'live', name);
+  const clubRef = (id) => F.doc(db, 'clubs', id);
+  const requestRef = (id, uid) => F.doc(db, 'clubs', id, 'requests', uid);
+  const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+
+  // The games' records from before the Game Club, copied into it once (never over anything already there).
+  async function copyFromFamily(id) {
+    const players = await F.getDoc(F.doc(familyRef, 'live', 'players'));
+    const ids = Object.keys((players.exists() && players.data().list) || {});
+    const names = ['players', 'jarbest', 'towerbest', 'simonbest', ...ids.flatMap((p) => [`roll-${p}`, `hop-${p}`, `tank-${p}`])];
+    for (const name of names) {
+      const src = await F.getDoc(F.doc(familyRef, 'live', name));
+      if (!src.exists()) continue;
+      const dst = F.doc(clubRef(id), 'live', name);
+      if (!(await F.getDoc(dst)).exists()) await F.setDoc(dst, src.data());
+    }
+  }
 
   const store = {
     name: 'synced',
@@ -196,6 +224,81 @@ export async function createCloudStore(config, familyId) {
       signIn: (email, password) => A.signInWithEmailAndPassword(auth, email.trim(), password),
       signOut: () => A.signOut(auth),
       sendReset: (email) => A.sendPasswordResetEmail(auth, email.trim()),
+      /** A friend's device: signs in with no email or password (gets nothing until a grown-up approves it). */
+      joinAsGuest: () => A.signInAnonymously(auth),
+    },
+
+    /** The Game Club: where the games' records live, and which friends' devices may use them. */
+    club: {
+      id: null,
+      /** Use this club for the live records. */
+      open(id) {
+        this.id = id;
+        base = clubRef(id);
+      },
+      /** Family devices: find (or make) the family's club, copy the old records in once, and use it.
+       *  Throws if clubs aren't allowed yet (rules not published); the family's own records stay in use then. */
+      async openFamily() {
+        const ptr = F.doc(familyRef, 'live', 'gameclub');
+        let id = (await F.getDoc(ptr)).data()?.id;
+        if (!id) {
+          id = await F.runTransaction(db, async (t) => {
+            const cur = await t.get(ptr);
+            if (cur.data()?.id) return cur.data().id;
+            const fresh = 'c' + randomId();
+            t.set(clubRef(fresh), { members: {}, at: Date.now() });
+            t.set(ptr, { id: fresh, at: Date.now() });
+            return fresh;
+          });
+        }
+        const club = await F.getDoc(clubRef(id));
+        if (!club.data()?.copiedAt) {
+          await copyFromFamily(id);
+          await F.setDoc(clubRef(id), { copiedAt: Date.now() }, { merge: true });
+        }
+        this.open(id);
+        return id;
+      },
+      /** The club's document ({ members }), now and whenever it changes. */
+      watch(cb, onError) {
+        return F.onSnapshot(clubRef(this.id), (s) => cb(s.exists() ? s.data() : null), (err) => onError?.(err));
+      },
+      /** Family: friends' devices asking to join. cb([{ uid, name, avatar, color, playerId, status, at }]) */
+      watchRequests(cb, onError) {
+        return F.onSnapshot(
+          F.collection(clubRef(this.id), 'requests'),
+          (q) => cb(q.docs.map((d) => ({ uid: d.id, ...d.data() }))),
+          (err) => onError?.(err)
+        );
+      },
+      /** Family: let a device in, with its player. */
+      async approve(r) {
+        const b = F.writeBatch(db);
+        b.update(clubRef(this.id), { [`members.${r.uid}`]: { name: r.name, players: [r.playerId], at: Date.now() } });
+        b.set(requestRef(this.id, r.uid), { status: 'approved' }, { merge: true });
+        await b.commit();
+      },
+      decline(r) {
+        return F.setDoc(requestRef(this.id, r.uid), { status: 'declined' }, { merge: true });
+      },
+      /** Family: stop a device from using the club. */
+      async removeMember(uid) {
+        const b = F.writeBatch(db);
+        b.update(clubRef(this.id), { [`members.${uid}`]: F.deleteField() });
+        b.delete(requestRef(this.id, uid));
+        await b.commit();
+      },
+      /** A friend's device: ask to join club `id`. */
+      requestJoin(id, info) {
+        return F.setDoc(requestRef(id, auth.currentUser.uid), { ...info, status: 'waiting', at: Date.now() });
+      },
+      /** A friend's device: its own request, now and whenever it changes (null once removed). */
+      watchMyRequest(id, cb, onError) {
+        return F.onSnapshot(requestRef(id, auth.currentUser.uid), (s) => cb(s.exists() ? s.data() : null), (err) => onError?.(err));
+      },
+      cancelMyRequest(id) {
+        return F.deleteDoc(requestRef(id, auth.currentUser.uid));
+      },
     },
 
     live: {

@@ -6,12 +6,17 @@
  *                    live.update(name, fields)     -> Promise          deep-merges fields into the record
  *                    live.reset(name, record)      -> Promise          replaces the record
  *                    live.shared                   true when records sync between devices
- *   store.auth     sign in/out (only when syncing; null otherwise)
+ *   store.auth     sign in/out: ready(), user ({ uid, isAnonymous, email }), signIn, signOut, sendReset,
+ *                  joinAsGuest() (a friend's device: no email or password)
+ *   store.club     the Game Club (see cloud.js): open(id), openFamily(), watch(cb), watchRequests(cb),
+ *                  approve(r), decline(r), removeMember(uid), requestJoin(id, info), watchMyRequest(id, cb),
+ *                  cancelMyRequest(id)
  *   store.boardKids()  -> Promise<kids[]>   the Sticker Board's kids, to start the player list from
  *   device         small saves that stay on this device: device.get(name), device.set(name, value)
  *
  * Which store is used:
- *   - firebase-config.js has no config  -> this device only (records shared between tabs, for testing)
+ *   - firebase-config.js has no config  -> this device only (records shared between tabs, for testing).
+ *                                          A tab opened with ?join=… plays a friend's device.
  *   - firebase-config.js has a config   -> syncs through Firebase (cloud.js)
  *
  * Saved names on this device start with "stickerBoard." on purpose: the Game Room lives on the same web
@@ -48,11 +53,12 @@ export const device = {
 };
 
 // Records for a store without sync: shared between tabs on this device only.
-function localLive() {
-  const LIVE = PREFIX + 'live.';
+function localLive(baseOf = () => '') {
+  const ROOT = PREFIX + 'live.';
+  const key = (name) => ROOT + baseOf() + name;
   const read = (name) => {
     try {
-      return JSON.parse(localStorage.getItem(LIVE + name) || '{}');
+      return JSON.parse(localStorage.getItem(key(name)) || '{}');
     } catch {
       return {};
     }
@@ -60,10 +66,10 @@ function localLive() {
   const listeners = new Map();
   const emit = (name) => listeners.get(name)?.forEach((cb) => cb(read(name)));
   window.addEventListener('storage', (e) => {
-    if (e.key?.startsWith(LIVE)) emit(e.key.slice(LIVE.length));
+    if (e.key?.startsWith(ROOT + baseOf())) emit(e.key.slice((ROOT + baseOf()).length));
   });
   const write = (name, rec) => {
-    localStorage.setItem(LIVE + name, JSON.stringify(rec));
+    localStorage.setItem(key(name), JSON.stringify(rec));
     emit(name);
   };
   return {
@@ -83,12 +89,128 @@ function localLive() {
   };
 }
 
+/*
+ * The Game Club without sync, for testing on one computer: the same calls as cloud.js, kept in this
+ * browser. Each tab is a device: a tab opened with ?join=… is a friend's device, any other tab the family's.
+ */
+function localClub(state) {
+  const K = (k) => PREFIX + 'club.' + k;
+  const get = (k, d = null) => {
+    try {
+      return JSON.parse(localStorage.getItem(K(k))) ?? d;
+    } catch {
+      return d;
+    }
+  };
+  const set = (k, v) => {
+    localStorage.setItem(K(k), JSON.stringify(v));
+    window.dispatchEvent(new StorageEvent('storage', { key: K(k) }));
+  };
+  const follow = (k, read, cb) => {
+    const h = (e) => e.key === K(k) && cb(read());
+    window.addEventListener('storage', h);
+    setTimeout(() => cb(read()), 0);
+    return () => window.removeEventListener('storage', h);
+  };
+  const uid = () => state.user?.uid;
+  return {
+    id: null,
+    open(id) {
+      this.id = id;
+      state.base = id + '.';
+    },
+    async openFamily() {
+      let id = get('family');
+      if (!id) {
+        id = 'c' + Math.random().toString(36).slice(2, 12);
+        set(id, { members: {}, at: Date.now() });
+        set('family', id);
+        // copy the records from before the club
+        for (const [k, v] of Object.entries(localStorage)) {
+          if (k.startsWith(PREFIX + 'live.') && !k.slice((PREFIX + 'live.').length).startsWith('c')) {
+            localStorage.setItem(PREFIX + 'live.' + id + '.' + k.slice((PREFIX + 'live.').length), v);
+          }
+        }
+      }
+      this.open(id);
+      return id;
+    },
+    watch(cb, onError) {
+      const id = this.id;
+      return follow(id, () => get(id), (c) => {
+        if (state.user?.isAnonymous && !c?.members?.[uid()]) return onError?.(Object.assign(new Error('not a member'), { code: 'permission-denied' }));
+        cb(c);
+      });
+    },
+    watchRequests(cb) {
+      const id = this.id;
+      return follow(id + '.requests', () => Object.entries(get(id + '.requests', {})).map(([u, r]) => ({ uid: u, ...r })), cb);
+    },
+    async approve(r) {
+      const c = get(this.id, { members: {} });
+      c.members[r.uid] = { name: r.name, players: [r.playerId], at: Date.now() };
+      set(this.id, c);
+      const q = get(this.id + '.requests', {});
+      q[r.uid] = { ...q[r.uid], status: 'approved' };
+      set(this.id + '.requests', q);
+    },
+    async decline(r) {
+      const q = get(this.id + '.requests', {});
+      q[r.uid] = { ...q[r.uid], status: 'declined' };
+      set(this.id + '.requests', q);
+    },
+    async removeMember(u) {
+      const c = get(this.id, { members: {} });
+      delete c.members[u];
+      set(this.id, c);
+      const q = get(this.id + '.requests', {});
+      delete q[u];
+      set(this.id + '.requests', q);
+    },
+    async requestJoin(id, info) {
+      if (!get(id)) throw Object.assign(new Error('no such club'), { code: 'permission-denied' });
+      const q = get(id + '.requests', {});
+      q[uid()] = { ...info, status: 'waiting', at: Date.now() };
+      set(id + '.requests', q);
+    },
+    watchMyRequest(id, cb) {
+      return follow(id + '.requests', () => get(id + '.requests', {})[uid()] || null, cb);
+    },
+    async cancelMyRequest(id) {
+      const q = get(id + '.requests', {});
+      delete q[uid()];
+      set(id + '.requests', q);
+    },
+  };
+}
+
 function localStore() {
   navigator.storage?.persist?.().catch(() => {});
+  // This tab's pretend sign-in: the family's, or (opened with ?join=…) a friend's device.
+  const guestTab = new URLSearchParams(location.search).has('join') || sessionStorage.getItem('gr.guestUid');
+  const state = { base: '', user: null };
+  if (!guestTab) state.user = { uid: 'family', isAnonymous: false, email: 'this device' };
+  else if (sessionStorage.getItem('gr.guestUid')) state.user = { uid: sessionStorage.getItem('gr.guestUid'), isAnonymous: true };
   return {
     name: 'this device',
-    auth: null,
-    live: localLive(),
+    local: true,
+    auth: {
+      ready: async () => state.user,
+      get user() {
+        return state.user;
+      },
+      async joinAsGuest() {
+        const u = 'g' + Math.random().toString(36).slice(2, 10);
+        sessionStorage.setItem('gr.guestUid', u);
+        state.user = { uid: u, isAnonymous: true };
+      },
+      async signOut() {
+        sessionStorage.removeItem('gr.guestUid');
+        state.user = guestTab ? null : state.user;
+      },
+    },
+    club: localClub(state),
+    live: localLive(() => state.base),
     async boardKids() {
       try {
         return JSON.parse(localStorage.getItem(BOARD_KEY) || 'null')?.kids || [];
