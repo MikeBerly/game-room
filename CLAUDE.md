@@ -1,0 +1,4 @@
+- Save and load data only through `store.js`; never touch storage directly from new code (the games copied from the Sticker Board still do, as they did there).
+- Keep the `stickerBoard.` prefix on saved names: the Game Room shares a web address with the Sticker Board, which is how existing game progress carries over.
+- Never upload `firestore.rules` or anything holding a parent's email: the repo is public.
+- Exclude the `.claude` folder when copying this project's files anywhere.
