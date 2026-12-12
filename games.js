@@ -202,11 +202,20 @@ export function createGames(ctx) {
       if (TOGETHER[r.arg]) return TOGETHER[r.arg](kid);
       return together(kid);
     }
-    if (r.sub === 'game' && GAMES[r.arg]) return GAMES[r.arg].run(kid);
+    if (r.sub === 'game' && GAMES[r.arg]) {
+      played(kid, r.arg);
+      return GAMES[r.arg].run(kid);
+    }
     location.hash = kidHref(kid, 'play');
   }
 
-  /* ---------- the Play menu ---------- */
+  /* ---------- the games menu ---------- */
+  // The last few games each player opened on this device, for "Play again".
+  const RECENT = 4;
+  const recent = (kid) => (device.get(`recent.${kid.id}`) || []).filter((id) => GAMES[id]).slice(0, RECENT);
+  const played = (kid, id) => device.set(`recent.${kid.id}`, [id, ...recent(kid).filter((x) => x !== id)].slice(0, RECENT));
+  const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+
   function menu(kid) {
     const tile = (href, emoji, name, extra = '') =>
       `<a class="fun-tile" href="${href}" ${extra}><span class="fun-emoji">${emoji}</span><span>${name}</span></a>`;
@@ -216,13 +225,20 @@ export function createGames(ctx) {
       `${esc(kid.avatar)} ${esc(kid.name)}`,
       '#/',
       'Players',
-      `<div class="fun-tiles big">
+      `${recent(kid).length ? `<h2 class="fun-h">🕹️ Play again</h2><div class="fun-tiles">${games(recent(kid))}</div>` : ''}
+      ${
+        canTogether(kid)
+          ? `<a class="fun-tile together-tile" href="${kidHref(kid, 'together')}"><span class="fun-emoji">🤝</span>
+              <span><b>Play together</b><small>Games for two devices, with ${esc(namesOf(others(kid).map((k) => k.name)))}</small></span></a>`
+          : ''
+      }
+      <h2 class="fun-h">🌟 Big games</h2>
+      <div class="fun-tiles big">
         ${tile(kidHref(kid, 'game/tank'), '🐠', 'My fish tank')}
         ${tile(kidHref(kid, 'game/dressup'), '👗', 'Dress up')}
         ${tile(kidHref(kid, 'game/fishrace'), '🏁', 'Fish race')}
         ${tile(kidHref(kid, 'game/roll'), '🟠', 'Roll Along')}
         ${tile(kidHref(kid, 'game/fruithop'), '🍎', 'Fruit Hop')}
-        ${canTogether(kid) ? tile(kidHref(kid, 'together'), '🤝', 'Play together') : ''}
       </div>
       <h2 class="fun-h">🔢 Numbers</h2>
       <div class="fun-tiles">${games(['count', 'fill', 'more', 'pop', 'add'])}</div>
@@ -255,7 +271,7 @@ export function createGames(ctx) {
       kid,
       `${GAMES[id].emoji} ${GAMES[id].name}`,
       kidHref(kid, 'play'),
-      'Play',
+      'Games',
       `<div class="fun-finish">
         <div class="fun-star">🌟</div>
         <h2>Great job, ${esc(kid.name)}!</h2>
@@ -295,7 +311,7 @@ export function createGames(ctx) {
         kid,
         `${GAMES[id].emoji} ${GAMES[id].name}`,
         kidHref(kid, 'play'),
-        'Play',
+        'Games',
         `${dots(n)}
         <div class="q-scene">${q.scene || ''}</div>
         <div class="q-choices ${q.choiceClass || ''}">${q.choices
@@ -509,7 +525,7 @@ export function createGames(ctx) {
         kid,
         '🫙 Fill the jar',
         kidHref(kid, 'play'),
-        'Play',
+        'Games',
         `${dots(n)}
         <div class="fill-goal">Put <b>${target}</b> in the jar</div>
         <div class="fill-row">
@@ -567,7 +583,7 @@ export function createGames(ctx) {
       kid,
       '🫧 Pop the bubbles',
       kidHref(kid, 'play'),
-      'Play',
+      'Games',
       `<div class="pop-next">Find <b>1</b></div>
       <div class="pop-field">${cells
         .map((cell, i) => {
@@ -665,7 +681,7 @@ export function createGames(ctx) {
       kid,
       '🤝 Play together',
       kidHref(kid, 'play'),
-      'Play',
+      'Games',
       `<div class="together-status"></div>
       <div class="pals">${friendsHTML(kid, here)}</div>
       <div class="fun-tiles big">
@@ -733,7 +749,7 @@ export function createGames(ctx) {
     every,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     kids: () => ctx.data().kids,
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Play', body),
+    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
   });
 
   // Roll Along: roll a ball along a sky track without falling off (roll.js).
@@ -745,7 +761,7 @@ export function createGames(ctx) {
     others,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     playHref: (kid) => kidHref(kid, 'play'),
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Play', body),
+    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
   });
 
   // Fruit Hop: a runner who jumps over fruit (hop.js).
@@ -758,10 +774,10 @@ export function createGames(ctx) {
     device,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     playHref: (kid) => kidHref(kid, 'play'),
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Play', body),
+    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
   });
 
-  const DRESSUP = dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Play', body) });
+  const DRESSUP = dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body) });
 
   const TOGETHER = togetherGames({
     app,
@@ -782,7 +798,7 @@ export function createGames(ctx) {
     PRESENCE_MS,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     shell: (kid, title, body) => shell(kid, title, kidHref(kid, 'together'), 'Together', body),
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Play', body),
+    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
     freshHere,
     syncProblem: () => !!store.disconnected,
     forced: () => Date.now() < forceUntil,

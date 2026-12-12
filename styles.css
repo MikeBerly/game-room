@@ -982,3 +982,11 @@ input[type='color'] { width: 64px; height: 48px; border: 2px solid var(--line); 
 .avatar-btn.on { border-color: var(--ink); background: #f3edff; }
 .player-edit .swatches { gap: 10px; }
 .grow { flex: 1; }
+
+/* ---------- Game Room: games menu ---------- */
+.fun-tile.together-tile {
+  flex-direction: row; justify-content: flex-start; gap: 18px; padding: 18px 24px; text-align: left; min-height: 0;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--kid) 22%, white), #fff);
+}
+.together-tile b { display: block; font-size: 26px; }
+.together-tile small { display: block; font-size: 17px; color: var(--muted); font-weight: 600; margin-top: 2px; }
