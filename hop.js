@@ -1147,6 +1147,7 @@ export function hopGame(k) {
       const dist = Math.floor(run.x), mode = run.mode.id, old = saved.best[mode];
       const isBest = !old || dist > old;
       if (isBest) saved.best[mode] = dist;
+      k.report?.(kid, 'hop', dist); // this week's challenge
       const before = saved.berries;
       saved.berries += run.berries;
       saved.runs++;

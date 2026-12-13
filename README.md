@@ -1,7 +1,8 @@
 # 🎮 Game Room
 
 The kids' games, moved out of the Sticker Board into their own app: Roll Along, Fruit Hop, the fish tank,
-dress up, the number, letter and puzzle games, and the games to play together, two or more kids each on their own device.
+dress up, the number, letter and puzzle games, the games to play together (two or more kids each on their own device,
+at the same time or by turns), a shared garden, and a weekly challenge.
 
 - **Who's playing?** Each player has their own progress. Players are separate from the Sticker Board's
   kids; the first time, the list starts from them (same ids, so their game progress comes along).
@@ -28,6 +29,9 @@ dress up, the number, letter and puzzle games, and the games to play together, t
 | `store.js`, `cloud.js` | where things are saved (this device, or Firebase) |
 | `games.js` | the games menu and the small games |
 | `roll.js`, `roll-tracks.js`, `hop.js`, `tank.js`, `dressup.js`, `together.js`, `together2.js`, `ispy.js`, `race.js`, `fish.js` | the bigger games (unchanged from the Sticker Board) |
+| `together3.js` | Draw & guess (alone: Peekaboo pictures), Four in a row and Treasure Island: play live or by turns |
+| `garden.js` | 🌷 Our garden: one garden the whole Game Club grows together over days |
+| `trophies.js` | 🏆 a weekly challenge for everyone in the Game Club, and a trophy shelf |
 | `sw.js`, `manifest.webmanifest`, `icon*` | home-screen app and offline support |
 
 ## Testing on this computer

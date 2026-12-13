@@ -879,6 +879,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
       if (rec.over && cheered !== rec.id) {
         cheered = rec.id;
         const h = height(rec);
+        if ((rec.players || [kid.id]).includes(kid.id)) k.report?.(kid, 'tower', h); // this week's challenge
         const prev = best(rec);
         if (h > prev) {
           if (alone(rec)) saveSoloBest(kid.id, 'tower', h);

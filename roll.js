@@ -10,6 +10,9 @@
  * Each kid's best times, medals, star badges, ghost runs and ball choices are saved on this iPad, and
  * (when sync is on) backed up to Firebase so they come back if the iPad's storage is ever cleared.
  *
+ * Race my friends: a new best time also shares that run as a ghost (one save), so friends can race it on
+ * their own iPads whenever they like. 👻 picks whose ghosts to race. Each track shows a little record board.
+ *
  * Roll together (Play together → Roll Along): everyone rolls the same track at the same time on their own
  * device, as a 🏁 race or a ⭐ team star hunt (a star one player grabs is gone for everyone). See "Roll together".
  *
@@ -453,7 +456,6 @@ export function rollGame(k) {
       if (!it || !isOpen(it)) saved[key] = '';
     }
     let world = saved.world ?? 1;
-    if (saved.ghostOn == null) saved.ghostOn = true;
     let state = 'menu';
 
     /* ---------- backup to Firebase (only adds: best times only ever get better) ---------- */
@@ -498,17 +500,106 @@ export function rollGame(k) {
       }, () => {});
       onCleanup(() => stop?.());
     }
-    // Brothers' and sisters' times on today's track (from their backups).
+    // Friends' best times (from their backups), for the record boards.
     const sibs = {};
     if (live?.shared) {
       for (const o of others(kid)) {
         const stop = live.watch(`roll-${o.id}`, (rec) => {
-          sibs[o.id] = { name: o.name, daily: rec?.daily };
-          if (state === 'menu' && world === 0) renderMenu();
+          sibs[o.id] = { name: o.name, daily: rec?.daily, best: rec?.best || {} };
+          if (state === 'menu') renderMenu();
         }, () => {});
         onCleanup(() => stop?.());
       }
     }
+    // Everyone's best time on a track (or 'daily': today's track), fastest first: [{ p, t }]
+    function board(id) {
+      const today = dayKey();
+      const timeOf = (rec) => (id === 'daily' ? (rec?.date === today ? rec.best : null) : rec);
+      const rows = [];
+      const mine = id === 'daily' ? timeOf(saved.daily) : saved.best[id];
+      if (typeof mine === 'number') rows.push({ p: kid, t: mine });
+      for (const o of others(kid)) {
+        const t = id === 'daily' ? timeOf(sibs[o.id]?.daily) : sibs[o.id]?.best?.[id];
+        if (typeof t === 'number') rows.push({ p: o, t });
+      }
+      return rows.sort((a, b) => a.t - b.t);
+    }
+    const PLACE = ['🥇', '🥈', '🥉'];
+    const boardLine = (id) => {
+      const rows = board(id);
+      if (!rows.some((r) => r.p.id !== kid.id)) return '';
+      return `<small class="roll-sibs">${rows.slice(0, 3).map((r, i) => `${PLACE[i]} ${esc(r.p.avatar || '')} ${r.p.id === kid.id ? 'You' : esc(r.p.name)} ${fmt(r.t)}`).join(' · ')}</small>`;
+    };
+
+    /* ---------- ghosts to race: your own best run, and your friends' ---------- */
+    // Each track has one shared record, `rollghost-{trackId}` (Track of the Day: `rollghost-day-{date}`):
+    // { [playerId]: { t: seconds, g: [x, y, z, …] every 0.15 s, ball, hat } }. Written only when someone
+    // sets a new best time, and watched only while that track is open.
+    if (saved.ghostPick == null) saved.ghostPick = saved.ghostOn === false ? 'off' : 'all';
+    let shared = {}, sharedKey = null, stopShared = null, ghosts = [];
+    const ghostKey = () => (pt.on ? null : mode === 'track' ? track?.def.id : mode === 'daily' ? `day-${dayKey()}` : null);
+    const personOf = (id) => [kid, ...others(kid)].find((x) => x.id === id);
+    // Every ghost there is on this track, fastest first: [{ id, t, g, p, ball, hat }]
+    function ghostsHere() {
+      const key = ghostKey();
+      if (!key) return [];
+      const list = [];
+      const own = saved.ghost[key];
+      const ownT = mode === 'daily' ? (saved.daily?.date === dayKey() ? saved.daily.best : null) : saved.best[key];
+      if (own?.length > 5) list.push({ id: kid.id, t: ownT, g: own, p: kid });
+      for (const [id, v] of Object.entries(shared)) {
+        if (id === kid.id && list.length) continue;
+        const p = personOf(id);
+        if (!p || !Array.isArray(v?.g) || v.g.length <= 5) continue;
+        list.push({ id, t: v.t, g: v.g, p, ball: v.ball, hat: v.hat || '' });
+      }
+      return list.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
+    }
+    // 👻 goes round: everyone's ghosts → each one on its own → no ghost
+    const ghostChoices = () => {
+      const ids = ghostsHere().map((g) => g.id);
+      return ids.length > 1 ? ['all', ...ids, 'off'] : ids.length ? ['all', 'off'] : [];
+    };
+    function refreshGhosts() {
+      const all = ghostsHere();
+      let pick = saved.ghostPick;
+      if (pick !== 'all' && pick !== 'off' && !all.some((g) => g.id === pick)) pick = 'all';
+      ghosts = pick === 'off' ? [] : pick === 'all' ? all : all.filter((g) => g.id === pick);
+      const btn = $('ghostBtn');
+      if (!btn) return;
+      show(btn, all.length > 0 && !pt.on);
+      const one = pick !== 'all' && pick !== 'off' ? personOf(pick) : null;
+      btn.textContent = one ? one.avatar : '👻';
+      btn.style.opacity = pick === 'off' ? 0.45 : 1;
+      btn.setAttribute('aria-label', 'Pick which ghosts to race');
+    }
+    function watchGhosts() {
+      const key = ghostKey();
+      if (key === sharedKey) return refreshGhosts();
+      stopShared?.();
+      stopShared = null;
+      shared = {};
+      sharedKey = key;
+      if (key && live?.shared) {
+        stopShared = live.watch(`rollghost-${key}`, (r) => {
+          if (sharedKey !== key) return;
+          shared = r || {};
+          refreshGhosts();
+        }, () => {});
+      }
+      refreshGhosts();
+    }
+    onCleanup(() => stopShared?.());
+    function shareGhost(key, time, g) {
+      if (!live?.shared || !key) return;
+      live.update(`rollghost-${key}`, { [kid.id]: { t: time, g, ball: saved.ball, hat: saved.hat || '' } }).catch(() => {});
+    }
+    const ghostWords = () => {
+      const otherGhosts = ghosts.filter((g) => g.id !== kid.id);
+      if (!otherGhosts.length) return ghosts.length ? 'Race your ghost!' : '';
+      const names = otherGhosts.map((g) => g.p.name);
+      return `Race ${names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]}${ghosts.length > otherGhosts.length ? ' and your ghost' : ''}!`;
+    };
 
     app.innerHTML = soloShell(
       kid,
@@ -690,7 +781,7 @@ export function rollGame(k) {
     /* ---------- game state ---------- */
     let track = null, run = null, ti = 0, hintShown = false, mode = 'track'; // mode: track | surprise | daily
     let surpriseLevel = saved.level || 2;
-    let spots = [], trail = [], confetti = [], rec = [], recT = 0, ghost = null, trailT = 0;
+    let spots = [], trail = [], confetti = [], rec = [], recT = 0, trailT = 0;
     const input = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
     let menuClock = 0;
 
@@ -709,16 +800,13 @@ export function rollGame(k) {
       run = newRun(track);
       spots = fib(spotCount());
       trail = []; confetti = []; rec = []; recT = 0;
-      const g = mode === 'track' ? saved.ghost[def.id] : null;
-      ghost = g && g.length > 5 ? g : null;
       cam.x = run.ball.x;
       cam.y = run.ball.y - 7.5;
       cam.z = 5 + run.ball.gz;
       state = 'play';
       for (const n of ['menuScreen', 'winScreen', 'dressScreen']) show($(n), false);
       show(hud, true);
-      show($('ghostBtn'), !!ghost);
-      $('ghostBtn').style.opacity = saved.ghostOn ? 1 : 0.45;
+      watchGhosts();
       show($('keys'), !!(def.keys || []).length);
       show(hintEl, true);
       hintEl.style.opacity = 1;
@@ -734,7 +822,7 @@ export function rollGame(k) {
       begin(def);
       if (def.id === 'sunny' && !saved.best.sunny) say('Put your finger down and slide it the way you want to roll!');
       else if (def.tip && !saved.best[def.id]) say(`${def.name}. ${def.tip}`);
-      else say(ghost && saved.ghostOn ? `${def.name}. Race your ghost!` : def.name);
+      else say(ghosts.length ? `${def.name}. ${ghostWords()}` : def.name);
     }
     let surpriseDef = null;
     function startSurprise(again) {
@@ -746,7 +834,7 @@ export function rollGame(k) {
     function startDaily() {
       mode = 'daily';
       begin(dailyTrack());
-      say("Today's track!");
+      say(ghosts.length ? `Today's track! ${ghostWords()}` : "Today's track!");
     }
     const onEvent = (name) => {
       sfx[name]?.();
@@ -1111,7 +1199,7 @@ export function rollGame(k) {
       ctx.restore();
     }
     const ring = (x, y, rad, fill) => poly(circle(x, y, rad, gz(x, y) + 0.01), fill);
-    function ghostAt(t) {
+    function ghostAt(ghost, t) {
       if (!ghost) return null;
       const f = t / 0.15, i = Math.floor(f) * 3;
       if (i + 5 >= ghost.length) return { x: ghost[ghost.length - 3] / 10, y: ghost[ghost.length - 2] / 10, z: ghost[ghost.length - 1] / 10 };
@@ -1234,8 +1322,13 @@ export function rollGame(k) {
       const air = new Set((def.air || []).map((a) => a.join()));
       def.stars.forEach((s, i) => { if (!run.got[i]) things.push({ y: s[1], draw: () => drawStar(s[0], s[1], i, track.starZ[i] + (air.has(s.join()) ? 1.6 : 0.75)) }); });
       (def.keys || []).forEach((kk, i) => { if (!run.keys.has(kk.id)) things.push({ y: kk.y, draw: () => drawKey(kk.x, kk.y, i) }); });
-      const gp = saved.ghostOn && run.started ? ghostAt(run.time) : null;
-      if (gp && state === 'play') things.push({ y: gp.y, draw: () => drawBall(gp.x, gp.y, gp.z, { ghost: true, alpha: gp.z < gz(gp.x, gp.y) ? 0.15 : 0.45 }) });
+      if (run.started && state === 'play' && !pt.on) for (const gh of ghosts) {
+        const gp = ghostAt(gh.g, run.time);
+        if (!gp) continue;
+        const low = gp.z < gz(gp.x, gp.y);
+        if (gh.id === kid.id) things.push({ y: gp.y, draw: () => drawBall(gp.x, gp.y, gp.z, { ghost: true, alpha: low ? 0.15 : 0.45 }) });
+        else things.push({ y: gp.y, draw: () => { drawBall(gp.x, gp.y, gp.z, { style: gh.ball, hat: gh.hat, alpha: low ? 0.15 : 0.42 }); drawLabel(gp, gh.p, low ? 0.25 : 0.75, '👻 '); } });
+      }
       if (pt.on && pt.phase !== 'lobby') for (const id of Object.keys(pt.samples)) {
         const q = otherAt(id);
         if (q) things.push({ y: q.y, draw: () => drawOther(id, q) });
@@ -1344,7 +1437,7 @@ export function rollGame(k) {
       }).join('') + `<button class="roll-world" aria-pressed="${world === 0}" data-w="0">🎲 Surprise</button>`;
       if (world === 0) {
         const today = dayKey(), mine = saved.daily?.date === today ? saved.daily.best : null;
-        const sib = Object.values(sibs).filter((s) => s.daily?.date === today).map((s) => `${esc(s.name)} ${fmt(s.daily.best)}`);
+        const sib = board('daily').filter((r) => r.p.id !== kid.id).map((r) => `${esc(r.p.name)} ${fmt(r.t)}`);
         $('tracks').innerHTML = `
           <button class="roll-track roll-daily" data-daily="1">
             <span class="roll-em" style="background:#fff0c2">📅</span>
@@ -1359,7 +1452,7 @@ export function rollGame(k) {
       } else {
         $('tracks').innerHTML = `<div class="roll-tracks">${TRACKS.map((t, i) => (t.world !== world ? '' : `<button class="roll-track" data-t="${i}">
           <span class="roll-em" style="background:${t.tint}">${t.em}</span>
-          <span><b>${t.name}</b><small>${t.about}</small></span>
+          <span><b>${t.name}</b><small>${t.about}</small>${boardLine(t.id)}</span>
           <span class="roll-best">${saved.best[t.id] ? `<span class="roll-medal">${saved.allStars[t.id] ? '⭐' : ''}${MEDAL[medalFor(t, saved.best[t.id])]}</span>${fmt(saved.best[t.id])}` : ''}</span></button>`)).join('')}</div>`;
       }
     }
@@ -1439,10 +1532,14 @@ export function rollGame(k) {
     $('again').onclick = again;
     $('next').onclick = () => { audio(); mode === 'track' ? startTrack((ti + 1) % TRACKS.length) : startSurprise(false); };
     $('ghostBtn').onclick = () => {
-      saved.ghostOn = !saved.ghostOn;
+      const list = ghostChoices();
+      if (!list.length) return;
+      const at = list.indexOf(saved.ghostPick);
+      saved.ghostPick = list[(at + 1) % list.length];
       keep();
-      $('ghostBtn').style.opacity = saved.ghostOn ? 1 : 0.45;
-      say(saved.ghostOn ? 'Ghost on' : 'Ghost off');
+      refreshGhosts();
+      const one = personOf(saved.ghostPick);
+      say(saved.ghostPick === 'off' ? 'No ghosts' : saved.ghostPick === 'all' ? (list.length > 2 ? 'Everyone’s ghosts' : 'Ghost on') : one?.id === kid.id ? 'Your ghost' : `${one?.name}'s ghost`);
     };
 
     function win() {
@@ -1460,9 +1557,11 @@ export function rollGame(k) {
           saved.best[def.id] = time;
           rec.push(Math.round(run.ball.x * 10), Math.round(run.ball.y * 10), Math.round(run.ball.z * 10));
           saved.ghost[def.id] = rec;
+          shareGhost(def.id, time, rec);
         }
         if (all && !saved.allStars[def.id]) { saved.allStars[def.id] = true; newBadge = true; }
         medal = medalFor(def, time);
+        k.report?.(kid, 'roll', time, def.id); // this week's challenge
         words = ['', 'Bronze medal!', 'Silver medal!', 'Gold medal!'][medal];
       } else if (mode !== 'party') {
         saved.dice++;
@@ -1470,11 +1569,30 @@ export function rollGame(k) {
           const today = dayKey();
           old = saved.daily?.date === today ? saved.daily.best : null;
           isBest = old == null || time < old;
-          if (isBest) saved.daily = { date: today, best: time };
+          if (isBest) {
+            saved.daily = { date: today, best: time };
+            rec.push(Math.round(run.ball.x * 10), Math.round(run.ball.y * 10), Math.round(run.ball.z * 10));
+            for (const key of Object.keys(saved.ghost)) if (key.startsWith('day-')) delete saved.ghost[key];
+            saved.ghost[`day-${today}`] = rec;
+            shareGhost(`day-${today}`, time, rec);
+          }
         }
       }
       keep();
       backup();
+      // The record board: where this run puts you, and whose time you just beat.
+      let boardHTML = '', beatWords = '';
+      if (mode === 'track' || mode === 'daily') {
+        const id = mode === 'daily' ? 'daily' : def.id;
+        const rows = board(id);
+        const beat = rows.filter((r) => r.p.id !== kid.id && time < r.t && (old == null || old >= r.t)).map((r) => r.p.name);
+        if (beat.length) beatWords = ` You beat ${beat.length > 1 ? `${beat.slice(0, -1).join(', ')} and ${beat.at(-1)}` : beat[0]}'s time!`;
+        if (rows.some((r) => r.p.id !== kid.id)) {
+          const at = rows.findIndex((r) => r.p.id === kid.id);
+          const top = rows[0];
+          boardHTML = `<div class="roll-board">${at === 0 ? '👑 Fastest of everyone!' : `${PLACE[at] || `#${at + 1}`} place · ${esc(top.p.avatar || '')} ${esc(top.p.name)}: ${fmt(top.t)}`}</div>`;
+        }
+      }
       const after = counts();
       const unlocked = [...STYLES, ...HATS, ...TRAILS, ...SKIES].filter((it) => it.need && before[it.by] < it.need && after[it.by] >= it.need);
       sfx.win();
@@ -1491,9 +1609,11 @@ export function rollGame(k) {
         $('winTargets').textContent = mode === 'daily' ? "Today's track" : surpriseDef.name;
       }
       $('winBest').innerHTML = isBest && old != null ? '<span class="roll-newbest">🏆 New best time!</span>' : old != null ? `<span class="roll-sub">Best: ${fmt(mode === 'daily' ? saved.daily.best : saved.best[def.id])}</span>` : '';
+      $('winBest').innerHTML += boardHTML;
       $('winUnlock').innerHTML = unlocked.map((s) => `<div class="roll-unlock">🎁 New unlocked: ${s.em} ${s.name}!</div>`).join('');
       $('next').textContent = mode === 'track' ? (ti === TRACKS.length - 1 ? 'First track ➜' : 'Next track ➜') : '🎲 New track';
       let line = mode === 'track' ? (isBest && old != null ? `${words} New best time!` : `You made it! ${words}`) : isBest && old != null ? 'New best time!' : 'You made it!';
+      line += beatWords;
       if (newBadge) line += ' You got every star!';
       if (unlocked.length) line += ` You unlocked ${unlocked.map((s) => s.name).join(' and ')}!`;
       say(line);
@@ -1610,7 +1730,7 @@ export function rollGame(k) {
       pt.samples = {}; pt.lastS = {}; pt.mine = new Set(); pt.told = new Set(); pt.seq = 0; pt.sendAt = 0; pt.finishedAt = 0;
       if (ref.k === 'w' && pmode() === 'race') { ti = TRACKS.indexOf(def); mode = 'track'; } else mode = 'party';
       begin(def);
-      ghost = null;
+      ghosts = [];
       state = 'count';
       const c = def.checks[0];
       for (const id of racers()) {
@@ -1659,12 +1779,16 @@ export function rollGame(k) {
     function drawOther(id, q) {
       const look = pt.looks[id] || {}, p = person(id);
       drawBall(q.x, q.y, q.z, { style: look.ball, hat: look.hat, alpha: q.f ? 0.3 : 0.9 });
+      drawLabel(q, p, q.f ? 0.4 : 0.92);
+    }
+    // A name tag floating above a ball: someone rolling with you, or a friend's ghost.
+    function drawLabel(q, p, alpha, pre = '') {
       const c = toCam(q.x, q.y, q.z + R * 3.2);
       if (c[2] < 0.5 || !p) return;
       const [sx, sy] = scr(c), fs = Math.max(13, Math.min(22, (0.9 * F) / c[2]));
       ctx.font = `800 ${Math.round(fs)}px system-ui, sans-serif`;
-      const label = `${p.avatar} ${p.name}`, w = ctx.measureText(label).width + fs;
-      ctx.globalAlpha = q.f ? 0.4 : 0.92;
+      const label = `${pre}${p.avatar} ${p.name}`, w = ctx.measureText(label).width + fs;
+      ctx.globalAlpha = alpha;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.roundRect?.(sx - w / 2, sy - fs * 1.4, w, fs * 1.5, fs * 0.75); ctx.fill();
       ctx.fillStyle = '#1d2142'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

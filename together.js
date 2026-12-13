@@ -4,6 +4,7 @@
  *   Memory match    take turns flipping cards; a match scores and goes again
  *   Find the match  two picture cards share exactly one picture; first to tap it scores
  *   Pass the ball   the ball goes round the circle: each player hits it on to the next one's screen
+ *   (Draw & guess, Four in a row and Treasure Island are in together3.js.)
  *
  * Each game keeps its shared state in one live record (store.live, see store.js), which every device
  * watches. Only the device whose turn it is (or that has the ball) changes the record, so they never
@@ -15,6 +16,7 @@
 import { moreGames } from './together2.js';
 import { ispyGames } from './ispy.js';
 import { raceGames } from './race.js';
+import { bigGames } from './together3.js';
 
 const PICS = [
   '🐶', '🐱', '🦊', '🐸', '🐵', '🦁', '🐯', '🐷', '🐰', '🐻', '🐼', '🦄', '🐙', '🦋', '🐞', '🐢',
@@ -948,6 +950,7 @@ export function togetherGames(k) {
   return {
     ...moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }),
     ...ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchingHTML, busySay, soloLive }),
+    ...bigGames(k, { frame, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }), // Draw & guess, Four in a row, Treasure Island
     ...raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLive }), // Fish race (together) and against the robot fish (alone) // I spy (together), I Spy list and Find the fish (alone) // Tic-tac-toe, Copy my picture, Hide and seek, Hot potato, Build a tower, Simon says
     memory,
     spot,

@@ -17,6 +17,8 @@ import { tankGame } from './tank.js';
 import { dressUpGame } from './dressup.js';
 import { rollGame } from './roll.js';
 import { hopGame } from './hop.js';
+import { gardenGame } from './garden.js';
+import { trophyGames } from './trophies.js';
 import { device } from './store.js';
 
 const ROUND = 5; // questions per game
@@ -34,6 +36,18 @@ const shuffle = (arr) => {
   return a;
 };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// Four in a row: is there a line of four? (for the "Your turn!" badge)
+function fourDone(cols) {
+  const at = (c, r) => cols?.[c]?.[r] || null;
+  for (let c = 0; c < 7; c++)
+    for (let r = 0; r < 6; r++) {
+      const p = at(c, r);
+      if (p)
+        for (const [dc, dr] of [[1, 0], [0, 1], [1, 1], [1, -1]])
+          if ([1, 2, 3].every((i) => at(c + dc * i, r + dr * i) === p)) return true;
+    }
+  return false;
+}
 
 // Things to count, with the word the voice uses for several of them.
 const THINGS = [
@@ -233,8 +247,12 @@ export function createGames(ctx) {
               <span><b>Play together</b><small>Play on your own iPads with ${esc(namesOf(others(kid).map((k) => k.name)))}</small></span></a>`
           : ''
       }
+      <a class="fun-tile together-tile trophy-tile" href="${kidHref(kid, 'game/trophies')}"><span class="fun-emoji">🏆</span>
+        <span><b>This week's challenge</b><small>${esc(TROPHY.challenge().goal)}</small></span></a>
       <h2 class="fun-h">🌟 Big games</h2>
       <div class="fun-tiles big">
+        ${tile(kidHref(kid, 'game/garden'), '🌷', 'Our garden')}
+        ${tile(kidHref(kid, 'game/island'), '🏝️', 'Treasure Island')}
         ${tile(kidHref(kid, 'game/tank'), '🐠', 'My fish tank')}
         ${tile(kidHref(kid, 'game/dressup'), '👗', 'Dress up')}
         ${tile(kidHref(kid, 'game/fishrace'), '🏁', 'Fish race')}
@@ -244,9 +262,9 @@ export function createGames(ctx) {
       <h2 class="fun-h">🔢 Numbers</h2>
       <div class="fun-tiles">${games(['count', 'fill', 'more', 'pop', 'add'])}</div>
       <h2 class="fun-h">🧩 Puzzles</h2>
-      <div class="fun-tiles">${games(['ispy', 'fishhunt', 'memory', 'spot', 'race', 'tower', 'simon'])}</div>
+      <div class="fun-tiles">${games(['draw', 'ispy', 'fishhunt', 'memory', 'spot', 'race', 'tower', 'simon'])}</div>
       <h2 class="fun-h">🤖 Play the robot</h2>
-      <div class="fun-tiles">${games(['ttt', 'copy', 'hide', 'potato'])}</div>
+      <div class="fun-tiles">${games(['four', 'ttt', 'copy', 'hide', 'potato'])}</div>
       <h2 class="fun-h">🔤 Letters</h2>
       <div class="fun-tiles">${games(['letter', 'sound', 'words'])}</div>`
     );
@@ -433,6 +451,11 @@ export function createGames(ctx) {
     tower: { name: 'Build a tower', emoji: '🧱', run: (kid) => TOGETHER.soloTower(kid) },
     simon: { name: 'Simon says', emoji: '🚦', run: (kid) => TOGETHER.soloSimon(kid) },
     ttt: { name: 'Tic-tac-toe', emoji: '⭕', run: (kid) => TOGETHER.soloTtt(kid) },
+    four: { name: 'Four in a row', emoji: '🔴', run: (kid) => TOGETHER.soloFour(kid) },
+    draw: { name: 'Peekaboo pictures', emoji: '🙈', run: (kid) => TOGETHER.soloDraw(kid) },
+    island: { name: 'Treasure Island', emoji: '🏝️', run: (kid) => TOGETHER.soloIsland(kid) },
+    garden: { name: 'Our garden', emoji: '🌷', run: (kid) => GARDEN(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
+    trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => TROPHY.screen(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
     copy: { name: 'Copy my picture', emoji: '🎨', run: (kid) => TOGETHER.soloCopy(kid) },
     hide: { name: 'Hide and seek', emoji: '🌳', run: (kid) => TOGETHER.soloHide(kid) },
     potato: { name: 'Hot potato', emoji: '🥔', run: (kid) => TOGETHER.soloPotato(kid) },
@@ -688,6 +711,10 @@ export function createGames(ctx) {
       <a class="fun-tile together-tile" href="${kidHref(kid, 'together/roll')}"><span class="fun-emoji">🟠</span>
         <span><b>Roll Along together</b><small>Race on the same track, or hunt for stars as a team</small></span></a>
       <div class="fun-tiles big">
+        <a class="fun-tile new-tile" href="${kidHref(kid, 'together/draw')}"><span class="fun-emoji">🖍️</span><span>Draw &amp; guess</span></a>
+        <a class="fun-tile new-tile" href="${kidHref(kid, 'together/four')}"><span class="fun-emoji">🔴</span><span>Four in a row<small class="turn-badge" data-badge="four"></small></span></a>
+        <a class="fun-tile new-tile" href="${kidHref(kid, 'together/island')}"><span class="fun-emoji">🏝️</span><span>Treasure Island<small class="turn-badge" data-badge="island"></small></span></a>
+        <a class="fun-tile new-tile" href="${kidHref(kid, 'game/garden')}"><span class="fun-emoji">🌷</span><span>Our garden</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/memory')}"><span class="fun-emoji">🃏</span><span>Memory match</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/spot')}"><span class="fun-emoji">👀</span><span>Find the match</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/pong')}"><span class="fun-emoji">🏓</span><span>Pass the ball</span></a>
@@ -718,6 +745,31 @@ export function createGames(ctx) {
       fail
     );
     cur.cleanup.push(stop);
+    // "Your turn!" on games played by turns (Four in a row, Treasure Island)
+    const turns = { four: {}, island: false };
+    const badge = () => {
+      const f = app.querySelector('[data-badge="four"]');
+      const mine = Object.values(turns.four).filter(Boolean).length;
+      if (f) f.textContent = mine ? `⏰ Your turn${mine > 1 ? ` ×${mine}` : ''}!` : '';
+      const i = app.querySelector('[data-badge="island"]');
+      if (i) i.textContent = turns.island ? '⏰ Your turn!' : '';
+    };
+    for (const o of others(kid)) {
+      cur.cleanup.push(
+        live.watch(`four-${[kid.id, o.id].sort().join('-')}`, (r) => {
+          const cols = r?.cols || {};
+          const full = Object.values(cols).reduce((n, c) => n + (c?.length || 0), 0) >= 42;
+          turns.four[o.id] = !!(r?.id && r.turn === kid.id && !full && !fourDone(cols));
+          badge();
+        }, () => {})
+      );
+    }
+    cur.cleanup.push(
+      live.watch('islandgames', (r) => {
+        turns.island = Object.values(r || {}).some((g) => g && !g.winner && g.turn === kid.id);
+        badge();
+      }, () => {})
+    );
     every(() => {
       const box = app.querySelector('.pals');
       if (box) box.innerHTML = friendsHTML(kid, here);
@@ -755,8 +807,29 @@ export function createGames(ctx) {
     soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
   });
 
+  // Club trophies: this week's challenge (trophies.js). Games report scores with report().
+  const TROPHY = trophyGames({
+    app,
+    live,
+    esc,
+    say,
+    chime,
+    celebrate,
+    device,
+    listen,
+    later,
+    onCleanup: (fn) => cur?.cleanup.push(fn),
+    kidHref,
+    kids: () => ctx.data().kids,
+  });
+  const report = (...a) => TROPHY.report(...a);
+
+  // Our garden: one garden for the whole Game Club (garden.js).
+  const GARDEN = gardenGame({ app, live, esc, say, chime, celebrate, later, every, listen, onCleanup: (fn) => cur?.cleanup.push(fn), kidById });
+
   // Roll Along: roll a ball along a sky track without falling off (roll.js).
   const ROLL = rollGame({
+    report,
     app,
     say,
     esc,
@@ -770,6 +843,7 @@ export function createGames(ctx) {
 
   // Fruit Hop: a runner who jumps over fruit (hop.js).
   const HOP = hopGame({
+    report,
     app,
     say,
     esc,
@@ -784,6 +858,7 @@ export function createGames(ctx) {
   const DRESSUP = dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body) });
 
   const TOGETHER = togetherGames({
+    report,
     app,
     live,
     esc,
