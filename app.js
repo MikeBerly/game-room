@@ -217,10 +217,14 @@ const back = (href, label) => `<a class="btn ghost back" href="${href}">‹ ${es
 function homeView() {
   const cards = myPlayers()
     .map(
-      (p) => `<a class="player-card" href="${playerHref(p, 'play')}" style="--kid:${esc(p.color)}">
+      (p) => {
+        const turns = games.turnsOf(p);
+        return `<a class="player-card" href="${playerHref(p, 'play')}" style="--kid:${esc(p.color)}">
         <span class="player-avatar">${esc(p.avatar)}</span>
         <span class="player-name">${esc(p.name)}</span>
-      </a>`
+        ${turns.length ? `<span class="player-turns">${turns.map((t) => `<span>⏰ ${t.emoji} ${esc(t.text)}</span>`).join('')}</span>` : ''}
+      </a>`;
+      }
     )
     .join('');
   return (
@@ -482,6 +486,9 @@ function parseRoute() {
     return { view: 'home' };
   }
 }
+
+// A turn changed somewhere: refresh the "Who's playing?" screen's badges.
+window.addEventListener('turns', () => started && parseRoute().view === 'home' && render());
 
 let settingsOk = false; // passed the grown-up check for this visit to Settings
 async function render() {

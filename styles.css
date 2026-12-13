@@ -1179,3 +1179,82 @@ button.isl-die { animation: isl-wiggle 1.2s infinite; }
 .turn-badge:empty { display: none; }
 .new-tile { position: relative; }
 .new-tile::after { content: 'NEW'; position: absolute; top: 6px; right: 6px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 900; padding: 2px 6px; border-radius: 8px; }
+
+/* ---------- quick question games fill the iPad (Numbers, Letters) ---------- */
+.fun.quiz { min-height: calc(100dvh - 110px); justify-content: space-evenly; gap: 24px; }
+.fun.quiz .q-scene { min-height: 34vh; }
+.fun.quiz .q-items { max-width: 820px; }
+@media (min-height: 700px) and (min-width: 600px) {
+  .fun.quiz .q-items.ns { font-size: 112px; }
+  .fun.quiz .q-items.nm { font-size: 80px; }
+  .fun.quiz .q-items.nl { font-size: 58px; }
+  .fun.quiz .q-sum .q-items { max-width: 380px; }
+  .fun.quiz .q-op { font-size: 80px; }
+  .fun.quiz .q-pic { font-size: 190px; }
+  .fun.quiz .q-pic.sm { font-size: 130px; }
+  .fun.quiz .q-big-letter { font-size: 180px; }
+  .fun.quiz .q-word { font-size: 140px; }
+  .fun.quiz .q-choice { min-height: 190px; border-radius: 34px; }
+  .fun.quiz .q-choices.two .q-choice { min-height: 300px; }
+  .fun.quiz .q-choice b { font-size: 96px; }
+  .fun.quiz .q-letter { font-size: 120px !important; }
+  .fun.quiz .fun-dots span { width: 30px; height: 30px; }
+}
+
+/* ---------- Games page: big games 4 across, smaller games in folders ---------- */
+@media (min-width: 640px) { .fun-tiles.big { grid-template-columns: repeat(4, minmax(0, 1fr)); } .fun-tiles.big .fun-tile { min-height: 150px; font-size: 20px; } }
+.folder-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.folder {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 18px 10px; border-radius: 28px; border: 0; cursor: pointer;
+  background: color-mix(in srgb, var(--kid) 14%, white); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--kid) 30%, white), 0 6px 0 color-mix(in srgb, var(--kid) 30%, transparent);
+  font: inherit; color: var(--ink);
+}
+.folder b { font-size: 20px; }
+.folder small { font-size: 14px; opacity: 0.65; font-weight: 700; }
+.folder.open { background: #fff; box-shadow: inset 0 0 0 4px var(--kid), 0 6px 0 color-mix(in srgb, var(--kid) 40%, transparent); }
+.folder:active { transform: translateY(4px); }
+.folder-games { margin-top: 14px; padding: 14px; border-radius: 28px; background: color-mix(in srgb, var(--kid) 10%, white); animation: fade 0.25s; }
+.trophy-lead { font-weight: 800; opacity: 0.9 !important; }
+
+/* ---------- whose turn it is, on the player cards ---------- */
+.player-turns { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.player-turns span { font-size: 15px; font-weight: 800; background: #fef3c7; color: #92400e; padding: 3px 10px; border-radius: 999px; animation: boing 1.2s ease-in-out 2; }
+
+/* ---------- 👾 Monster Maker ---------- */
+.monster { width: 100%; height: auto; overflow: visible; display: block; }
+.monster.idle { animation: m-bob 2.4s ease-in-out infinite; transform-origin: 50% 90%; }
+.monster.idle .m-eyes { animation: m-blink 4s infinite; transform-origin: 50% 40%; transform-box: fill-box; }
+.monster.wiggle { animation: m-wiggle 0.6s ease-in-out; }
+@keyframes m-bob { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-4px) scale(1.02, 0.98); } }
+@keyframes m-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes m-wiggle { 0%, 100% { transform: rotate(0) scale(1); } 20% { transform: rotate(-8deg) scale(1.08); } 40% { transform: rotate(7deg) scale(1.1); } 60% { transform: rotate(-5deg) scale(1.05); } 80% { transform: rotate(3deg); } }
+.m-tabs { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.m-tab { border: 0; border-radius: 999px; padding: 10px 18px; font: inherit; font-size: 18px; font-weight: 800; background: #fff; color: var(--ink); text-decoration: none; box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--kid) 30%, white); cursor: pointer; }
+.m-tab.on { background: var(--kid); color: #fff; box-shadow: none; }
+.m-stage { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.m-big { width: min(300px, 62vw); cursor: pointer; }
+.m-name { display: flex; align-items: center; gap: 10px; }
+.m-name b { font-size: 30px; font-weight: 900; color: var(--kid); }
+.m-steps { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.m-step { border: 0; border-radius: 16px; padding: 6px 10px; font: inherit; font-size: 14px; font-weight: 800; background: #fff; color: var(--ink); display: flex; flex-direction: column; align-items: center; cursor: pointer; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--kid) 25%, white); }
+.m-step span { font-size: 26px; }
+.m-step.on { box-shadow: inset 0 0 0 4px var(--kid); background: color-mix(in srgb, var(--kid) 14%, white); }
+.m-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+.m-option { position: relative; border: 0; border-radius: 22px; background: #fff; padding: 8px; cursor: pointer; box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--kid) 20%, white); }
+.m-option.on { box-shadow: inset 0 0 0 5px var(--kid); background: color-mix(in srgb, var(--kid) 12%, white); }
+.m-option small { position: absolute; bottom: 6px; left: 0; right: 0; font-weight: 800; opacity: 0.6; }
+.m-colors { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-width: 420px; margin: 0 auto; }
+.m-color { width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 0 0 3px #0001; cursor: pointer; }
+.m-color.on { box-shadow: 0 0 0 5px var(--ink); transform: scale(1.1); }
+.m-zoo { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.m-pen { position: relative; border: 0; border-radius: 26px; background: linear-gradient(#e0f2fe, #dcfce7); padding: 12px 10px 8px; display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; color: var(--ink); cursor: pointer; }
+.m-pen b { font-size: 18px; }
+.m-pen small { font-size: 18px; }
+.m-pen:nth-child(3n + 1) .monster.idle { animation-delay: -0.8s; }
+.m-pen:nth-child(3n + 2) .monster.idle { animation-delay: -1.6s; }
+.m-bye { position: absolute; top: 6px; right: 8px; font-size: 13px; font-weight: 800; background: #fff; border-radius: 999px; padding: 2px 8px; opacity: 0.7; }
+.m-progress { display: flex; gap: 6px; }
+.m-progress span { font-size: 22px; opacity: 0.3; filter: grayscale(1); }
+.m-progress span.on { opacity: 1; filter: none; }
+.m-progress span.now { opacity: 1; filter: none; animation: boing 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .monster.idle, .monster.idle .m-eyes, .monster.wiggle { animation: none; } }

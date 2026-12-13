@@ -17,6 +17,7 @@ import { moreGames } from './together2.js';
 import { ispyGames } from './ispy.js';
 import { raceGames } from './race.js';
 import { bigGames } from './together3.js';
+import { monsterGames } from './monsters.js';
 
 const PICS = [
   '🐶', '🐱', '🦊', '🐸', '🐵', '🦁', '🐯', '🐷', '🐰', '🐻', '🐼', '🦄', '🐙', '🦋', '🐞', '🐢',
@@ -999,6 +1000,7 @@ export function togetherGames(k) {
     ...moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }),
     ...ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchingHTML, busySay, soloLive }),
     ...bigGames(k, { frame, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }), // Draw & guess, Four in a row, Treasure Island
+    ...monsterGames(k, { frame, partnersOf, soloLive }), // Monster Maker, the Monster Zoo and Monster swap
     ...raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLive }), // Fish race (together) and against the robot fish (alone) // I spy (together), I Spy list and Find the fish (alone) // Tic-tac-toe, Copy my picture, Hide and seek, Hot potato, Build a tower, Simon says
     memory,
     spot,
