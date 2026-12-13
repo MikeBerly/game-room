@@ -270,7 +270,7 @@ export function ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchi
       const n = ids.map(kidById).filter(Boolean).map((p) => p.name);
       return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || '';
     };
-    const busy = () => rec.id && rec.phase !== 'found' && rec.players && !rec.players.includes(kid.id);
+    const busy = () => rec.id && rec.phase !== 'found' && rec.players && !rec.players.includes(kid.id) && k.inUse(rec.players, kid.id);
     function newRound(theme, level) {
       if (busy()) return busySay();
       const ps = partnersOf(kid, here());

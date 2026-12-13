@@ -297,7 +297,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
 
     function newRound(maker, size) {
       const rec = s.get();
-      if (rec.id && rec.phase !== 'done' && rec.players && !rec.players.includes(kid.id) && !solo) return busySay();
+      if (rec.id && rec.phase !== 'done' && rec.players && !rec.players.includes(kid.id) && k.inUse(rec.players, kid.id) && !solo) return busySay();
       const players = playersFor(kid, here, true, solo);
       if (!players) return waiting(kid);
       const n = size || rec.size || 3;
@@ -492,7 +492,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
     listen((e) => {
       const rec = s.get();
       if (e.target.closest('[data-restart]')) {
-        if (rec.id && rec.phase !== 'done' && rec.players && !rec.players.includes(kid.id) && !solo) return busySay();
+        if (rec.id && rec.phase !== 'done' && rec.players && !rec.players.includes(kid.id) && k.inUse(rec.players, kid.id) && !solo) return busySay();
         return s.reset({});
       }
       if (e.target.closest('[data-start]')) return newRound(kid.id);
@@ -575,7 +575,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
       const n = ids.map(who).filter(Boolean).map((p) => p.name);
       return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || '';
     };
-    const busy = (rec) => !solo && rec.id && rec.phase !== 'found' && rec.players && !rec.players.includes(kid.id);
+    const busy = (rec) => !solo && rec.id && rec.phase !== 'found' && rec.players && !rec.players.includes(kid.id) && k.inUse(rec.players, kid.id);
     function newRound(hider) {
       const rec0 = s.get();
       if (busy(rec0)) return busySay();
@@ -715,7 +715,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
 
     function start() {
       const r0 = s.get();
-      if (!solo && r0.id && !r0.popped && r0.players && !r0.players.includes(kid.id)) return busySay();
+      if (!solo && r0.id && !r0.popped && r0.players && !r0.players.includes(kid.id) && k.inUse(r0.players, kid.id)) return busySay();
       const players = playersFor(kid, here, true, solo);
 
       if (!players) return waiting(kid);
@@ -830,7 +830,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
     };
     function start() {
       const r0 = s.get();
-      if (!solo && r0.id && !r0.over && r0.players && !r0.players.includes(kid.id)) return busySay();
+      if (!solo && r0.id && !r0.over && r0.players && !r0.players.includes(kid.id) && k.inUse(r0.players, kid.id)) return busySay();
       const players = playersFor(kid, here, false, solo);
 
       if (!players) return waiting(kid);
@@ -945,7 +945,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
     const inputOpen = (rec) => rec.id && !rec.fail && Date.now() >= rec.startAt + rec.seq.length * STEP;
     function start() {
       const r0 = s.get();
-      if (!solo && r0.id && !r0.fail && r0.players && !r0.players.includes(kid.id)) return busySay();
+      if (!solo && r0.id && !r0.fail && r0.players && !r0.players.includes(kid.id) && k.inUse(r0.players, kid.id)) return busySay();
       const players = playersFor(kid, here, false, solo);
 
       if (!players) return waiting(kid);

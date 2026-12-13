@@ -78,15 +78,63 @@ export function togetherGames(k) {
       app.innerHTML = k.soloShell(kid, title, body);
       return { fail: () => {}, here: () => ({}) };
     }
-    app.innerHTML = k.shell(kid, title, `<div class="together-status"></div><div class="pals"></div>${body}`);
+    app.innerHTML = k.shell(kid, title, `<div class="together-status"></div><div class="pals"></div><div class="ask-row"></div>${body}`);
     const fail = k.failFor(kid);
-    let here = {};
+    const game = k.gameNow();
+    let here = {}; // friends in THIS game (they count as partners)
+    let hereAll = {}; // friends anywhere on a Together screen (shown in the row)
+    let asked = 0; // when this kid last asked
+    const askNames = (list) => namesOf(list.map((o) => o.name));
     const paint = () => {
       const box = app.querySelector('.pals');
-      if (box) box.innerHTML = k.friendsHTML(kid, here);
+      if (box) box.innerHTML = k.friendsHTML(kid, hereAll);
+      paintAsk();
     };
+    // "📣 Ask Max to play": friends who aren't in this game get a Join / Not now pop-up.
+    const answers = {};
+    // Friends not in this game, who haven't just been asked to it.
+    const askable = (now) => {
+      const inv = k.invites();
+      return k.others(kid).filter((o) => {
+        if (here[o.id] && now - here[o.id] < k.PRESENCE_MS) return false;
+        const i = inv[o.id];
+        return !(i && i.from === kid.id && i.game === game && !i.answer && now - i.at < 3 * 60000);
+      });
+    };
+    function paintAsk() {
+      const row = app.querySelector('.ask-row');
+      if (!row) return;
+      const now = Date.now();
+      const away = askable(now);
+      const inv = k.invites();
+      const lines = [];
+      for (const o of k.others(kid)) {
+        const i = inv[o.id];
+        if (!i || i.from !== kid.id || i.game !== game || now - i.at > 3 * 60000) continue;
+        if (answers[o.id] !== (i.answer || 'wait')) {
+          answers[o.id] = i.answer || 'wait';
+          if (i.answer === 'yes') say(`${o.name} is coming!`);
+          if (i.answer === 'no') say(`${o.name} can't play right now.`);
+        }
+        lines.push(i.answer === 'yes' ? `👍 ${esc(o.name)} is coming!` : i.answer === 'no' ? `🙅 ${esc(o.name)} can't play now` : `⏳ Asking ${esc(o.name)}…`);
+      }
+      const canAsk = away.length && now - asked > 20000;
+      row.innerHTML =
+        (canAsk ? `<button class="btn ghost small" data-ask>📣 Ask ${esc(askNames(away))} to play</button>` : '') +
+        (lines.length ? `<span class="ask-answers">${lines.join(' · ')}</span>` : '');
+    }
     k.presence(kid, fail);
-    onCleanup(live.watch('here', (h) => ((here = k.freshHere(h)), paint()), fail));
+    onCleanup(live.watch('here', (h) => ((hereAll = k.freshHere(h)), (here = k.freshHere(h, game)), paint()), fail));
+    listen((e) => {
+      if (!e.target.closest('[data-ask]')) return;
+      const now = Date.now();
+      const away = askable(now);
+      if (!away.length) return;
+      asked = now;
+      k.invite(kid, away.map((o) => o.id), game).catch(fail);
+      say(`Asking ${askNames(away)}!`);
+      paintAsk();
+    });
     // This iPad can't hear the other iPads at all: say so plainly.
     const offline = () =>
       fail({ code: 'not connected', message: "This iPad isn't receiving anything from the other iPads. A grown-up can check ⚙️ Settings → Syncing." });
@@ -101,7 +149,7 @@ export function togetherGames(k) {
       if (box) box.innerHTML = `<p class="backup-status">👍 OK! Tap the start button again.</p>`;
       say('OK! Tap start again.');
     });
-    every(paint, 5000);
+    every(paint, 2000);
     return { fail, here: () => here };
   }
   // The sibling seen most recently on a Together screen, if any.
@@ -157,7 +205,7 @@ export function togetherGames(k) {
     let missSeen = null;
     let missUntil = 0; // a missed pair stays face up until then (or until the next player taps)
 
-    const watching = () => !solo && rec.cards && !isDone() && rec.players && !rec.players.includes(kid.id);
+    const watching = () => !solo && rec.cards && !isDone() && rec.players && !rec.players.includes(kid.id) && k.inUse(rec.players, kid.id);
     function newGame(pairs) {
       if (watching()) return busySay();
       const faces = shuffle(PICS).slice(0, pairs);
@@ -315,7 +363,7 @@ export function togetherGames(k) {
     let cheered = null;
 
     // Everyone here when the game starts is in it (more players: a few more rounds, so everyone gets some).
-    const watching = () => !solo && rec.id && !finished() && rec.players && !rec.players.includes(kid.id);
+    const watching = () => !solo && rec.id && !finished() && rec.players && !rec.players.includes(kid.id) && k.inUse(rec.players, kid.id);
     const newGame = (size) => {
       if (watching()) return busySay();
       const players = solo ? [kid.id] : [kid.id, ...partnersOf(kid, here()).map((o) => o.id)];

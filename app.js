@@ -446,6 +446,7 @@ app.addEventListener('click', async (e) => {
   }
   else if (act === 'signout') {
     if (!(await confirmDialog('Sign out', 'Sign this device out of the Game Room? Nothing is deleted.', 'Sign out'))) return;
+    device.set(FAMILY_CLUB_KEY, null);
     await store.auth.signOut();
     location.hash = '#/';
     location.reload();
@@ -564,6 +565,10 @@ function showSignIn(message = '', email = '') {
 
 /* ---------- a friend's device: ask to join, wait, then play ---------- */
 const CLUB_KEY = 'gameRoom.club'; // a friend's device: { id } of the club it joined (or is asking to join)
+// A family device keeps its own note of the club and the player list, so the Game Room opens straight away
+// even when Firebase can't answer (no connection, or the free daily limit used up).
+const FAMILY_CLUB_KEY = 'gameRoom.familyClub'; // { id }
+const PLAYERS_KEY = 'gameRoom.players'; // the last player list seen
 
 // An iPad or iPhone in Safari (not yet opened from the Home Screen). iPads say they are Macs, so check for touch.
 const iosSafari = () => /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !navigator.standalone;
@@ -754,19 +759,23 @@ function connecting() {
 }
 
 async function startFamily() {
+  const known = device.get(FAMILY_CLUB_KEY)?.id;
+  if (known) {
+    // Opened before: start now, and check with Firebase in the background.
+    store.club.open(known);
+    watchFamilyClub();
+    start();
+    store.club
+      .openFamily()
+      .then((id) => id && id !== known && (device.set(FAMILY_CLUB_KEY, { id }), location.reload()))
+      .catch((err) => console.warn('Could not check the Game Club', err));
+    return;
+  }
   const slow = setTimeout(() => !started && connecting(), 3000);
   try {
-    await store.club.openFamily();
-    store.club.watch((c) => ((club = c), render()), (err) => console.error(err));
-    store.club.watchRequests(
-      (list) => {
-        const before = waiting().length;
-        requests = list;
-        if (waiting().length > before) chime([880, 1174.66]);
-        render();
-      },
-      (err) => console.error(err)
-    );
+    const id = await store.club.openFamily();
+    if (id) device.set(FAMILY_CLUB_KEY, { id });
+    watchFamilyClub();
   } catch (err) {
     // Not switched on yet (Firebase rules) or offline the very first time: keep the family's own records.
     console.warn('The Game Club is not available; using the family records', err);
@@ -775,18 +784,39 @@ async function startFamily() {
   clearTimeout(slow);
   start();
 }
+function watchFamilyClub() {
+  store.club.watch((c) => ((club = c), render()), (err) => console.error(err));
+  store.club.watchRequests(
+    (list) => {
+      const before = waiting().length;
+      requests = list;
+      if (waiting().length > before) chime([880, 1174.66]);
+      render();
+    },
+    (err) => console.error(err)
+  );
+}
 
 let started = false;
 function start() {
   if (started) return;
   started = true;
+  // The player list saved on this device, until Firebase sends the current one (or if it can't).
+  const saved = !guest && device.get(PLAYERS_KEY);
+  if (saved && !players.length) {
+    players = sorted(saved);
+    heard = true;
+  }
+  let gotList = false;
   render();
   store.live.watch(
     'players',
     async (rec) => {
-      const first = !heard;
+      const first = !gotList;
+      gotList = true;
       heard = true;
       players = sorted(rec?.list);
+      if (!guest && rec?.list) device.set(PLAYERS_KEY, rec.list);
       // The very first time (no player list anywhere yet): start from the Sticker Board's kids.
       if (first && !guest && !rec?.at && !players.length) await importFromBoard();
       if (first) games.start(); // stickers sent between devices pop up
@@ -796,7 +826,11 @@ function start() {
       console.error(err);
       heard = true;
       render();
-      toast("⚠️ Couldn't load the players. Check the internet, then reopen the app.");
+      toast(
+        players.length
+          ? "⚠️ Can't reach the other iPads right now. Games on this iPad still work."
+          : "⚠️ Couldn't load the players. Check the internet, then reopen the app."
+      );
     }
   );
 }

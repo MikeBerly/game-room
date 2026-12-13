@@ -659,16 +659,30 @@ export function createGames(ctx) {
     const box = app.querySelector('.together-status');
     if (!box || box.dataset.shown) return;
     box.dataset.shown = '1';
-    box.innerHTML = setupNeeded(err)
+    const resting = /resource-exhausted|quota/i.test(String(err?.code || err?.message || ''));
+    box.innerHTML = resting
+      ? `<p class="backup-status warn">🌙 Playing together is resting until tomorrow (today's free sharing is used up). Games on your own still work!</p>`
+      : setupNeeded(err)
       ? `<p class="backup-status warn">Playing together isn't switched on yet. Grown-ups: it needs one change to the Firebase rules (see "Playing together" in FIREBASE-SETUP.md).</p>`
       : `<p class="backup-status warn">Playing together can't connect on this iPad right now. Tap Try again, or play on your own for now.
           <button class="btn ghost small" onclick="location.reload()">Try again</button>
           <small class="err-code">(${esc(String(err?.code || err?.name || 'error'))}: ${esc(String(err?.message || err).slice(0, 120))})</small></p>`;
   }
-  // Tell the other iPads this kid is here, every 10 seconds while on a Together screen.
+  // Which together game is on screen ('island', 'draw', …), or 'menu' for the Play together menu.
+  const TOGETHER_GAMES = {
+    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], draw: ['🖍️', 'Draw & guess'], four: ['🔴', 'Four in a row'],
+    island: ['🏝️', 'Treasure Island'], memory: ['🃏', 'Memory match'], spot: ['👀', 'Find the match'], pong: ['🏓', 'Pass the ball'],
+    fill: ['🫙', 'Fill the jar'], ttt: ['⭕', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
+    potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🏁', 'Fish race'],
+  };
+  const gameNow = () => (location.hash.match(/\/together\/([\w-]+)/) || [])[1] || 'menu';
+  const gameLabel = (g) => TOGETHER_GAMES[g] || ['🎮', 'a game'];
+
+  // Tell the other iPads this kid is here, and in which game, every 10 seconds while on a Together screen.
+  // ('here' holds { [kidId]: time, [kidId + '@']: game }; the '@' entries are ignored by older versions.)
   function presence(kid, onError) {
     // Only while the app is on screen: every ping is a read on each other device watching.
-    const ping = () => !document.hidden && live.update('here', { [kid.id]: Date.now() }).catch(onError);
+    const ping = () => !document.hidden && live.update('here', { [kid.id]: Date.now(), [`${kid.id}@`]: gameNow() }).catch(onError);
     ping();
     every(ping, 10000);
   }
@@ -677,25 +691,42 @@ export function createGames(ctx) {
   // clocks disagree.)
   const lastPing = {};
   const heardAt = {};
-  function freshHere(rec) {
+  const whereNow = {}; // kidId -> the game they said they're in (missing for older versions)
+  // With `game`, only the kids in that game count (or who don't say where they are).
+  function freshHere(rec, game) {
     const now = Date.now();
     for (const [id, v] of Object.entries(rec || {})) {
+      if (id.endsWith('@')) {
+        whereNow[id.slice(0, -1)] = v;
+        continue;
+      }
       if (lastPing[id] === v) continue;
       // A changed value means they just pinged. The very first value only counts if it looks recent.
       if (lastPing[id] !== undefined || Math.abs(now - Number(v)) < PRESENCE_MS) heardAt[id] = now;
       lastPing[id] = v;
     }
-    return { ...heardAt };
+    if (!game) return { ...heardAt };
+    return Object.fromEntries(Object.entries(heardAt).filter(([id]) => !whereNow[id] || whereNow[id] === game));
   }
+  const isFresh = (id) => heardAt[id] && Date.now() - heardAt[id] < PRESENCE_MS;
+  // Someone from `ids` is in this game right now: then a game of theirs isn't abandoned.
+  const inUse = (ids, me) => (ids || []).some((id) => id !== me && isFresh(id) && (!whereNow[id] || whereNow[id] === gameNow()));
   // "Start anyway": if the here-check is ever wrong, a grown-up can start a together game regardless.
   let forceUntil = 0;
 
+  // Each friend, and where they are: in this game, in another one, or away.
   function friendsHTML(kid, here) {
     const now = Date.now();
+    const mine = gameNow();
     return others(kid)
       .map((k) => {
         const on = here[k.id] && now - here[k.id] < PRESENCE_MS;
-        return `<span class="pal${on ? ' on' : ''}" style="--kid:${k.color}"><span class="friend-avatar">${esc(k.avatar)}</span>${esc(k.name)}<i></i></span>`;
+        const g = whereNow[k.id];
+        const same = on && (!g || g === mine);
+        const where = !on ? '💤 away' : !g ? '' : g === mine && mine !== 'menu' ? '✅ here' : `${gameLabel(g)[0]} ${g === 'menu' ? 'choosing' : esc(gameLabel(g)[1])}`;
+        return `<span class="pal${same ? ' on' : on ? ' near' : ''}" style="--kid:${k.color}"><span class="friend-avatar">${esc(k.avatar)}</span>${esc(k.name)}<i></i>${
+          where ? `<small class="pal-where">${where}</small>` : ''
+        }</span>`;
       })
       .join('');
   }
@@ -880,6 +911,16 @@ export function createGames(ctx) {
     shell: (kid, title, body) => shell(kid, title, kidHref(kid, 'together'), 'Together', body),
     soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
     freshHere,
+    inUse,
+    invite,
+    gameNow,
+    gameLabel,
+    invites: () => invites,
+    takeJoin: () => {
+      const g = joinGid;
+      joinGid = null;
+      return g;
+    },
     syncProblem: () => !!store.disconnected,
     forced: () => Date.now() < forceUntil,
     force: () => (forceUntil = Date.now() + 30 * 60000),
@@ -910,8 +951,64 @@ export function createGames(ctx) {
     chime([783.99, 987.77, 1174.66]);
     say(`${from?.name || 'Someone'} sent you a sticker!`);
   }
+  /* ---------- invitations: "Shae wants to play Treasure Island!" ---------- */
+  // live record 'invites': { [toKidId]: { id, from, game, gid?, at, answer?: 'yes' | 'no' } }
+  const INVITE_MS = 3 * 60000; // an invitation older than this is ignored
+  let invites = {};
+  let joinGid = null;
+  const answeredInvites = new Set();
+  function invite(from, toIds, game, extra = {}) {
+    const at = Date.now();
+    const change = {};
+    for (const id of toIds) change[id] = { id: uid(), from: from.id, game, at, ...extra };
+    return live.update('invites', change);
+  }
+  function showInvite() {
+    const m = location.hash.match(/^#\/p\/([^/]+)/);
+    const kid = m ? kidById(decodeURIComponent(m[1])) : null;
+    const inv = kid && invites[kid.id];
+    document.querySelector('.invite-pop')?.remove();
+    if (!inv || inv.answer || answeredInvites.has(inv.id) || Date.now() - (inv.at || 0) > INVITE_MS) return;
+    if (gameNow() === inv.game && !inv.gid) return; // already there
+    const from = kidById(inv.from);
+    const [emoji, name] = gameLabel(inv.game);
+    const el = document.createElement('div');
+    el.className = 'mail-pop invite-pop';
+    el.innerHTML = `<div class="mail-card invite-card" style="--kid:${from?.color || '#8b5cf6'}">
+      <div class="mail-emoji">${emoji}</div>
+      <p><b>${esc(from?.avatar || '')} ${esc(from?.name || 'Someone')}</b> wants to play <b>${esc(name)}</b>!</p>
+      <div class="row"><button class="btn go" data-inv="yes">✅ Join</button><button class="btn ghost" data-inv="no">Not now</button></div></div>`;
+    document.body.append(el);
+    const answer = (yes) => {
+      answeredInvites.add(inv.id);
+      el.remove();
+      live.update('invites', { [kid.id]: { ...inv, answer: yes ? 'yes' : 'no', answeredAt: Date.now() } }).catch(() => {});
+      if (yes) {
+        joinGid = inv.gid || null; // Treasure Island opens that game (see takeJoin)
+        const target = kidHref(kid, `together/${inv.game}`);
+        if (location.hash === target) window.dispatchEvent(new CustomEvent('join-game'));
+        else location.hash = target;
+      } else if (inv.game === 'island' && inv.gid) TOGETHER.leaveIsland?.(kid, inv.gid);
+    };
+    el.querySelector('[data-inv="yes"]').onclick = () => answer(true);
+    el.querySelector('[data-inv="no"]').onclick = () => answer(false);
+    chime([659.25, 880, 1046.5]);
+    say(`${from?.name || 'Someone'} wants to play ${name}!`);
+    // Not answered in time: it goes away by itself (the game won't wait for them).
+    setTimeout(() => el.isConnected && (el.remove(), answeredInvites.add(inv.id)), Math.max(5000, INVITE_MS - (Date.now() - inv.at)));
+  }
+
   function start() {
     if (!live) return;
+    live.watch(
+      'invites',
+      (rec) => {
+        invites = rec || {};
+        showInvite();
+      },
+      () => {}
+    );
+    window.addEventListener('hashchange', showInvite);
     live.watch(
       'mail',
       (rec) => {

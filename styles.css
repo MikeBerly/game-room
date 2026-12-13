@@ -559,6 +559,13 @@ input[type='color'] { width: 64px; height: 48px; border: 2px solid var(--line); 
 .pal i { width: 14px; height: 14px; border-radius: 50%; background: #cbd5e1; }
 .pal.on { opacity: 1; box-shadow: 0 0 0 3px var(--kid); }
 .pal.on i { background: var(--good); }
+.pal.near { opacity: 0.85; }
+.pal.near i { background: #fbbf24; }
+.pal-where { font-size: 14px; font-weight: 700; opacity: 0.75; }
+.ask-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; margin: 4px 0 8px; min-height: 0; }
+.ask-row:empty { display: none; }
+.ask-answers { font-size: 18px; font-weight: 700; }
+.invite-card .row { margin-top: 14px; justify-content: center; }
 .send-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
 .send-btn { height: 96px; border-radius: 24px; border: 0; background: #fff; font-size: 54px; box-shadow: 0 5px 0 rgba(0, 0, 0, 0.12); }
 .send-btn.sent { animation: boing 0.5s; background: color-mix(in srgb, var(--kid) 25%, white); }

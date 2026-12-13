@@ -41,6 +41,32 @@ const DRAW_MS = 90000; // time to draw each picture
 const SEND_MS = 1000; // a line being drawn is shared this often (and when the finger lifts); each send is a read per watcher
 
 export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }) {
+  // Treasure Island without player `pid` (they left, or said "Not now"): the turn passes on, and if only
+  // one player is left, they've won.
+  function islandWithout(r, pid, name) {
+    const ps = r.players.filter((p) => p !== pid);
+    const turn = r.turn === pid ? r.players[(r.players.indexOf(pid) + 1) % r.players.length] : r.turn;
+    const winner = r.winner || (ps.length === 1 ? ps[0] : null);
+    const at = r.pos?.[pid] ?? 0;
+    const last = { by: pid, roll: r.last?.roll || 1, path: [at], says: [`👋 ${name} left the game.`], at: Date.now() };
+    return { players: ps, turn: ps.includes(turn) ? turn : ps[0], winner, last, seq: (r.seq || 0) + 1 };
+  }
+  function leaveIsland(kid, gid, L = k.live, INDEX = 'islandgames') {
+    if (!L) return;
+    let done = false;
+    const stop = L.watch(
+      `island-${gid}`,
+      (r) => {
+        setTimeout(() => stop?.(), 0);
+        if (done || !r?.id || !r.players?.includes(kid.id) || r.winner) return;
+        done = true;
+        const ch = islandWithout(r, kid.id, kid.name);
+        L.update(`island-${gid}`, ch).catch(() => {});
+        L.update(INDEX, { [gid]: { players: ch.players, turn: ch.turn, winner: ch.winner, at: Date.now() } }).catch(() => {});
+      },
+      () => {}
+    );
+  }
   const { app, live, esc, uid, kidById, say, chime, celebrate, later, every, listen, onCleanup, shuffle } = k;
   const who = (id) => ROBOTS.find((r) => r.id === id) || kidById(id);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -110,7 +136,8 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
    *   { id, players, order: [drawer for each round], round, phase: pick | draw | reveal | done,
    *     offer: [3 word numbers to pick from], word, choices: [word numbers], n4: 4 or 8 choices,
    *     strokes: { [i]: { c: color, w: width, p: [x, y, x, y, …] (0–1000 by 0–750) } or null }, clear,
-   *     guesses: { [kidId]: { ok, at, tries: [word numbers] } }, startAt, endAt, scores, scored }
+   *     guesses: { [kidId]: { ok, at, tries: [word numbers] } }, pickAt, startAt, endAt, scores, scored }
+   * A drawer who doesn't pick within PICK_MS (they walked away) is skipped.
    * Only the drawer adds lines; each guesser writes only their own guess.
    * ===================================================================================== */
   function draw(kid) {
@@ -142,13 +169,13 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
 
     function newGame(n4 = 4) {
       const r = rec();
-      if (r.id && r.phase !== 'done' && r.players && !r.players.includes(kid.id)) return busySay();
+      if (r.id && r.phase !== 'done' && r.players && !r.players.includes(kid.id) && k.inUse(r.players, kid.id)) return busySay();
       const ps = partnersOf(kid, here());
       if (!ps.length) return waiting(kid);
       const players = [kid.id, ...ps.map((o) => o.id)];
       const turns = players.length > 3 ? 1 : 2; // everyone draws twice (once each with 4 or more)
       const order = Array.from({ length: turns }, () => players).flat();
-      s.reset({ id: uid(), players, order, round: 0, phase: 'pick', offer: offer(), n4, scores: {}, guesses: {}, strokes: {}, clear: 0 });
+      s.reset({ id: uid(), players, order, round: 0, phase: 'pick', offer: offer(), n4, scores: {}, guesses: {}, strokes: {}, clear: 0, pickAt: Date.now() });
     }
     const offer = () => shuffle([...DG_WORDS.keys()]).slice(0, 3);
     function pickWord(n) {
@@ -175,13 +202,27 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       if (r.phase !== 'draw') return;
       s.set({ phase: 'reveal', scores: scoresAfter(r), scored: r.round });
     }
-    function next() {
+    function next(from = 'reveal') {
       const r = rec();
-      if (r.phase !== 'reveal') return;
+      if (r.phase !== from) return;
       if (r.round + 1 >= r.order.length) return s.set({ phase: 'done' });
-      s.set({ phase: 'pick', round: r.round + 1, offer: offer(), word: null, choices: null, strokes: null, guesses: null, clear: 0 }, {
-        ...r, phase: 'pick', round: r.round + 1, offer: offer(), word: null, choices: null, strokes: {}, guesses: {}, clear: 0,
+      const pickAt = Date.now();
+      s.set({ phase: 'pick', round: r.round + 1, offer: offer(), word: null, choices: null, strokes: null, guesses: null, clear: 0, pickAt }, {
+        ...r, phase: 'pick', round: r.round + 1, offer: offer(), word: null, choices: null, strokes: {}, guesses: {}, clear: 0, pickAt,
       });
+    }
+    // The drawer hasn't picked for a while (gone?): skip to the next drawer. Done by a guesser's iPad.
+    const PICK_MS = 30000;
+    let pickSeen = null; // [round, when this iPad first saw it], for games started before pickAt existed
+    function skipIfGone() {
+      const r = rec();
+      if (r.phase !== 'pick' || isDrawer() || !playing()) return;
+      if (!pickSeen || pickSeen[0] !== `${r.id}/${r.round}`) pickSeen = [`${r.id}/${r.round}`, Date.now()];
+      const since = r.pickAt || pickSeen[1];
+      if (Date.now() - since < PICK_MS) return;
+      const d = who(drawer());
+      say(`${d?.name || 'They'} didn't pick. Next drawer!`);
+      next('pick');
     }
 
     /* drawing */
@@ -371,6 +412,7 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
     // The clock, and moving on when time runs out or everyone has it.
     every(() => {
       const r = rec();
+      skipIfGone();
       if (r.phase !== 'draw') return;
       update(r);
       if (!playing()) return;
@@ -382,7 +424,7 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       const st = e.target.closest('[data-dg-start]');
       if (st) return newGame(Number(st.dataset.dgStart));
       if (e.target.closest('[data-dg-new]')) {
-        if (rec().id && rec().phase !== 'done' && !playing()) return busySay();
+        if (rec().id && rec().phase !== 'done' && !playing() && k.inUse(rec().players, kid.id)) return busySay();
         return s.reset({});
       }
       const r = rec();
@@ -759,6 +801,16 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
     let botSeq = null;
 
     onCleanup(L.watch(INDEX, (r) => ((index = r || {}), !gid && paintLobby()), fail));
+    // Came from a "Join" on an invitation: open that game.
+    const joinNow = () => {
+      const g = k.takeJoin?.();
+      if (g) openGame(g);
+    };
+    later(joinNow, 0);
+    window.addEventListener('join-game', joinNow);
+    onCleanup(() => window.removeEventListener('join-game', joinNow));
+    // The "Robot plays for…" button appears after a while, so look again now and then.
+    every(() => gid && !anim && !forkWait && !rolling && paint(), 5000);
 
     function myGames() {
       return Object.entries(index)
@@ -772,12 +824,15 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       if (picking) {
         head.innerHTML = '<p class="mem-turn">Who is playing? Tap to add or take away.</p>';
         const pool = [kid, ...(solo ? [] : k.others(kid)), ...ROBOTS];
+        const there = (id) => isRobot(id) || id === kid.id || (here()[id] && Date.now() - here()[id] < k.PRESENCE_MS);
+        const note = (p) =>
+          picking.has(p.id) ? (there(p.id) ? '✅ Playing' : '📣 Will be asked') : isRobot(p.id) ? 'Tap to add' : there(p.id) ? '🏝️ Here now: tap to add' : 'Tap to ask';
         area.innerHTML = `<div class="four-pick">${pool
           .map((p) => `<button class="four-who${picking.has(p.id) ? ' yours' : ''}" data-isl-who="${esc(p.id)}" style="--kid:${p.color}"${p.id === kid.id ? ' disabled' : ''}>
-            <span class="friend-avatar">${esc(p.avatar)}</span><b>${p.id === kid.id ? 'You' : esc(p.name)}</b><small>${picking.has(p.id) ? '✅ Playing' : 'Tap to add'}</small></button>`)
+            <span class="friend-avatar">${esc(p.avatar)}</span><b>${p.id === kid.id ? 'You' : esc(p.name)}</b><small>${note(p)}</small></button>`)
           .join('')}</div>
           <div class="row"><button class="btn go" data-isl-go ${picking.size < 2 ? 'disabled' : ''}>🏝️ Start!</button><button class="btn ghost" data-isl-cancel>Back</button></div>
-          <p class="dg-say small">Friends who aren't here can take their turn when they open Treasure Island.</p>`;
+          <p class="dg-say small">Friends who aren't here get asked. If they say "Not now", they're taken out of the game.</p>`;
         return;
       }
       const games = myGames();
@@ -830,6 +885,9 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       picking = null;
       L.reset(`island-${id}`, r).catch(fail);
       L.update(INDEX, { [id]: { players, turn: players[0], winner: null, at: Date.now() } }).catch(fail);
+      // Ask the friends who aren't on Treasure Island right now.
+      const ask = solo ? [] : players.filter((p) => p !== kid.id && !isRobot(p) && !(here()[p] && Date.now() - here()[p] < k.PRESENCE_MS));
+      if (ask.length) k.invite(kid, ask, 'island', { gid: id }).catch(fail);
       openGame(id);
       rec = r;
       paint();
@@ -968,9 +1026,38 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
     }
     function robotTurn() {
       if (!rec.id || rec.winner || !isRobot(rec.turn) || anim) return;
-      const by = rec.turn;
+      botMove(rec.turn);
+    }
+    async function botMove(by) {
       const roll = 1 + Math.floor(Math.random() * 6);
-      move(by, roll, async (opts) => (rec.keys?.[by] ? pick(opts) : opts[opts.length - 1])); // no key yet: the long way, past a key
+      const ch = await move(by, roll, async (opts) => (rec.keys?.[by] ? pick(opts) : opts[opts.length - 1])); // no key yet: the long way, past a key
+      // Standing in for a friend who rolled a star: finish their turn too.
+      if (!isRobot(by) && ch.turn === by && !ch.winner) later(() => gid && rec.turn === by && !rec.winner && botMove(by), 2500);
+    }
+    // A friend whose turn it is, but who isn't playing: after a little while, anyone can let the robot go for them.
+    const IDLE_AWAY_MS = 15000; // they're not on Treasure Island
+    const IDLE_HERE_MS = 60000; // they're here but haven't rolled
+    const stuckOn = () => {
+      if (solo || !rec.id || rec.winner || anim || forkWait || isRobot(rec.turn) || rec.turn === kid.id) return null;
+      const idle = Date.now() - (rec.last?.at || rec.at || 0);
+      const there = here()[rec.turn] && Date.now() - here()[rec.turn] < k.PRESENCE_MS;
+      return idle > (there ? IDLE_HERE_MS : IDLE_AWAY_MS) ? rec.turn : null;
+    };
+    let leaveArmed = 0;
+    function leaveGame() {
+      if (!rec.id || !rec.players.includes(kid.id) || rec.winner) return;
+      if (Date.now() - leaveArmed > 4000) {
+        leaveArmed = Date.now();
+        say('Tap again to leave the game.');
+        return paint();
+      }
+      const ch = islandWithout(rec, kid.id, kid.name);
+      rec = { ...rec, ...ch };
+      shownSeq = ch.seq;
+      L.update(`island-${gid}`, ch).catch(fail);
+      L.update(INDEX, { [gid]: { players: ch.players, turn: ch.turn, winner: ch.winner, at: Date.now() } }).catch(fail);
+      say('You left the game.');
+      closeGame();
     }
 
     function paint() {
@@ -995,7 +1082,12 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
           ${rec.winner ? `<button class="btn" data-isl-again>🔁 Play again</button>` : rec.turn === kid.id && !anim && !forkWait ? `<button class="isl-die" data-isl-roll>${rec.last && rec.last.by === kid.id ? DICE[rec.last.roll - 1] : '🎲'}</button><b>Tap the dice!</b>` : `<span class="isl-die idle">${rec.last ? DICE[rec.last.roll - 1] : '🎲'}</span><span>${forkWait ? '👆 Tap a path on the map' : rec.last ? esc((rec.last.says || []).join(' ') || `${who(rec.last.by)?.name || ''} rolled ${rec.last.roll}`) : ''}</span>`}
         </div>
         ${forkWait ? `<div class="row"><button class="btn" data-fork="${forkWait.opts[0]}">🪨 Short cliff path</button><button class="btn go" data-fork="${forkWait.opts[1]}">🌴 Long jungle path</button></div>` : ''}
-        <div class="row"><button class="btn ghost" data-isl-back>🏝️ All games</button></div>
+        ${stuckOn() ? `<div class="row"><button class="btn" data-isl-botfor>🤖 Robot plays for ${esc(tp?.name || '')}</button></div>` : ''}
+        <div class="row"><button class="btn ghost" data-isl-back>🏝️ All games</button>${
+          !solo && !rec.winner && rec.players.includes(kid.id)
+            ? `<button class="btn ghost" data-isl-leave>${Date.now() - leaveArmed < 4000 ? '👋 Tap again to leave' : '🚪 Leave game'}</button>`
+            : ''
+        }</div>
         ${!solo && !rec.winner && rec.turn !== kid.id && !isRobot(rec.turn) && !(here()[rec.turn] && Date.now() - here()[rec.turn] < k.PRESENCE_MS) ? `<p class="dg-say small">💤 ${esc(tp?.name || '')} can take their turn next time they open Treasure Island.</p>` : ''}`;
       if (rec.winner && cheered !== rec.id && !anim) {
         cheered = rec.id;
@@ -1004,7 +1096,9 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       // Robots: moved by the device of whoever went just before (or by the first player, when opening later).
       if (!anim && !rec.winner && isRobot(rec.turn) && botSeq !== rec.seq) {
         const prev = rec.last?.by;
-        const mover = prev && !isRobot(prev) ? prev : rec.players.find((p) => !isRobot(p));
+        const humans = rec.players.filter((p) => !isRobot(p));
+        const hereNow = (p) => p === kid.id || (here()[p] && Date.now() - here()[p] < k.PRESENCE_MS);
+        const mover = prev && humans.includes(prev) && hereNow(prev) ? prev : humans.find(hereNow) || humans[0];
         if (mover === kid.id) {
           botSeq = rec.seq;
           later(robotTurn, 1200);
@@ -1074,6 +1168,15 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
         return startGame();
       }
       if (e.target.closest('[data-isl-roll]')) return rollDice();
+      if (e.target.closest('[data-isl-leave]')) return leaveGame();
+      if (e.target.closest('[data-isl-botfor]')) {
+        const who_ = stuckOn();
+        if (who_) {
+          say(`The robot plays for ${who(who_)?.name || 'them'}!`);
+          botMove(who_);
+        }
+        return;
+      }
       const f = e.target.closest('[data-fork]');
       if (f && forkWait) {
         const choice = Number(f.dataset.fork);
@@ -1092,6 +1195,7 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
     soloDraw: peekaboo,
     soloFour: (kid) => four(kid, true),
     soloIsland: (kid) => island(kid, true),
+    leaveIsland: (kid, gid) => leaveIsland(kid, gid, live), // "Not now" on an invitation to a game
   };
 }
 
