@@ -1,5 +1,5 @@
 /*
- * dressup.js — Dress up (Play menu): build a cartoon person by picking face, ears, hair, clothes,
+ * dressup.js — Dress up (Games menu): build a cartoon person by picking face, ears, hair, clothes,
  * accessories and a background. Start from "Me!" (each kid's own saved look) or a new friend;
  * 🎲 makes a surprise look; 📸 saves it to the kid's wardrobe on this iPad.
  * Everything is drawn here (no existing characters).
@@ -22,7 +22,10 @@ const OPTIONS = {
   mouth: [['smile', '🙂', 'Smile'], ['grin', '😁', 'Big grin'], ['laugh', '😆', 'Laughing'], ['tongue', '😛', 'Silly tongue'], ['oh', '😮', 'Oh!'], ['smirk', '😏', 'Smirk']],
   cheeks: [['none', '⚪', 'No blush'], ['blush', '🌸', 'Rosy cheeks'], ['freckles', '🟤', 'Freckles'], ['both', '💕', 'Rosy and freckly']],
   ears: [['regular', '👂', 'Regular ears'], ['cat', '🐱', 'Cat ears'], ['bunny', '🐰', 'Bunny ears'], ['bear', '🐻', 'Bear ears'], ['elf', '🧝', 'Elf ears'], ['fox', '🦊', 'Fox ears']],
-  hair: [['short', '💇', 'Short hair'], ['wavy', '🌊', 'Wavy hair'], ['long', '👱', 'Long hair'], ['curly', '🌀', 'Curly hair'], ['ponytail', '🎀', 'Ponytail'], ['pigtails', '👧', 'Pigtails'], ['braids', '🪢', 'Braids'], ['bun', '🍩', 'Bun'], ['bob', '💁', 'Bob'], ['spiky', '⚡', 'Spiky hair'], ['mohawk', '🦔', 'Mohawk'], ['none', '🥚', 'No hair']],
+  hair: [['short', '💇', 'Short hair'], ['wavy', '🌊', 'Wavy hair'], ['long', '👱', 'Long hair'], ['curly', '🌀', 'Curly hair'], ['ponytail', '🎀', 'Ponytail'], ['pigtails', '👧', 'Pigtails'], ['braids', '🪢', 'Braids'], ['bun', '🍩', 'Bun'], ['bob', '💁', 'Bob'], ['spiky', '⚡', 'Spiky hair'], ['mohawk', '🦔', 'Mohawk'],
+    ['spacebuns', '🐭', 'Space buns'], ['highpony', '🦄', 'High ponytail'], ['sidebraid', '🌾', 'Side braid'], ['crownbraid', '👸', 'Crown braid'], ['mermaid', '🧜', 'Mermaid hair'],
+    ['bangs', '💇‍♀️', 'Long hair with bangs'], ['halfup', '💝', 'Half up with a bow'], ['afro', '☁️', 'Afro'], ['pixie', '🧚', 'Pixie cut'], ['quiff', '🕺', 'Quiff'], ['buzz', '✂️', 'Buzz cut'],
+    ['none', '🥚', 'No hair']],
   top: [
     ['tshirt', '👕', 'T-shirt'], ['stripes', '🦓', 'Striped shirt'], ['tank', '🎽', 'Tank top'], ['crop', '✂️', 'Crop top'], ['polo', '⛳', 'Polo shirt'], ['buttonup', '👔', 'Button-up shirt'],
     ['sweater', '🧶', 'Sweater'], ['cardigan', '🧸', 'Cardigan'], ['hoodie', '🧥', 'Hoodie'], ['jacket', '🧥', 'Jacket'], ['jersey', '⚽', 'Sports jersey'], ['overalls', '👩‍🌾', 'Overalls'],
@@ -77,7 +80,13 @@ function hairShapes(style, c) {
     `<path d="M82,136 C70,26 230,26 218,136 C214,116 206,104 196,98 Q150,${hairline - 8} 104,98 C94,104 86,116 82,136 Z" fill="${c}"/>`;
   const fringe = `<path d="M100,100 Q112,74 132,96 Q144,72 162,94 Q178,72 200,100 Q190,80 150,78 Q110,80 100,100 Z" fill="${c}"/>`;
   const sideLocks = (to) => `<path d="M82,110 C78,${to - 30} 84,${to} 96,${to} C94,${to - 40} 96,140 100,112 Z M218,110 C222,${to - 30} 216,${to} 204,${to} C206,${to - 40} 204,140 200,112 Z" fill="${c}"/>`;
-  const wave = (x, dir) => `M${x},100 q${12 * dir},20 0,40 q${-12 * dir},20 0,40 q${12 * dir},20 0,40 q${-12 * dir},20 0,40`;
+  const wave = (x, dir, n = 4) => `M${x},100` + Array.from({ length: n }, (_, i) => ` q${(i % 2 ? -12 : 12) * dir},20 0,40`).join('');
+  const longBack = (to = 266) => `<path d="M84,108 C76,${to - 66} 90,${to - 10} 110,${to} L190,${to} C210,${to - 10} 224,${to - 66} 216,108 Z" fill="${c}"/>`;
+  const texture = (d) => `<path d="${d}" stroke="#00000022" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  const bow = (x, y, col = '#f472b6') =>
+    `<path d="M${x},${y} L${x - 18},${y - 11} L${x - 18},${y + 11} Z M${x},${y} L${x + 18},${y - 11} L${x + 18},${y + 11} Z" fill="${col}"/><circle cx="${x}" cy="${y}" r="5" fill="${col}" stroke="#00000022" stroke-width="2"/>`;
+  // A plait: overlapping beads along a list of points
+  const plait = (pts, r = 11) => `<g fill="${c}" stroke="#00000022" stroke-width="2">${pts.map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r + 2}"/>`).join('')}</g>`;
   const back = {
     long: `<path d="M84,108 C76,200 90,256 110,266 L190,266 C210,256 224,200 216,108 Z" fill="${c}"/>`,
     wavy: `<path d="M86,104 q-16,24 0,48 q-16,24 0,48 q-14,24 4,52 L196,252 q18,-28 4,-52 q16,-24 0,-48 q16,-24 0,-48 Z" fill="${c}"/>`,
@@ -87,6 +96,12 @@ function hairShapes(style, c) {
     bob: `<path d="M80,124 C76,172 90,200 112,200 L188,200 C210,200 224,172 220,124 Z" fill="${c}"/>`,
     curly: `<g fill="${c}">${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<circle cx="${84 + (i % 2) * 6}" cy="${96 + i * 15}" r="17"/><circle cx="${216 - (i % 2) * 6}" cy="${96 + i * 15}" r="17"/>`).join('')}</g>`,
     bun: '',
+    mermaid: `<path d="M86,104 q-18,26 0,52 q-18,26 0,52 q-18,26 0,52 q-14,26 6,50 L194,310 q20,-24 6,-50 q18,-26 0,-52 q18,-26 0,-52 q18,-26 0,-52 Z" fill="${c}"/>`,
+    bangs: longBack(270),
+    halfup: longBack(262),
+    sidebraid: `<path d="M84,110 C82,150 90,160 98,160 L202,160 C210,160 218,150 216,110 Z" fill="${c}"/>`,
+    highpony: `<path d="M138,40 C130,4 206,6 214,62 C232,112 228,170 212,198 C212,142 200,96 162,56 Z" fill="${c}"/>` + texture('M176,40 C204,60 214,110 212,160'),
+    afro: `<circle cx="150" cy="98" r="90" fill="${c}"/>` + `<g fill="#00000014">${[[90, 50], [200, 46], [72, 110], [228, 112], [112, 24], [180, 18], [86, 150], [214, 150]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</g>`,
     short: `<path d="M84,110 C82,150 90,160 98,160 L202,160 C210,160 218,150 216,110 Z" fill="${c}"/>`,
   }[style] || '';
   const front = {
@@ -101,6 +116,30 @@ function hairShapes(style, c) {
     bob: cap(88) + sideLocks(176) + fringe,
     spiky: cap(96) + `<path d="M86,104 L82,66 L104,80 L108,44 L130,72 L150,36 L170,72 L192,44 L196,80 L218,66 L214,104 C196,88 104,88 86,104 Z" fill="${c}"/>`,
     mohawk: `<path d="M136,98 L132,32 L150,48 L156,22 L168,50 L172,98 Z" fill="${c}"/>`,
+    spacebuns:
+      `<circle cx="96" cy="50" r="24" fill="${c}"/><circle cx="204" cy="50" r="24" fill="${c}"/>` +
+      texture('M84,46 q12,-14 24,0 q-8,12 -16,4 M192,46 q12,-14 24,0 q-8,12 -16,4') +
+      cap(90) + fringe,
+    highpony: cap(92) + texture('M112,70 Q150,52 188,70 M120,84 Q150,68 180,84') + `<ellipse cx="148" cy="38" rx="15" ry="9" fill="#f472b6" stroke="#00000022" stroke-width="2"/>`,
+    sidebraid:
+      cap(90) +
+      `<path d="M100,104 Q120,70 200,98 Q176,78 146,80 Q114,84 100,104 Z" fill="${c}"/>` +
+      plait([[90, 126], [92, 148], [96, 170], [100, 192], [104, 214], [108, 236]]) +
+      `<path d="M108,248 l-8,18 h16 Z" fill="${c}"/>` + bow(108, 250, '#a855f7'),
+    crownbraid: cap(94) + plait(Array.from({ length: 11 }, (_, i) => { const a = Math.PI * (1.08 + i * 0.084); return [150 + 70 * Math.cos(a), 108 + 62 * Math.sin(a)]; }), 10),
+    mermaid:
+      cap(90) +
+      `<path d="${wave(88, -1, 6)}" stroke="${c}" stroke-width="20" fill="none" stroke-linecap="round"/><path d="${wave(212, 1, 6)}" stroke="${c}" stroke-width="20" fill="none" stroke-linecap="round"/>` +
+      fringe + `<text x="186" y="96" font-size="20">🐚</text>`,
+    bangs: cap(90) + sideLocks(214) + `<path d="M96,100 C94,52 206,52 204,100 Z" fill="${c}"/>` + texture('M122,74 V98 M150,68 V98 M178,74 V98'),
+    halfup: cap(90) + sideLocks(204) + `<path d="M104,98 Q128,80 150,94 Q172,80 196,98 Q150,84 104,98 Z" fill="${c}"/>` + bow(150, 44),
+    afro: `<path d="M82,136 C70,26 230,26 218,136 C214,112 206,96 192,88 Q150,70 108,88 C94,96 86,112 82,136 Z" fill="${c}"/>`,
+    pixie:
+      cap(96) +
+      `<path d="M98,108 Q112,66 204,96 Q190,72 150,72 Q108,76 98,108 Z" fill="${c}"/>` +
+      `<path d="M84,112 l-6,22 l14,-10 Z M216,112 l6,22 l-14,-10 Z" fill="${c}"/>`,
+    quiff: cap(96) + `<path d="M104,98 C96,50 146,18 198,44 C214,54 206,78 198,96 C182,66 130,70 104,98 Z" fill="${c}"/>` + texture('M130,64 C150,44 176,40 196,50'),
+    buzz: `<path d="M86,128 C76,36 224,36 214,128 C210,112 204,104 196,100 Q150,88 104,100 C96,104 90,112 86,128 Z" fill="${c}"/>` + `<g fill="#ffffff22">${[[112, 70], [132, 60], [150, 56], [168, 60], [188, 70], [122, 82], [178, 82]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2"/>`).join('')}</g>`,
   }[style] || '';
   return [back, front];
 }
