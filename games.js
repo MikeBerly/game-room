@@ -21,6 +21,7 @@ import { hockeyGame } from './hockey.js';
 import { gardenGame } from './garden.js';
 import { trophyGames } from './trophies.js';
 import { device } from './store.js';
+import { FOUR_ICON } from './together3.js';
 
 const ROUND = 5; // questions per game
 const PRESENCE_MS = 35000; // a sibling counts as "here" if seen this recently (pings come every 10-20 s)
@@ -274,7 +275,7 @@ export function createGames(ctx) {
   ];
   const BIG = [
     ['garden', '🌷', 'Our garden'], ['monsters', '👾', 'Monster Maker'], ['hockey', '🏒', 'Air hockey'], ['island', '🏝️', 'Treasure Island'], ['tank', '🐠', 'My fish tank'],
-    ['dressup', '👗', 'Dress up'], ['fishrace', '🏁', 'Fish race'], ['roll', '🟠', 'Roll Along'], ['fruithop', '🍎', 'Fruit Hop'],
+    ['dressup', '👗', 'Dress up'], ['fishrace', '🐟', 'Fish race'], ['roll', '🟠', 'Roll Along'], ['fruithop', '🍎', 'Fruit Hop'],
   ];
   function menu(kid) {
     const tile = (key, emoji, name) =>
@@ -438,7 +439,7 @@ export function createGames(ctx) {
   const GAMES = {
     count: {
       name: 'Count it',
-      emoji: '🔢',
+      emoji: '🧮',
       run: (kid) =>
         choiceGame(kid, 'count', 4, (level) => {
           const [lo, hi] = [[1, 5], [1, 10], [5, 15], [10, 20]][level - 1];
@@ -507,15 +508,15 @@ export function createGames(ctx) {
     race: { name: 'Jar race', emoji: '⏱️', run: (kid) => TOGETHER.soloFill(kid) },
     tank: { name: 'My fish tank', emoji: '🐠', run: (kid) => TANK(kid) },
     dressup: { name: 'Dress up', emoji: '👗', run: (kid) => DRESSUP(kid) },
-    fishrace: { name: 'Fish race', emoji: '🏁', run: (kid) => TOGETHER.soloRace(kid) },
+    fishrace: { name: 'Fish race', emoji: '🐟', run: (kid) => TOGETHER.soloRace(kid) },
     roll: { name: 'Roll Along', emoji: '🟠', run: (kid) => ROLL(kid) },
     fruithop: { name: 'Fruit Hop', emoji: '🍎', run: (kid) => HOP(kid) },
     ispy: { name: 'I Spy', emoji: '🔍', run: (kid) => TOGETHER.soloIspy(kid) },
-    fishhunt: { name: 'Find the fish', emoji: '🐠', run: (kid) => TOGETHER.soloFishHunt(kid) },
+    fishhunt: { name: 'Find the fish', emoji: '🤿', run: (kid) => TOGETHER.soloFishHunt(kid) },
     tower: { name: 'Build a tower', emoji: '🧱', run: (kid) => TOGETHER.soloTower(kid) },
     simon: { name: 'Simon says', emoji: '🚦', run: (kid) => TOGETHER.soloSimon(kid) },
-    ttt: { name: 'Tic-tac-toe', emoji: '⭕', run: (kid) => TOGETHER.soloTtt(kid) },
-    four: { name: 'Four in a row', emoji: '🔴', run: (kid) => TOGETHER.soloFour(kid) },
+    ttt: { name: 'Tic-tac-toe', emoji: '#️⃣', run: (kid) => TOGETHER.soloTtt(kid) },
+    four: { name: 'Four in a row', emoji: FOUR_ICON, run: (kid) => TOGETHER.soloFour(kid) },
     draw: { name: 'Peekaboo pictures', emoji: '🙈', run: (kid) => TOGETHER.soloDraw(kid) },
     island: { name: 'Treasure Island', emoji: '🏝️', run: (kid) => TOGETHER.soloIsland(kid) },
     monsters: { name: 'Monster Maker', emoji: '👾', run: (kid) => TOGETHER.soloMonsters(kid) },
@@ -529,7 +530,7 @@ export function createGames(ctx) {
 
     letter: {
       name: 'First letter',
-      emoji: '🔤',
+      emoji: '🅰️',
       run: (kid) =>
         choiceGame(kid, 'letter', 2, (level) => {
           const [word, e] = pick(WORDS);
@@ -736,10 +737,10 @@ export function createGames(ctx) {
   }
   // Which together game is on screen ('island', 'draw', …), or 'menu' for the Play together menu.
   const TOGETHER_GAMES = {
-    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], draw: ['🖍️', 'Draw & guess'], four: ['🔴', 'Four in a row'],
+    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
     island: ['🏝️', 'Treasure Island'], monsters: ['👾', 'Monster swap'], memory: ['🃏', 'Memory match'], spot: ['👀', 'Find the match'], pong: ['🏓', 'Pass the ball'],
-    fill: ['🫙', 'Fill the jar'], ttt: ['⭕', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
-    potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🏁', 'Fish race'],
+    fill: ['🫙', 'Fill the jar'], ttt: ['#️⃣', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
+    potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🐟', 'Fish race'],
   };
   const gameNow = () => (location.hash.match(/\/together\/([\w-]+)/) || [])[1] || 'menu';
   const gameLabel = (g) => TOGETHER_GAMES[g] || ['🎮', 'a game'];
@@ -816,7 +817,7 @@ export function createGames(ctx) {
         <span><b>Roll Along together</b><small>Race on the same track, or hunt for stars as a team</small></span></a>
       <div class="fun-tiles big">
         <a class="fun-tile${isNew(kid, 'together/draw') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/draw')}"><span class="fun-emoji">🖍️</span><span>Draw &amp; guess</span></a>
-        <a class="fun-tile${isNew(kid, 'together/four') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/four')}"><span class="fun-emoji">🔴</span><span>Four in a row<small class="turn-badge" data-badge="four"></small></span></a>
+        <a class="fun-tile${isNew(kid, 'together/four') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/four')}"><span class="fun-emoji">${FOUR_ICON}</span><span>Four in a row<small class="turn-badge" data-badge="four"></small></span></a>
         <a class="fun-tile${isNew(kid, 'together/island') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/island')}"><span class="fun-emoji">🏝️</span><span>Treasure Island<small class="turn-badge" data-badge="island"></small></span></a>
         <a class="fun-tile${isNew(kid, 'together/monsters') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/monsters')}"><span class="fun-emoji">👾</span><span>Monster swap<small class="turn-badge" data-badge="monsters"></small></span></a>
         <a class="fun-tile${isNew(kid, 'game/garden') ? ' new-tile' : ''}" href="${kidHref(kid, 'game/garden')}"><span class="fun-emoji">🌷</span><span>Our garden</span></a>
@@ -824,14 +825,14 @@ export function createGames(ctx) {
         <a class="fun-tile" href="${kidHref(kid, 'together/spot')}"><span class="fun-emoji">👀</span><span>Find the match</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/pong')}"><span class="fun-emoji">🏓</span><span>Pass the ball</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/fill')}"><span class="fun-emoji">🫙</span><span>Fill the jar together</span></a>
-        <a class="fun-tile" href="${kidHref(kid, 'together/ttt')}"><span class="fun-emoji">⭕</span><span>Tic-tac-toe</span></a>
+        <a class="fun-tile" href="${kidHref(kid, 'together/ttt')}"><span class="fun-emoji">#️⃣</span><span>Tic-tac-toe</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/copy')}"><span class="fun-emoji">🎨</span><span>Copy my picture</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/hide')}"><span class="fun-emoji">🌳</span><span>Hide and seek</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/potato')}"><span class="fun-emoji">🥔</span><span>Hot potato</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/tower')}"><span class="fun-emoji">🧱</span><span>Build a tower</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/simon')}"><span class="fun-emoji">🚦</span><span>Simon says</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/ispy')}"><span class="fun-emoji">🔍</span><span>I spy</span></a>
-        <a class="fun-tile" href="${kidHref(kid, 'together/race')}"><span class="fun-emoji">🏁</span><span>Fish race</span></a>
+        <a class="fun-tile" href="${kidHref(kid, 'together/race')}"><span class="fun-emoji">🐟</span><span>Fish race</span></a>
       </div>
       <h2 class="fun-h">💌 Send a sticker</h2>
       <div class="send-grid">${SEND.map((e) => `<button class="send-btn" data-send="${e}">${e}</button>`).join('')}</div>`
@@ -1131,7 +1132,7 @@ export function createGames(ctx) {
     const t = turnsNow[kid.id] || {};
     const out = [];
     if (t.island) out.push({ emoji: '🏝️', text: 'Treasure Island', href: kidHref(kid, 'together/island') });
-    if (t.four) out.push({ emoji: '🔴', text: `Four in a row${t.four > 1 ? ` ×${t.four}` : ''}`, href: kidHref(kid, 'together/four') });
+    if (t.four) out.push({ emoji: FOUR_ICON, text: `Four in a row${t.four > 1 ? ` ×${t.four}` : ''}`, href: kidHref(kid, 'together/four') });
     if (t.monsters) out.push({ emoji: '👾', text: 'Monster swap', href: kidHref(kid, 'together/monsters') });
     return out;
   }

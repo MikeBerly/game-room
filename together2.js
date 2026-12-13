@@ -121,7 +121,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
     const M = mode(kid, solo);
     const { fail, here } = frame(
       kid,
-      '⭕ Tic-tac-toe',
+      '#️⃣ Tic-tac-toe',
       `<div class="mem-head"></div><div class="ttt-grid"></div><div class="row"><button class="btn ghost" data-new>🔁 New game</button></div>`,
       solo
     );

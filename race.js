@@ -59,7 +59,7 @@ export function raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLi
     const NAME = solo ? `race-${kid.id}` : 'race';
     const { fail, here } = frame(
       kid,
-      solo ? '🏁 Fish race' : '🏁 Fish race, together',
+      solo ? '🐟 Fish race' : '🐟 Fish race, together',
       `<div class="race-top"></div><div class="race-stage"></div><div class="race-controls"></div>`,
       solo
     );
@@ -87,7 +87,7 @@ export function raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLi
           const names = othersNames(kid);
           const box = app.querySelector('.together-status');
           if (box)
-            box.innerHTML = `<p class="backup-status">👋 Ask ${esc(names)} to open the fish race too, then tap again. To race the robot, try 🏁 Fish race in the Play menu.
+            box.innerHTML = `<p class="backup-status">👋 Ask ${esc(names)} to open the fish race too, then tap again. To race the robot, try 🐟 Fish race in the Play menu.
               <button class="btn ghost small" data-force>They're here: start anyway</button></p>`;
           return say(`Ask ${names} to open the fish race too!`);
         }

@@ -468,6 +468,7 @@ input[type='color'] { width: 64px; height: 48px; border: 2px solid var(--line); 
 .fun-tile:active { transform: translateY(4px); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--kid) 30%, white), 0 2px 0 color-mix(in srgb, var(--kid) 40%, transparent); }
 .fun-tiles.big .fun-tile { min-height: 170px; font-size: 22px; }
 .fun-emoji { font-size: 60px; line-height: 1; }
+.four-icon { width: 1.1em; height: 1em; vertical-align: -0.12em; }
 
 .fun-dots { display: flex; gap: 10px; justify-content: center; }
 .fun-dots span { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 3px solid color-mix(in srgb, var(--kid) 40%, white); }

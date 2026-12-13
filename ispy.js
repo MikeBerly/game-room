@@ -185,7 +185,7 @@ export function ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchi
 
   /* ---------- I Spy list (and Find the fish) ---------- */
   function list(kid, reef = false) {
-    app.innerHTML = k.soloShell(kid, reef ? '🐠 Find the fish' : '🔍 I Spy', `<div class="ispy-top"></div><div class="ispy-wrap"></div><div class="ispy-list"></div>`);
+    app.innerHTML = k.soloShell(kid, reef ? '🤿 Find the fish' : '🔍 I Spy', `<div class="ispy-top"></div><div class="ispy-wrap"></div><div class="ispy-list"></div>`);
     let theme = reef ? 'reef' : 'farm';
     let level = 'easy';
     let game = null; // { scene, found: Set }
