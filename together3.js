@@ -292,7 +292,7 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
         p.push(x, y);
         const g = cv.getContext('2d');
         line(g, { ...stroke, p: p.slice(-4) });
-        if (!sendTimer) sendTimer = setTimeout(() => send(false), SEND_MS);
+        if (!sendTimer) sendTimer = setTimeout(() => send(false), k.live?.pace?.() === 'slow' ? 2500 : SEND_MS);
       });
       const up = () => {
         if (stroke) send(true);

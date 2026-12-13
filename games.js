@@ -23,7 +23,7 @@ import { trophyGames } from './trophies.js';
 import { device } from './store.js';
 
 const ROUND = 5; // questions per game
-const PRESENCE_MS = 25000; // a sibling counts as "here" if seen this recently
+const PRESENCE_MS = 35000; // a sibling counts as "here" if seen this recently (pings come every 10-20 s)
 
 /* ---------- small helpers ---------- */
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -219,6 +219,7 @@ export function createGames(ctx) {
     if (r.sub !== 'play') seeGame(kid, `${r.sub}/${r.arg || ''}`);
     if (r.sub === 'play') return menu(kid);
     if (r.sub === 'together' && canTogether(kid)) {
+      if (live.pace?.() === 'rest') return resting(kid);
       if (r.arg === 'roll') return ROLL(kid, { party: true, backHref: kidHref(kid, 'together') });
       if (TOGETHER[r.arg]) return TOGETHER[r.arg](kid);
       return together(kid);
@@ -229,6 +230,28 @@ export function createGames(ctx) {
     }
     location.hash = kidHref(kid, 'play');
   }
+
+  // Today's allowance for playing together is used up (see live.pace() in cloud.js).
+  function resting(kid) {
+    app.innerHTML = shell(
+      kid,
+      '🤝 Play together',
+      kidHref(kid, 'play'),
+      'Games',
+      `<div class="together-status"><p class="backup-status warn">🌙 Playing together is resting until tomorrow: today's free sharing is nearly used up, and the rest is kept for the Sticker Board. Games on your own still work!</p></div>
+      <a class="fun-tile together-tile" href="${kidHref(kid, 'play')}"><span class="fun-emoji">🎮</span><span><b>Play on your own</b><small>Back to the games</small></span></a>`
+    );
+    later(() => say('Playing together is resting until tomorrow. Games on your own still work!'), 200);
+  }
+  // Reaching it while playing together: stop sharing now.
+  window.addEventListener('live-pace', (e) => {
+    if (e.detail !== 'rest' || !cur) return;
+    const [kidId, sub, arg] = cur.key.split('/');
+    const kid = kidById(kidId);
+    if (sub !== 'together' || !kid) return;
+    leave();
+    render(kid, { sub, arg: arg || undefined });
+  });
 
   /* ---------- the games menu ---------- */
   // The last few games each player opened on this device, for "Play again".
@@ -272,7 +295,9 @@ export function createGames(ctx) {
       ${
         canTogether(kid)
           ? `<a class="fun-tile together-tile" href="${kidHref(kid, 'together')}"><span class="fun-emoji">🤝</span>
-              <span><b>Play together</b><small>Play on your own iPads with ${esc(namesOf(others(kid).map((k) => k.name)))}</small></span></a>`
+              <span><b>Play together</b><small>${
+                live.pace?.() === 'rest' ? '🌙 Resting until tomorrow' : `Play on your own iPads with ${esc(namesOf(others(kid).map((k) => k.name)))}`
+              }</small></span></a>`
           : ''
       }
       <a class="fun-tile together-tile trophy-tile" href="${kidHref(kid, 'game/trophies')}"><span class="fun-emoji">🏆</span>
@@ -719,13 +744,19 @@ export function createGames(ctx) {
   const gameNow = () => (location.hash.match(/\/together\/([\w-]+)/) || [])[1] || 'menu';
   const gameLabel = (g) => TOGETHER_GAMES[g] || ['🎮', 'a game'];
 
-  // Tell the other iPads this kid is here, and in which game, every 10 seconds while on a Together screen.
+  // Tell the other iPads this kid is here, and in which game, every 10 seconds while on a Together screen
+  // (every 20 once today's allowance is running low: see live.pace() in cloud.js).
   // ('here' holds { [kidId]: time, [kidId + '@']: game }; the '@' entries are ignored by older versions.)
   function presence(kid, onError) {
     // Only while the app is on screen: every ping is a read on each other device watching.
-    const ping = () => !document.hidden && live.update('here', { [kid.id]: Date.now(), [`${kid.id}@`]: gameNow() }).catch(onError);
+    let at = 0;
+    const ping = () => {
+      if (document.hidden || Date.now() - at < (live.pace?.() === 'slow' ? 20000 : 10000) - 1000) return;
+      at = Date.now();
+      live.update('here', { [kid.id]: Date.now(), [`${kid.id}@`]: gameNow() }).catch(onError);
+    };
     ping();
-    every(ping, 10000);
+    every(ping, 2000);
   }
   // "Who's here" is judged on this iPad's own clock: a sibling counts as here if a fresh ping from them
   // arrived within PRESENCE_MS. (Comparing against the timestamp they wrote breaks when the two iPads'

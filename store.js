@@ -6,6 +6,7 @@
  *                    live.update(name, fields)     -> Promise          deep-merges fields into the record
  *                    live.reset(name, record)      -> Promise          replaces the record
  *                    live.shared                   true when records sync between devices
+ *                    live.pace()                   'normal', 'slow' or 'rest': today's allowance (cloud.js)
  *   store.auth     sign in/out: ready(), user ({ uid, isAnonymous, email }), signIn, signOut, sendReset,
  *                  joinAsGuest() (a friend's device: no email or password)
  *   store.club     the Game Club (see cloud.js): open(id), openFamily(), watch(cb), watchRequests(cb),
@@ -100,6 +101,8 @@ function localLive(baseOf = () => '') {
   };
   return {
     shared: false,
+    pace: () => 'normal', // see cloud.js: only synced play has a daily allowance
+    usedToday: () => 0,
     watch(name, cb) {
       if (!listeners.has(name)) listeners.set(name, new Set());
       listeners.get(name).add(cb);

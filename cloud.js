@@ -20,6 +20,12 @@
  *
  * The start-up safeguards below (broken offline cache, full iPad, no live connection) are the same as
  * the Sticker Board's firebase-store.js.
+ *
+ * Live play shares the free plan's 50,000 reads a day with the Sticker Board, and every change to a record
+ * costs a read on each device watching it. So each device keeps a rough count of what its live records cost
+ * today (Firebase's day: midnight to midnight Pacific). Past SLOW_AT, fast games share less often
+ * (live.pace() is 'slow'); past REST_AT, playing together rests until tomorrow ('rest'). Games on your own,
+ * and progress backups, keep working.
  */
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.19.0';
@@ -70,7 +76,10 @@ async function recover(projectId) {
 const MEMORY_KEY = 'stickerBoard.firestoreMemoryCache';
 const MEMORY_DAYS = 3;
 const LOW_SPACE = 10 * 1024 * 1024; // less free than this for the site: don't try the offline copy
-const isQuota = (err) => err?.name === 'QuotaExceededError' || /quota/i.test(String(err?.message || err || ''));
+// Only this iPad's storage. Running out of the day's free Firebase reads is also "Quota exceeded", but with
+// the code resource-exhausted: that's the server, and the device itself is fine.
+const isQuota = (err) =>
+  err?.code !== 'resource-exhausted' && (err?.name === 'QuotaExceededError' || /quota/i.test(String(err?.message || err || '')));
 function memoryFlagged() {
   for (const s of [() => localStorage, () => sessionStorage]) {
     try {
@@ -117,7 +126,85 @@ function pollFlagged() {
   }
 }
 
+/*
+ * Once, with this version: older versions mistook the day's free reads running out for this iPad being full
+ * (and so ran Firestore in memory) or for a blocked connection (and so switched to long polling). Both were
+ * set when the reads ran out, so start fresh. Real problems set them again within seconds.
+ */
+const FIX_ONCE_KEY = 'stickerBoard.gameRoom.fix2';
+function fixOnce() {
+  try {
+    if (localStorage.getItem(FIX_ONCE_KEY)) return;
+    localStorage.removeItem(MEMORY_KEY);
+    localStorage.removeItem(POLL_KEY);
+    localStorage.setItem(FIX_ONCE_KEY, String(Date.now()));
+  } catch {}
+  try {
+    sessionStorage.removeItem(MEMORY_KEY);
+  } catch {}
+}
+
+/*
+ * About how many reads live play cost this device today: { day: 'YYYY-MM-DD' (Pacific), n }. Counted where
+ * they happen (each change arriving from the server, each record first watched, each change this device
+ * makes to a record it's watching) and saved every few seconds.
+ */
+const USE_KEY = 'stickerBoard.gameRoom.liveUse';
+const SLOW_AT = 6000;
+const REST_AT = 10000;
+const firebaseDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date());
+function liveUse() {
+  let unsaved = 0;
+  let pace = null;
+  const saved = () => {
+    try {
+      const u = JSON.parse(localStorage.getItem(USE_KEY));
+      return u?.day === firebaseDay() ? u : { day: firebaseDay(), n: 0 };
+    } catch {
+      return { day: firebaseDay(), n: 0 };
+    }
+  };
+  let use = saved();
+  const save = () => {
+    if (!unsaved) return;
+    const u = saved(); // other tabs may have added to it
+    use = { day: u.day, n: u.n + unsaved };
+    unsaved = 0;
+    try {
+      localStorage.setItem(USE_KEY, JSON.stringify(use));
+    } catch {}
+  };
+  setInterval(save, 5000);
+  document.addEventListener('visibilitychange', () => document.hidden && save());
+  window.addEventListener('pagehide', save);
+  const paceOf = (n) => (n >= REST_AT ? 'rest' : n >= SLOW_AT ? 'slow' : 'normal');
+  const today = () => {
+    if (use.day !== firebaseDay()) {
+      use = { day: firebaseDay(), n: 0 }; // a new day
+      unsaved = 0;
+    }
+    return use.n + unsaved;
+  };
+  return {
+    add(n = 1) {
+      today();
+      unsaved += n;
+      const p = paceOf(use.n + unsaved);
+      if (p !== pace) {
+        if (pace) console.info('Playing together is now', p, `(about ${use.n + unsaved} reads today)`);
+        pace = p;
+        save();
+        window.dispatchEvent(new CustomEvent('live-pace', { detail: p }));
+      }
+    },
+    today,
+    pace: () => paceOf(today()),
+  };
+}
+
 export async function createCloudStore(config, familyId) {
+  fixOnce();
+  const use = liveUse();
   const inMemory = memoryFlagged() || (await lowOnSpace());
   const longPoll = pollFlagged();
   let heardServer = false;
@@ -150,6 +237,8 @@ export async function createCloudStore(config, familyId) {
   }
   let switching = false;
   const onBroken = (err) => {
+    // The server answered, it just said no: the connection itself works.
+    if (/resource-exhausted|permission-denied/.test(String(err?.code || ''))) heardServer = true;
     if (isQuota(err) && !inMemory) {
       // Out of space: restart with Firestore in memory (once).
       if (!switching && flagMemory()) {
@@ -191,6 +280,7 @@ export async function createCloudStore(config, familyId) {
   const liveDoc = (name) => F.doc(base, 'live', name);
   const clubRef = (id) => F.doc(db, 'clubs', id);
   const requestRef = (id, uid) => F.doc(db, 'clubs', id, 'requests', uid);
+  const watching = new Map(); // live record name -> how many watches this device has on it
   const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 
   // The games' records from before the Game Club, copied into it once (never over anything already there).
@@ -339,22 +429,46 @@ export async function createCloudStore(config, familyId) {
 
     live: {
       shared: true,
+      /** 'normal', 'slow' (share less often) or 'rest' (no playing together until tomorrow). See USE_KEY. */
+      pace: () => use.pace(),
+      /** About how many reads live play has cost this device today. */
+      usedToday: () => use.today(),
       // Never throws: errors go to onError (or the returned promise), so a game can still start.
       watch(name, cb, onError) {
         checkConnection();
+        watching.set(name, (watching.get(name) || 0) + 1);
+        let stopped = false;
+        const stop = () => {
+          if (stopped) return;
+          stopped = true;
+          watching.set(name, watching.get(name) - 1);
+          unwatch();
+        };
+        let unwatch = () => {};
         try {
-          return F.onSnapshot(
+          use.add(); // starting to watch
+          let first = true;
+          unwatch = F.onSnapshot(
             liveDoc(name),
-            (snap) => (heard(snap), cb(snap.exists() ? snap.data() : {})),
+            (snap) => {
+              heard(snap);
+              if (!snap.metadata.fromCache && !snap.metadata.hasPendingWrites) {
+                if (first) first = false;
+                else use.add(); // a change from the server
+              }
+              cb(snap.exists() ? snap.data() : {});
+            },
             (err) => (onBroken(err), onError?.(err))
           );
+          return stop;
         } catch (err) {
           onBroken(err);
           setTimeout(() => onError?.(err), 0);
-          return () => {};
+          return stop;
         }
       },
       async update(name, fields) {
+        if (watching.get(name)) use.add(); // the change comes back to this device's own watch
         try {
           return await F.setDoc(liveDoc(name), fields, { merge: true });
         } catch (err) {
@@ -363,6 +477,7 @@ export async function createCloudStore(config, familyId) {
         }
       },
       async reset(name, rec) {
+        if (watching.get(name)) use.add();
         try {
           return await F.setDoc(liveDoc(name), rec);
         } catch (err) {

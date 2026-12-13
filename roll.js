@@ -1630,6 +1630,8 @@ export function rollGame(k) {
     // second behind, sliding between those spots, so they move smoothly with few updates (Firebase reads).
     // The balls never bump into each other. Someone counts as here while their updates keep arriving.
     const PN = 'rollparty', FRESH = 40000, COUNT = 4000, SEND_MS = 900, SHOW_LAG = 1100, PING_MS = 15000;
+    // Once today's allowance is running low (live.pace() in cloud.js), share where you are less often.
+    const slow = () => live.pace?.() === 'slow';
     const pt = { on: !!opts.party && !!live, rec: {}, seen: {}, heardAt: {}, samples: {}, lastS: {}, looks: {}, phase: 'lobby', runId: null, seq: 0, sendAt: 0, drawAt: 0, finishedAt: 0, pick: false, mine: new Set(), told: new Set() };
     const people = () => [kid, ...others(kid)];
     const person = (id) => people().find((p) => p.id === id);
@@ -1764,7 +1766,10 @@ export function rollGame(k) {
     function otherAt(id) {
       const S = pt.samples[id];
       if (!S?.length) return null;
-      const t = performance.now() - SHOW_LAG;
+      // Drawn a little behind, so there's always a next spot to slide to: further behind if their updates
+      // come less often (a device that's sharing less often).
+      const gap = S.length > 1 ? S.at(-1).at - S.at(-2).at : 0;
+      const t = performance.now() - Math.max(SHOW_LAG, Math.min(3000, gap * 1.2));
       if (t <= S[0].at) return S[0];
       for (let i = S.length - 1; i >= 0; i--) {
         if (S[i].at <= t) {
@@ -1820,7 +1825,7 @@ export function rollGame(k) {
           setTimeout(() => show($('count'), false), 700);
         }
       }
-      if (pt.phase === 'race' && state === 'play' && now - pt.sendAt > SEND_MS) {
+      if (pt.phase === 'race' && state === 'play' && now - pt.sendAt > (slow() ? 2000 : SEND_MS)) {
         pt.sendAt = now;
         const b = run.ball;
         send({ pos: { [kid.id]: { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: b.falling ? 1 : 0, s: ++pt.seq } } });
@@ -1934,7 +1939,12 @@ export function rollGame(k) {
       show($('menuScreen'), false);
       goLobby();
       send({ players: { [kid.id]: { ...meNow(), ready: false } } });
-      const ping = setInterval(() => send({ players: { [kid.id]: { ...meNow(), ready: !!pt.rec.players?.[kid.id]?.ready } } }), PING_MS);
+      let pingAt = Date.now();
+      const ping = setInterval(() => {
+        if (Date.now() - pingAt < (slow() ? 25000 : PING_MS) - 1000) return;
+        pingAt = Date.now();
+        send({ players: { [kid.id]: { ...meNow(), ready: !!pt.rec.players?.[kid.id]?.ready } } });
+      }, 5000);
       const tick = setInterval(() => { if (pt.phase === 'lobby') { renderLobby(); maybeStart(); } }, 2000);
       const stop = live.watch(PN, onParty, (e) => console.warn('Roll together', e));
       onCleanup(() => {
