@@ -1691,7 +1691,7 @@ export function rollGame(k) {
       const status = busy
         ? `${esc(names(racers()))} ${racers().length > 1 ? 'are' : 'is'} rolling right now. You can join the next one!`
         : h.length < 2
-          ? 'Waiting for a friend… Ask them to open 🤝 Play together, then 🟠 Roll Along.'
+          ? `Waiting for ${others(kid).length ? esc(names(others(kid).map((o) => o.id))) : 'a friend'}…`
           : waitingFor.length
             ? `Waiting for ${esc(names(waitingFor))} to tap Ready`
             : 'Everyone is ready!';

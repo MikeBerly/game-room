@@ -176,6 +176,45 @@ export function createGames(ctx) {
   const live = store.live;
   let cur = null; // the mounted Play screen: { key, cleanup: [] }
 
+  /*
+   * Playing together in groups. Opening one of ROOM_GAMES from the Together menu first asks "Who's playing?";
+   * the players picked make a group, and the game's shared record is that group's own (`memory~{key}`), so
+   * several groups can play the same game at once (Shae with Max while Ellis plays with Leo).
+   * The group is in the address: together/{game}~{id}+{id}… (player ids, sorted). Everyone picked gets an
+   * invitation to that same address. While in a group, the games see only its players (roomOthers), and
+   * "who's here" counts only those in the same group (each device's presence says game~group).
+   */
+  const ROOM_GAMES = {
+    roll: 'rollparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
+    hide: 'hide', potato: 'potato', tower: 'tower', simon: 'simon', ispy: 'ispy', race: 'race',
+  };
+  const ROOM_RECORDS = new Set(Object.values(ROOM_GAMES));
+  let room = null; // { game, members: [playerId], key } while a group's game is on screen
+  // A short, steady name for a group (the same on every device).
+  const groupKey = (s) => {
+    let h = 0x811c9dc5;
+    for (const ch of s) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193);
+    return (h >>> 0).toString(36);
+  };
+  const roomArg = (game, ids) => `${game}~${[...new Set(ids)].sort().join('+')}`;
+  function parseRoom(arg) {
+    const [game, list] = String(arg || '').split('~');
+    if (!list || !ROOM_GAMES[game]) return null;
+    const members = [...new Set(list.split('+').filter(Boolean))].sort();
+    return { game, members, key: groupKey(members.join('+')) };
+  }
+  // The games' view of the shared records: a group's game reads and writes the group's own record.
+  const roomName = (name) => (room && ROOM_RECORDS.has(name) ? `${name}~${room.key}` : name);
+  const roomLive =
+    live &&
+    new Proxy(live, {
+      get(t, prop) {
+        if (prop === 'watch' || prop === 'update' || prop === 'reset') return (name, ...rest) => t[prop](roomName(name), ...rest);
+        const v = t[prop];
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
+    });
+
   const later = (fn, ms) => {
     const t = setTimeout(fn, ms);
     cur?.cleanup.push(() => clearTimeout(t));
@@ -199,6 +238,7 @@ export function createGames(ctx) {
   function leave() {
     clean();
     cur = null;
+    room = null;
     hush();
   }
 
@@ -208,6 +248,8 @@ export function createGames(ctx) {
   const shell = (kid, title, backHref, backLabel, body) =>
     topbar(back(backHref, backLabel), title) + `<main class="fun${quiz ? ' quiz' : ''}" data-fun style="--kid:${kid.color}">${body}</main>`;
   const others = (kid) => ctx.data().kids.filter((k) => k.id !== kid.id);
+  // In a group's game: the group's other players. Otherwise: everyone else.
+  const roomOthers = (kid) => (room ? room.members.filter((id) => id !== kid.id).map(kidById).filter(Boolean) : others(kid));
   const canTogether = (kid) => !!live && others(kid).length > 0;
 
   /** Called by app.js render() for Play routes. Re-renders from a sync are ignored while a screen is up. */
@@ -217,11 +259,22 @@ export function createGames(ctx) {
     leave();
     cur = { key, cleanup: [] };
     quiz = r.sub === 'game' && QUIZ.has(r.arg);
-    if (r.sub !== 'play') seeGame(kid, `${r.sub}/${r.arg || ''}`);
+    if (r.sub !== 'play') seeGame(kid, `${r.sub}/${String(r.arg || '').split('~')[0]}`);
     if (r.sub === 'play') return menu(kid);
     if (r.sub === 'together' && canTogether(kid)) {
       if (live.pace?.() === 'rest') return resting(kid);
-      if (r.arg === 'roll') return ROLL(kid, { party: true, backHref: kidHref(kid, 'together') });
+      const grp = parseRoom(r.arg);
+      if (grp) {
+        // Not one of this group's players (an old link on a shared iPad): pick again.
+        if (!grp.members.includes(kid.id)) return (location.hash = kidHref(kid, `together/${grp.game}`));
+        room = grp;
+        if (grp.game === 'roll') {
+          presence(kid, () => {}); // so the others see this group is busy in Roll Along (the lobby has its own)
+          return ROLL(kid, { party: true, backHref: kidHref(kid, 'together') });
+        }
+        return TOGETHER[grp.game](kid);
+      }
+      if (ROOM_GAMES[r.arg]) return whoIsPlaying(kid, r.arg);
       if (TOGETHER[r.arg]) return TOGETHER[r.arg](kid);
       return together(kid);
     }
@@ -742,8 +795,18 @@ export function createGames(ctx) {
     fill: ['🫙', 'Fill the jar'], ttt: ['#️⃣', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
     potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🐟', 'Fish race'],
   };
-  const gameNow = () => (location.hash.match(/\/together\/([\w-]+)/) || [])[1] || 'menu';
-  const gameLabel = (g) => TOGETHER_GAMES[g] || ['🎮', 'a game'];
+  // The Together screen this device is on: 'menu', a game ('memory'), or a group's game ('memory~a+b').
+  const gameNow = () => {
+    const m = location.hash.match(/\/together\/([^/?#]+)/);
+    if (!m) return 'menu';
+    try {
+      return decodeURIComponent(m[1]);
+    } catch {
+      return m[1];
+    }
+  };
+  const gameLabel = (g) => TOGETHER_GAMES[String(g).split('~')[0]] || ['🎮', 'a game'];
+  const groupHref = (kid, arg) => kidHref(kid, `together/${encodeURIComponent(arg)}`);
 
   // Tell the other iPads this kid is here, and in which game, every 10 seconds while on a Together screen
   // (every 20 once today's allowance is running low: see live.pace() in cloud.js).
@@ -802,6 +865,91 @@ export function createGames(ctx) {
         }</span>`;
       })
       .join('');
+  }
+
+  // "Who's playing?": before a group game, pick the players (see ROOM_GAMES). Friends on a Together screen
+  // and not busy in another game start picked. A game this kid was invited into shows as "Join".
+  function whoIsPlaying(kid, game) {
+    const [emoji, name] = gameLabel(game);
+    const friends = others(kid);
+    let picked = null; // Set of player ids: who's free to play, until the kid taps someone
+    let touched = false;
+    let heard = false;
+    app.innerHTML = shell(
+      kid,
+      `${emoji} ${esc(name)}`,
+      kidHref(kid, 'together'),
+      'Together',
+      `<div class="together-status"></div>
+      <h2 class="fun-h">Who's playing?</h2>
+      <div class="who-join"></div>
+      <div class="who-pick"></div>
+      <div class="row who-go-row"><button class="btn go big-btn" data-who-go>▶️ Play</button></div>`
+    );
+    const fail = (err) => showSetup(kid, err);
+    const free = (id) => isFresh(id) && (!whereNow[id] || whereNow[id] === 'menu' || whereNow[id] === game);
+    const names = (list) => namesOf(list.map((p) => p.name));
+    function paint() {
+      if (!touched && heard) picked = new Set(friends.filter((f) => free(f.id)).map((f) => f.id));
+      const sel = picked || new Set();
+      const pick = app.querySelector('.who-pick');
+      if (!pick) return;
+      pick.innerHTML = friends
+        .map((f) => {
+          const g = whereNow[f.id];
+          const status = !isFresh(f.id)
+            ? '💤 away'
+            : !g || g === 'menu' || g === game
+              ? '✅ here now'
+              : `${gameLabel(g)[0]} in ${esc(gameLabel(g)[1])}`;
+          return `<button class="who-btn${sel.has(f.id) ? ' on' : ''}" data-who="${esc(f.id)}" style="--kid:${f.color}" aria-pressed="${sel.has(f.id)}">
+            <span class="friend-avatar">${esc(f.avatar)}</span><b>${esc(f.name)}</b><small>${status}</small><i class="who-check">${sel.has(f.id) ? '✔️' : ''}</i></button>`;
+        })
+        .join('');
+      // Groups already playing this game that include this kid (they picked us): offer to join.
+      const groups = new Map();
+      for (const f of friends) {
+        const g = whereNow[f.id];
+        if (!isFresh(f.id) || !g || !g.startsWith(`${game}~`)) continue;
+        const grp = parseRoom(g);
+        if (grp?.members.includes(kid.id)) groups.set(g, grp);
+      }
+      const join = app.querySelector('.who-join');
+      join.innerHTML = [...groups]
+        .map(([arg, grp]) => {
+          const with_ = grp.members.filter((id) => id !== kid.id).map(kidById).filter(Boolean);
+          return `<button class="fun-tile together-tile who-join-btn" data-join="${esc(arg)}"><span class="fun-emoji">👋</span>
+            <span><b>Join ${esc(names(with_))}</b><small>They're playing ${esc(name)} with you</small></span></button>`;
+        })
+        .join('');
+      const chosen = friends.filter((f) => sel.has(f.id));
+      const go = app.querySelector('[data-who-go]');
+      if (go) go.textContent = chosen.length ? `▶️ Play with ${names(chosen)}` : '▶️ Play on my own';
+    }
+    presence(kid, fail);
+    cur.cleanup.push(live.watch('here', (rec) => (freshHere(rec), (heard = true), paint()), fail));
+    every(paint, 2000);
+    paint();
+    listen((e) => {
+      const b = e.target.closest('[data-who]');
+      if (b) {
+        picked ||= new Set();
+        touched = true;
+        const id = b.dataset.who;
+        picked.has(id) ? picked.delete(id) : picked.add(id);
+        chime([picked.has(id) ? 659.25 : 440]);
+        return paint();
+      }
+      const j = e.target.closest('[data-join]');
+      if (j) return (location.hash = groupHref(kid, j.dataset.join));
+      if (!e.target.closest('[data-who-go]')) return;
+      const ids = [...(picked || [])];
+      const arg = roomArg(game, [kid.id, ...ids]);
+      // Everyone picked who isn't already in that group's game gets a Join / Not now pop-up.
+      const ask = ids.filter((id) => !(isFresh(id) && whereNow[id] === arg));
+      if (ask.length) invite(kid, ask, arg).catch(() => {});
+      location.hash = groupHref(kid, arg);
+    });
   }
 
   function together(kid) {
@@ -947,8 +1095,8 @@ export function createGames(ctx) {
     app,
     say,
     esc,
-    live,
-    others,
+    live: roomLive,
+    others: (kid) => roomOthers(kid),
     onCleanup: (fn) => cur?.cleanup.push(fn),
     playHref: (kid) => kidHref(kid, 'play'),
     togetherHref: (kid) => (canTogether(kid) ? kidHref(kid, 'together/roll') : null),
@@ -987,7 +1135,7 @@ export function createGames(ctx) {
   const TOGETHER = togetherGames({
     report,
     app,
-    live,
+    live: roomLive,
     esc,
     uid,
     kidById,
@@ -998,7 +1146,7 @@ export function createGames(ctx) {
     every,
     listen,
     shuffle,
-    others,
+    others: (kid) => roomOthers(kid),
     presence,
     friendsHTML,
     PRESENCE_MS,
@@ -1081,7 +1229,7 @@ export function createGames(ctx) {
       live.update('invites', { [kid.id]: { ...inv, answer: yes ? 'yes' : 'no', answeredAt: Date.now() } }).catch(() => {});
       if (yes) {
         joinGid = inv.gid || null; // Treasure Island opens that game (see takeJoin)
-        const target = kidHref(kid, `together/${inv.game}`);
+        const target = groupHref(kid, inv.game);
         if (location.hash === target) window.dispatchEvent(new CustomEvent('join-game'));
         else location.hash = target;
       } else if (inv.game === 'island' && inv.gid) TOGETHER.leaveIsland?.(kid, inv.gid);

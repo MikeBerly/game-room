@@ -8,9 +8,10 @@
  *
  * Each game keeps its shared state in one live record (store.live, see store.js), which every device
  * watches. Only the device whose turn it is (or that has the ball) changes the record, so they never
- * fight over it. Games include everyone who is on a Together screen (two, three or more players);
- * someone who arrives mid-game watches and joins the next one. With nobody around, each game also
- * works alone.
+ * fight over it. Each game is played by a group picked on the "Who's playing?" screen (games.js): the
+ * group has its own copy of the record, and the games here see only its players (k.others). Everyone in
+ * the group who is on the game's screen plays; someone who arrives mid-game watches and joins the next
+ * one. With nobody around, each game also works alone.
  */
 
 import { moreGames } from './together2.js';
