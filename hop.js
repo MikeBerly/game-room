@@ -540,9 +540,16 @@ export function hopGame(k) {
     const show = (el, on) => el.classList.toggle('hidden', !on);
 
     /* ---------- sound ---------- */
+    const REC_MS = 4000, OW_MAX = 3.5, OW_LEVEL = 0.28, OW_BOOST = 18;
     let ac = null, owBuf = null, owLoading = null;
+    // iPad: "playback" keeps the game's sounds at full volume through the speaker (after using the microphone,
+    // Safari otherwise drops web sound to the quiet phone-call mode until the page is reloaded).
+    const audioMode = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
     const audio = () => {
-      try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.(); } catch {}
+      try {
+        if (!ac) { audioMode('playback'); ac = new (window.AudioContext || window.webkitAudioContext)(); }
+        ac.resume?.();
+      } catch {}
     };
     function tone(f, d = 0.12, type = 'sine', v = 0.14, to = 0, at = 0) {
       if (!ac || saved.mute) return;
@@ -604,25 +611,52 @@ export function hopGame(k) {
       const ch = buf.getChannelData(0);
       let peak = 0;
       for (let i = 0; i < ch.length; i++) peak = Math.max(peak, Math.abs(ch[i]));
-      const th = peak * 0.12;
+      const th = peak * 0.08;
       let a = 0, b = ch.length - 1;
       while (a < b && Math.abs(ch[a]) < th) a++;
       while (b > a && Math.abs(ch[b]) < th) b--;
+      // how loud the shout is overall (not just its loudest instant), to set the playback volume
+      let sum = 0;
+      for (let i = a; i <= b; i++) sum += ch[i] * ch[i];
+      const rms = Math.sqrt(sum / Math.max(1, b - a + 1));
       const sr = buf.sampleRate;
-      return { buf, peak, start: Math.max(0, a / sr - 0.03), len: Math.min(1.6, (b - a) / sr + 0.12) };
+      return { buf, peak, rms, start: Math.max(0, a / sr - 0.04), len: Math.min(OW_MAX, (b - a) / sr + 0.2) };
     }
     function loadOw() {
       if (owBuf || owLoading || !saved.owData) return owLoading;
       owLoading = decode(saved.owData).then((r) => { owBuf = r; }).catch(() => {}).finally(() => { owLoading = null; });
       return owLoading;
     }
+    // a gentle limiter: anything louder than full volume gets rounded off instead of crackling
+    let clipCurve = null;
+    function softClip() {
+      // the curve covers -2..2 (the half gain squeezes the input into the shaper's -1..1): straight
+      // up to 0.7, then a soft bend that never passes 0.98
+      if (!clipCurve) {
+        clipCurve = new Float32Array(2048);
+        for (let i = 0; i < 2048; i++) {
+          const x = ((i / 2047) * 2 - 1) * 2, m = Math.abs(x);
+          clipCurve[i] = Math.sign(x) * (m < 0.7 ? m : 0.7 + 0.28 * Math.tanh((m - 0.7) / 0.28));
+        }
+      }
+      const half = ac.createGain(), w = ac.createWaveShaper();
+      half.gain.value = 0.5; w.curve = clipCurve; w.oversample = '2x';
+      half.connect(w);
+      return { connect: (n) => w.connect(n), input: half };
+    }
     function ow(force) {
       if (!ac || (saved.mute && !force)) return;
       try {
         if (saved.ow === 'mine' && owBuf) {
-          const s = ac.createBufferSource(), g = ac.createGain();
-          s.buffer = owBuf.buf; g.gain.value = Math.min(4, 0.8 / Math.max(owBuf.peak, 0.05));
-          s.connect(g).connect(ac.destination);
+          // Turn a quiet recording up to a good loud level, with a compressor so loud bits don't crackle.
+          const s = ac.createBufferSource(), g = ac.createGain(), c = ac.createDynamicsCompressor(), out = ac.createGain();
+          s.buffer = owBuf.buf;
+          const rms = owBuf.rms || owBuf.peak / 4;
+          g.gain.value = Math.min(OW_BOOST, Math.max(1, OW_LEVEL / Math.max(rms, 0.004)));
+          c.threshold.value = -20; c.knee.value = 8; c.ratio.value = 8; c.attack.value = 0.003; c.release.value = 0.25;
+          out.gain.value = 1.6;
+          s.connect(g).connect(c).connect(out);
+          const lim = softClip(); out.connect(lim.input); lim.connect(ac.destination);
           s.start(0, owBuf.start, owBuf.len);
         } else cartoonOw(RUNNERS.find((r) => r.id === saved.runner)?.pitch || 1);
       } catch {}
@@ -640,16 +674,20 @@ export function hopGame(k) {
     onCleanup(() => { try { ac?.close(); } catch {} });
 
     /* ---------- recording your own "Ow!" ---------- */
-    let recording = false;
+    // Up to REC_MS of recording (tap the red button to stop sooner); the timer starts once the microphone is
+    // actually listening. Playback is trimmed to the shout itself, at most OW_MAX seconds.
+    let recording = false, stopRec = null, recLeft = 0;
     async function record() {
-      if (recording) return;
+      if (recording) { stopRec?.(); return; }
       audio();
       const note = (t) => { const n = root.querySelector('[data-recnote]'); if (n) n.textContent = t; };
       if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { note("This iPad can't record here, sorry!"); return; }
       let stream;
+      audioMode('play-and-record');
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
       } catch {
+        audioMode('playback');
         note('The iPad needs to say yes to the microphone. Ask a grown-up to allow it, then try again.');
         return;
       }
@@ -661,16 +699,32 @@ export function hopGame(k) {
       const parts = [];
       mr.ondataavailable = (e) => { if (e.data?.size) parts.push(e.data); };
       const done = new Promise((r) => { mr.onstop = r; });
+      const started = new Promise((r) => { mr.onstart = r; setTimeout(r, 800); });
       mr.start();
-      await new Promise((r) => setTimeout(r, 1800));
+      await started;
+      await new Promise((r) => {
+        recLeft = Math.round(REC_MS / 1000);
+        const btn = () => root.querySelector('[data-rec]');
+        const paint = () => { const b = btn(); if (b) b.textContent = `🔴 Say OW! now… ${recLeft} · tap when done`; };
+        paint();
+        const iv = setInterval(() => { recLeft--; paint(); }, 1000);
+        const to = setTimeout(finish, REC_MS);
+        function finish() { clearInterval(iv); clearTimeout(to); stopRec = null; r(); }
+        stopRec = finish;
+      });
       try { mr.stop(); } catch {}
       await done;
       stream.getTracks().forEach((t) => t.stop());
       recording = false;
+      // back to full-volume speaker sound: a fresh audio player in "playback" mode
+      audioMode('playback');
+      try { await ac?.close(); } catch {}
+      ac = null;
+      audio();
       const blob = new Blob(parts, { type: mr.mimeType || type || 'audio/mp4' });
       const url = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.onerror = () => r(null); f.readAsDataURL(blob); });
       let got = null;
-      if (url && url.length < 400000) { try { got = await decode(url); } catch {} }
+      if (url && url.length < 600000) { try { got = await decode(url); } catch {} }
       if (!got || got.peak < 0.02) {
         renderOw();
         note("I couldn't hear an Ow! Try again, nice and loud.");
@@ -1024,10 +1078,10 @@ export function hopGame(k) {
           <button class="roll-level" aria-pressed="${saved.ow === 'mine'}" data-ow="mine" ${saved.owData ? '' : 'disabled'}>🎤 My Ow</button>
         </div>
         <div class="roll-row">
-          <button class="roll-big ${recording ? 'hop-rec' : 'ghost'}" data-rec>${recording ? '🔴 Say OW! now…' : saved.owData ? '🎤 Record again' : '🎤 Record my Ow!'}</button>
+          <button class="roll-big ${recording ? 'hop-rec' : 'ghost'}" data-rec>${recording ? `🔴 Say OW! now… ${recLeft || ''}` : saved.owData ? '🎤 Record again' : '🎤 Record my Ow!'}</button>
           <button class="roll-big ghost" data-hear>▶ Listen</button>
         </div>
-        <p class="roll-sub roll-note" data-recnote>${recording ? '' : 'Tap record, then shout "OW!" into the iPad.'}</p>`;
+        <p class="roll-sub roll-note" data-recnote>${recording ? 'Shout it close to the iPad! Tap the red button when you’re done.' : `Tap record, then shout "OW!" into the iPad. You have ${Math.round(REC_MS / 1000)} seconds.`}</p>`;
     }
     function renderDress() {
       $('runners').innerHTML = RUNNERS.map((r) => isOpen(r)
