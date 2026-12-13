@@ -22,6 +22,11 @@
     // If the app fails to start (or is still not up after 20 seconds), show a way out instead of a blank screen.
     // "Reload" clears the saved copy of the app's files (not saved progress), then loads them fresh.
     (function () {
+      // What went wrong, shown in small print so a grown-up can pass it on.
+      var why = '';
+      function note(text) {
+        if (!why && text) why = String(text).slice(0, 200);
+      }
       function fail() {
         if (window.__appStarted) return;
         var app = document.getElementById('app');
@@ -30,9 +35,11 @@
           '<main class="start-fail"><div class="panel center">' +
           '<p class="start-emoji">🎮</p><h2>The Game Room didn’t load</h2>' +
           '<p class="hint">Check the internet connection, then tap Reload. Game progress is safe.</p>' +
+          '<p class="hint start-why"></p>' +
           '<button class="btn" id="start-reload">Reload</button></div></main>';
         // Only throw away the saved copy once a fresh one has actually downloaded. Offline, the saved copy
         // is all there is, so then just try again.
+        app.querySelector('.start-why').textContent = 'Details: ' + (why || 'unknown') + ' · ' + navigator.userAgent.replace(/^.*?\(([^)]*)\).*?(Version\/[\d.]+)?.*$/, '$1 $2');
         document.getElementById('start-reload').onclick = function () {
           var fresh = navigator.onLine ? fetch('./', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw r; }) : Promise.reject();
           fresh
@@ -42,10 +49,20 @@
         };
       }
       window.addEventListener('error', function (e) {
-        if (e instanceof ErrorEvent || (e.target && e.target.tagName === 'SCRIPT')) fail();
+        if (e instanceof ErrorEvent) note(e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+        else if (e.target && e.target.tagName === 'SCRIPT') note('could not download ' + (e.target.src || 'a file').split('/').pop());
+        else return;
+        fail();
       }, true);
-      window.addEventListener('unhandledrejection', fail);
-      setTimeout(fail, 20000);
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e.reason;
+        note(r && (r.code ? r.code + ': ' : '') + (r && r.message ? r.message : r));
+        fail();
+      });
+      setTimeout(function () {
+        note('still starting after 20 seconds');
+        fail();
+      }, 20000);
     })();
   </script>
   <script type="module" src="app.js"></script>
