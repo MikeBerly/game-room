@@ -38,7 +38,7 @@ export const DG_WORDS = [
 const INK = ['#1f2937', '#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#8b5a2b', '#ffffff'];
 const SIZES = [6, 14, 28];
 const DRAW_MS = 90000; // time to draw each picture
-const SEND_MS = 600; // a line being drawn is shared this often (and when the finger lifts)
+const SEND_MS = 1000; // a line being drawn is shared this often (and when the finger lifts); each send is a read per watcher
 
 export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }) {
   const { app, live, esc, uid, kidById, say, chime, celebrate, later, every, listen, onCleanup, shuffle } = k;

@@ -667,7 +667,8 @@ export function createGames(ctx) {
   }
   // Tell the other iPads this kid is here, every 10 seconds while on a Together screen.
   function presence(kid, onError) {
-    const ping = () => live.update('here', { [kid.id]: Date.now() }).catch(onError);
+    // Only while the app is on screen: every ping is a read on each other device watching.
+    const ping = () => !document.hidden && live.update('here', { [kid.id]: Date.now() }).catch(onError);
     ping();
     every(ping, 10000);
   }
