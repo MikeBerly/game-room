@@ -1,13 +1,15 @@
 /*
- * together.js — games for two kids on two iPads (from the 🤝 Play together menu):
+ * together.js — games for two or more kids, each on their own iPad (from the 🤝 Play together menu):
  *
  *   Memory match    take turns flipping cards; a match scores and goes again
  *   Find the match  two picture cards share exactly one picture; first to tap it scores
- *   Pass the ball   iPads side by side: the ball rolls off one screen onto the other
+ *   Pass the ball   the ball goes round the circle: each player hits it on to the next one's screen
  *
- * Each game keeps its shared state in one live record (store.live, see store.js), which both iPads
- * watch. Only the iPad whose turn it is (or that has the ball) changes the record, so the two never
- * fight over it. With no sibling around, each game also works alone.
+ * Each game keeps its shared state in one live record (store.live, see store.js), which every device
+ * watches. Only the device whose turn it is (or that has the ball) changes the record, so they never
+ * fight over it. Games include everyone who is on a Together screen (two, three or more players);
+ * someone who arrives mid-game watches and joins the next one. With nobody around, each game also
+ * works alone.
  */
 
 import { moreGames } from './together2.js';
@@ -110,14 +112,30 @@ export function togetherGames(k) {
         .sort((a, b) => here[b.id] - here[a.id])[0] || (k.forced() ? k.others(kid)[0] || null : null)
     );
   }
+  // Everyone else seen recently on a Together screen (after "Start anyway": everyone), in a steady order.
+  function partnersOf(kid, here) {
+    const now = Date.now();
+    const all = k.others(kid);
+    const fresh = all.filter((o) => here[o.id] && now - here[o.id] < k.PRESENCE_MS);
+    return fresh.length ? fresh : k.forced() ? all : [];
+  }
+  // "Ellis", "Ellis and Max", "Shae, Ellis and Max"
+  const namesOf = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0] || '');
+  const othersNames = (kid) => namesOf(k.others(kid).map((o) => o.name)) || 'your friends';
+  const allOf = (n) => (n > 2 ? 'everyone' : 'both of you');
   const cheerScores = (players, scores) => {
     if (players.length < 2) return 'All matched! Great job!';
-    const [a, b] = players;
-    const sa = scores?.[a.id] || 0;
-    const sb = scores?.[b.id] || 0;
-    if (sa === sb) return "It's a tie! Great playing, both of you!";
-    return `${(sa > sb ? a : b).name} wins! Great playing, both of you!`;
+    const sc = (p) => scores?.[p.id] || 0;
+    const top = Math.max(...players.map(sc));
+    const winners = players.filter((p) => sc(p) === top);
+    if (winners.length === players.length) return `It's a tie! Great playing, ${allOf(players.length)}!`;
+    if (winners.length > 1) return `It's a tie between ${namesOf(winners.map((p) => p.name))}! Great playing, ${allOf(players.length)}!`;
+    return `${winners[0].name} wins! Great playing, ${allOf(players.length)}!`;
   };
+  // Shown to someone who opens a game that others are in the middle of.
+  const watchingHTML = (ids) =>
+    `<p class="mem-turn watching">👀 ${esc(namesOf(ids.map(kidById).filter(Boolean).map((p) => p.name)))} ${ids.length > 1 ? 'are' : 'is'} playing. You can join the next game!</p>`;
+  const busySay = () => say('Wait for this game to finish, then you can join!');
 
   /* ---------- Memory match ---------- */
   function memory(kid, solo = false) {
@@ -137,14 +155,15 @@ export function togetherGames(k) {
     let missSeen = null;
     let missUntil = 0; // a missed pair stays face up until then (or until the next player taps)
 
+    const watching = () => !solo && rec.cards && !isDone() && rec.players && !rec.players.includes(kid.id);
     function newGame(pairs) {
-      const partner = partnerOf(kid, here());
+      if (watching()) return busySay();
       const faces = shuffle(PICS).slice(0, pairs);
       L
         .reset(NAME, {
           id: uid(),
           cards: shuffle([...faces, ...faces]),
-          players: partner && !solo ? [kid.id, partner.id] : [kid.id],
+          players: solo ? [kid.id] : [kid.id, ...partnersOf(kid, here()).map((o) => o.id)],
           turn: kid.id,
           flipped: [],
           matched: {},
@@ -172,7 +191,8 @@ export function togetherGames(k) {
           .join('') +
         (solo
           ? `<span class="mem-turn">${isDone() ? '🎉 All matched!' : ''} 🔁 ${rec.tries || 0} ${rec.tries === 1 ? 'try' : 'tries'}</span>`
-          : `<span class="mem-turn">${isDone() ? '🎉 All matched!' : turnKid ? `${esc(turnKid.avatar)} ${turnKid.id === kid.id ? 'Your' : `${esc(turnKid.name)}'s`} turn` : ''}</span>`);
+          : `<span class="mem-turn">${isDone() ? '🎉 All matched!' : turnKid ? `${esc(turnKid.avatar)} ${turnKid.id === kid.id ? 'Your' : `${esc(turnKid.name)}'s`} turn` : ''}</span>`) +
+        (watching() ? watchingHTML(rec.players) : '');
       const missed = missShowing();
       grid.className = `mem-grid g${rec.cards.length}`;
       grid.innerHTML = rec.cards
@@ -214,6 +234,7 @@ export function togetherGames(k) {
       const c = e.target.closest('[data-card]');
       if (!c || !rec.cards || isDone()) return;
       const i = Number(c.dataset.card);
+      if (watching()) return busySay();
       if (rec.turn !== kid.id) {
         const t = kidById(rec.turn);
         return say(t ? `It's ${t.name}'s turn!` : 'Wait for your turn!');
@@ -285,14 +306,19 @@ export function togetherGames(k) {
   function spot(kid, solo = false) {
     const L = solo ? soloLive : live;
     const NAME = solo ? `spot-${kid.id}` : 'spot';
-    const { fail } = frame(kid, '👀 Find the match', `<div class="spot-head"></div><div class="spot-area"></div>`, solo);
+    const { fail, here } = frame(kid, '👀 Find the match', `<div class="spot-head"></div><div class="spot-area"></div>`, solo);
     let rec = {};
     let frozenUntil = 0;
     let lastRound = null;
     let cheered = null;
 
-    const newGame = (size) =>
-      L.reset(NAME, { id: uid(), seed: Math.floor(Math.random() * 1e9), size, round: 0, target: 10, claims: {} }).catch(fail);
+    // Everyone here when the game starts is in it (more players: a few more rounds, so everyone gets some).
+    const watching = () => !solo && rec.id && !finished() && rec.players && !rec.players.includes(kid.id);
+    const newGame = (size) => {
+      if (watching()) return busySay();
+      const players = solo ? [kid.id] : [kid.id, ...partnersOf(kid, here()).map((o) => o.id)];
+      L.reset(NAME, { id: uid(), seed: Math.floor(Math.random() * 1e9), size, round: 0, target: players.length > 2 ? 15 : 10, players, claims: {} }).catch(fail);
+    };
     const scores = () => {
       const s = {};
       for (const id of Object.values(rec.claims || {})) s[id] = (s[id] || 0) + 1;
@@ -311,13 +337,15 @@ export function togetherGames(k) {
         return;
       }
       const s = scores();
-      const ids = solo ? [kid.id] : [kid.id, ...k.others(kid).map((o) => o.id)];
+      // the players of this game (older games without a list: me plus anyone who has scored)
+      const ids = solo ? [kid.id] : rec.players || [...new Set([kid.id, ...Object.keys(s)])];
       head.innerHTML =
         ids
           .map(kidById)
           .filter(Boolean)
           .map((p) => `<span class="mem-score" style="--kid:${p.color}">${esc(p.avatar)} <b>${s[p.id] || 0}</b></span>`)
-          .join('') + `<span class="mem-turn">${finished() ? '🎉' : `${Math.min(rec.round + 1, rec.target)} / ${rec.target}`}</span>`;
+          .join('') + `<span class="mem-turn">${finished() ? '🎉' : `${Math.min(rec.round + 1, rec.target)} / ${rec.target}`}</span>` +
+        (watching() ? watchingHTML(rec.players) : '');
       if (finished()) {
         area.innerHTML = `<div class="fun-finish"><div class="fun-star">🏆</div>${startButtons}</div>`;
         return;
@@ -347,7 +375,7 @@ export function togetherGames(k) {
             celebrate('🏆', 26);
             chime([523.25, 659.25, 783.99, 1046.5, 1318.5]);
             const s = scores();
-            const ps = Object.keys(s).map(kidById).filter(Boolean);
+            const ps = (rec.players || Object.keys(s)).map(kidById).filter(Boolean);
             say(solo ? `You found all ${rec.target}! Great job, ${kid.name}!` : cheerScores(ps.length > 1 ? ps : [kid], s));
           }
         },
@@ -362,6 +390,7 @@ export function togetherGames(k) {
       if (size) return newGame(Number(size.dataset.size));
       const pic = e.target.closest('[data-pic]');
       if (!pic || !rec.id || finished() || Date.now() < frozenUntil) return;
+      if (watching()) return busySay();
       const { common } = spotCards(rec, rec.round);
       if (pic.dataset.pic === common) {
         if (rec.claims?.[rec.round]) return;
@@ -380,6 +409,12 @@ export function togetherGames(k) {
   }
 
   /* ---------- Pass the ball ---------- */
+  // Everyone plays on their own iPad, from anywhere. The ball drops in from the top of your screen; bounce
+  // it back up with your paddle and it flies off to the next player in the circle. The team counts its
+  // passes: a miss ends the rally (no one loses), and whoever missed serves the next one. Alone, the ball
+  // just comes back to you.
+  // Live record `passball`: { players: [ids], ball: { id, owner, seq, x, vx, speed, rally, at, serve } },
+  // plus `passbest` { rally } for the team record.
   function pong(kid) {
     const { fail, here } = frame(
       kid,
@@ -392,45 +427,67 @@ export function togetherGames(k) {
     );
     const canvas = app.querySelector('.pong-canvas');
     const ctx2d = canvas.getContext('2d');
+    const NAME = 'passball';
     let rec = {};
-    let side = null; // 'left' or 'right': where this iPad sits on the table
-    let ball = null; // { x, y, vx, vy } while the ball is on this screen (x, y from 0 to 1)
+    let best = 0;
+    let ball = null; // { x, y, vx, vy } while the ball is on this screen (0..1 across and down)
+    let incoming = null; // { x, until }: the ball is about to drop in here
     let lastSeq = null;
     let paddle = 0.5;
-    let rally = 0;
-    let serveAt = 0;
     let raf = 0;
-    const PADDLE_H = 0.32;
-    const BASE = 0.42; // screen widths per second: slow and friendly
+    let saidMiss = null;
+    const PADDLE_W = 0.3;
+    const PADDLE_Y = 0.9;
+    const R = 0.04; // ball radius, as a share of the height
+    const START = 0.55; // screen heights per second: slow and friendly
+    const MAX = 1.35;
 
-    const partnerId = () => (side ? rec.sides?.[side === 'left' ? 'right' : 'left'] : null);
-    const partner = () => {
-      const id = partnerId();
-      const h = here();
-      return id && id !== kid.id && h[id] && Date.now() - h[id] < k.PRESENCE_MS ? kidById(id) : null;
-    };
-    const toInner = () => (side === 'left' ? 1 : -1); // direction from this screen toward the other iPad
+    const fresh = (id) => id === kid.id || (here()[id] && Date.now() - here()[id] < k.PRESENCE_MS) || k.forced();
+    const circle = () => (rec.players || []).filter((id) => kidById(id));
+    // The next player round the circle who is still here (or me, if nobody else is).
+    function nextAfter(id) {
+      const ps = circle();
+      if (!ps.includes(id)) return kid.id;
+      for (let i = 1; i <= ps.length; i++) {
+        const n = ps[(ps.indexOf(id) + i) % ps.length];
+        if (fresh(n)) return n;
+      }
+      return kid.id;
+    }
+    const b = () => rec.ball || null;
+    const rally = () => b()?.rally || 0;
 
     function head() {
       const box = app.querySelector('.pong-head');
       if (!box) return;
-      const ids = [kid.id, partner()?.id].filter(Boolean);
+      const ps = circle().length ? circle() : [kid.id];
+      const owner = b()?.owner;
       box.innerHTML =
-        ids
+        ps
           .map(kidById)
-          .map((p) => `<span class="mem-score" style="--kid:${p.color}">${esc(p.avatar)} <b>${rec.score?.[p.id] || 0}</b></span>`)
-          .join('') + `<span class="mem-turn">🏓 ${rally}</span>`;
+          .filter(Boolean)
+          .map((p, i, all) => `<span class="mem-score${p.id === owner && !b()?.serve ? ' on' : ''}${fresh(p.id) ? '' : ' away'}" style="--kid:${p.color}">${esc(p.avatar)} ${esc(p.name)}</span>${all.length > 1 ? `<span class="pass-arrow">${i < all.length - 1 ? '➜' : '↩︎'}</span>` : ''}`)
+          .join('') + `<span class="mem-turn">⚽ ${rally()}${best ? ` · 🏆 ${best}` : ''}</span>`;
     }
     function overlay() {
       const box = app.querySelector('.pong-over');
       if (!box) return;
-      if (!side) {
-        box.innerHTML = `<div class="pong-pick"><p>Which side of the table are you on?</p>
-          <div class="row"><button class="btn big-btn" data-side="left">⬅️ Left</button><button class="btn big-btn" data-side="right">Right ➡️</button></div></div>`;
+      const bb = b();
+      const ownerGone = bb && bb.owner !== kid.id && !fresh(bb.owner) && Date.now() - (bb.at || 0) > 4000;
+      if (!bb || (bb.serve && bb.owner === kid.id) || ownerGone) {
+        const others = partnersOf(kid, here());
+        box.innerHTML = `<div class="pong-pick">
+          ${bb?.missed ? `<p>${esc(bb.missed)}</p>` : ''}
+          <button class="btn go big-btn" data-serve>▶️ Serve</button>
+          <p class="hint">${
+            others.length
+              ? `Passing with ${esc(others.map((o) => `${o.avatar} ${o.name}`).join(' and '))}. Bounce the ball up to send it on!`
+              : 'Practice: the ball comes back to you. Friends can join on their iPads.'
+          }</p></div>`;
         box.hidden = false;
-      } else if (!ball && !serveAt && (!rec.ball || rec.ball.owner === kid.id || !partner())) {
-        box.innerHTML = `<div class="pong-pick"><button class="btn go big-btn" data-serve>▶️ Serve</button>
-          <p class="hint">${partner() ? `Playing with ${esc(partner().avatar)} ${esc(partner().name)}` : 'Practice: the ball bounces back. Your sibling can join on the other side.'}</p></div>`;
+      } else if (bb.serve) {
+        const p = kidById(bb.owner);
+        box.innerHTML = `<div class="pong-pick">${bb.missed ? `<p>${esc(bb.missed)}</p>` : ''}<p class="hint">${esc(p?.avatar || '')} ${esc(p?.name || '')} will serve next…</p></div>`;
         box.hidden = false;
       } else box.hidden = true;
     }
@@ -441,64 +498,74 @@ export function togetherGames(k) {
       canvas.height = Math.round(r.height * dpr);
     }
     function serve() {
-      serveAt = 0;
-      ball = { x: 0.5, y: 0.5, vx: BASE * toInner(), vy: (Math.random() - 0.5) * 0.4 };
-      rally = 0;
-      const seq = (rec.ball?.seq || 0) + 1;
+      const bb = b();
+      if (bb && !bb.serve && bb.owner !== kid.id && fresh(bb.owner)) return;
+      const players = [kid.id, ...partnersOf(kid, here()).map((o) => o.id)];
+      // keep the circle in the same order if it's the same people
+      const same = circle().length === players.length && players.every((id) => circle().includes(id));
+      const seq = (bb?.seq || 0) + 1;
       lastSeq = seq;
-      live.update('pong', { ball: { owner: kid.id, seq, y: 0.5, speed: BASE, vy: 0 } }).catch(fail);
+      incoming = null;
+      ball = { x: paddle, y: 0.12, vx: (Math.random() - 0.5) * 0.12, vy: START }; // a gentle serve, straight at your paddle
+      live.reset(NAME, { players: same ? circle() : players, ball: { id: uid(), owner: kid.id, seq, rally: 0, at: Date.now() } }).catch(fail);
       say('Go!');
-      overlay();
+    }
+    // Send the ball on to the next player (it left the top of this screen).
+    function passOn() {
+      const bb = b() || {};
+      const to = nextAfter(kid.id);
+      const seq = (bb.seq || lastSeq || 0) + 1;
+      lastSeq = to === kid.id ? null : seq;
+      const nb = { id: bb.id || uid(), owner: to, seq, x: Number(ball.x.toFixed(3)), vx: Number(ball.vx.toFixed(3)), speed: Number(Math.abs(ball.vy).toFixed(3)), rally: bb.rally || 0, at: Date.now() };
+      ball = null;
+      rec = { ...rec, ball: nb };
+      live.update(NAME, { ball: nb }).catch(fail);
       head();
+    }
+    function missed() {
+      const bb = b() || {};
+      const n = bb.rally || 0;
+      ball = null;
+      const msg = n ? `${n} ${n === 1 ? 'pass' : 'passes'}${n > best ? ' — a new team record! 🎉' : '!'}` : 'Oops!';
+      if (n > best) {
+        best = n;
+        live.update('passbest', { rally: n }).catch(fail);
+      }
+      const nb = { id: bb.id, owner: kid.id, seq: (bb.seq || 0) + 1, rally: n, serve: true, missed: msg, at: Date.now() };
+      lastSeq = nb.seq;
+      rec = { ...rec, ball: nb };
+      live.update(NAME, { ball: nb }).catch(fail);
+      chime([300, 200]);
+      say(n > 2 ? `Oops! ${n} passes!${n >= best && n > 2 ? ' A new record!' : ''}` : 'Oops! Serve again!');
+      head();
+      overlay();
     }
 
     function step(dt) {
       if (!ball) return;
       const w = canvas.width || 1;
       const h = canvas.height || 1;
-      const rx = (h * 0.045) / w; // ball radius, as a share of width
-      const ry = 0.045;
-      ball.x += ball.vx * dt;
+      const rx = (R * h) / w;
+      const prevY = ball.y;
+      ball.x += ball.vx * dt * (h / w); // same speed sideways as down, whatever the screen's shape
       ball.y += ball.vy * dt;
-      if (ball.y < ry) (ball.y = ry), (ball.vy = Math.abs(ball.vy));
-      if (ball.y > 1 - ry) (ball.y = 1 - ry), (ball.vy = -Math.abs(ball.vy));
-      const padX = 0.06;
-      const atOuter = side === 'left' ? ball.x - rx <= padX && ball.vx < 0 : ball.x + rx >= 1 - padX && ball.vx > 0;
-      const atInner = side === 'left' ? ball.x - rx > 1 && ball.vx > 0 : ball.x + rx < 0 && ball.vx < 0;
-      if (atOuter) {
-        if (Math.abs(ball.y - paddle) <= PADDLE_H / 2 + ry) {
-          const speed = Math.min(Math.abs(ball.vx) * 1.06, 1.1);
-          ball.vx = speed * toInner();
-          ball.vy = Math.max(-0.9, Math.min(0.9, ball.vy + (ball.y - paddle) * 1.6));
-          ball.x = side === 'left' ? padX + rx : 1 - padX - rx;
-          rally++;
-          head();
-          chime([620 + Math.min(rally, 10) * 30]);
-        } else if (side === 'left' ? ball.x < -rx : ball.x > 1 + rx) {
-          // Missed: the other kid scores, and this side serves again.
-          ball = null;
-          rally = 0;
-          const p = partner();
-          if (p) {
-            live.update('pong', { score: { [p.id]: (rec.score?.[p.id] || 0) + 1 } }).catch(fail);
-            say(`Point for ${p.name}!`);
-          } else say('Oops! Try again.');
-          serveAt = Date.now() + 1200;
-          head();
-        }
-      } else if (atInner) {
-        const p = partner();
-        if (p) {
-          // Hand the ball to the other iPad.
-          const seq = (rec.ball?.seq || lastSeq || 0) + 1;
-          lastSeq = seq;
-          live.update('pong', { ball: { owner: p.id, seq, y: ball.y, speed: Math.abs(ball.vx), vy: ball.vy, rally } }).catch(fail);
-          ball = null;
-        } else {
-          ball.vx = -ball.vx; // practice: bounce off the middle
-          ball.x = side === 'left' ? 1 - rx : rx;
-        }
+      if (ball.x < rx) (ball.x = rx), (ball.vx = Math.abs(ball.vx));
+      if (ball.x > 1 - rx) (ball.x = 1 - rx), (ball.vx = -Math.abs(ball.vx));
+      // the paddle
+      // (judged on the step that crosses the paddle, so a fast ball on a slow iPad can't skip through it)
+      if (ball.vy > 0 && prevY + R <= PADDLE_Y + 0.01 && ball.y + R >= PADDLE_Y && Math.abs(ball.x - paddle) <= PADDLE_W / 2 + rx) {
+        const speed = Math.min(MAX, Math.abs(ball.vy) * 1.05);
+        ball.vy = -speed;
+        ball.vx = Math.max(-1.1, Math.min(1.1, ball.vx * 0.5 + ((ball.x - paddle) / (PADDLE_W / 2)) * 0.7));
+        ball.y = PADDLE_Y - R;
+        const n = rally() + 1;
+        rec = { ...rec, ball: { ...(rec.ball || {}), rally: n } };
+        chime([620 + Math.min(n, 12) * 30]);
+        if (n === best + 1 && best > 2) say('New record!');
+        head();
       }
+      if (ball.vy < 0 && ball.y < -R) passOn();
+      else if (ball.y > 1 + R) missed();
     }
     function drawField() {
       const w = canvas.width;
@@ -506,28 +573,40 @@ export function togetherGames(k) {
       if (!w || !h) return;
       const c = ctx2d;
       c.clearRect(0, 0, w, h);
-      c.fillStyle = '#dcfce7';
+      const g = c.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#bbf7d0');
+      g.addColorStop(1, '#dcfce7');
+      c.fillStyle = g;
       c.fillRect(0, 0, w, h);
-      // The middle of the table is this screen's inner edge.
+      // where the ball goes next: a dashed line at the top
       c.strokeStyle = '#86efac';
-      c.lineWidth = Math.max(4, w * 0.006);
+      c.lineWidth = Math.max(4, h * 0.008);
       c.setLineDash([h * 0.04, h * 0.03]);
-      const ix = side === 'left' ? w - c.lineWidth : c.lineWidth;
       c.beginPath();
-      c.moveTo(ix, 0);
-      c.lineTo(ix, h);
+      c.moveTo(0, c.lineWidth);
+      c.lineTo(w, c.lineWidth);
       c.stroke();
       c.setLineDash([]);
-      // Paddle on the outer edge.
-      const pw = w * 0.03;
-      const ph = h * PADDLE_H;
-      const px = side === 'left' ? w * 0.03 : w - w * 0.03 - pw;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      const nx = nextAfter(kid.id);
+      if (nx !== kid.id) {
+        c.font = `700 ${Math.round(h * 0.035)}px system-ui`;
+        c.fillStyle = '#16a34a';
+        c.fillText(`⬆️ to ${kidById(nx)?.avatar || ''} ${kidById(nx)?.name || ''}`, w / 2, h * 0.05);
+      }
+      // my paddle
+      const pw = w * PADDLE_W;
+      const ph = h * 0.035;
       c.fillStyle = kid.color;
       c.beginPath();
-      c.roundRect ? c.roundRect(px, paddle * h - ph / 2, pw, ph, pw / 2) : c.rect(px, paddle * h - ph / 2, pw, ph);
+      const px = paddle * w - pw / 2;
+      c.roundRect ? c.roundRect(px, PADDLE_Y * h, pw, ph, ph / 2) : c.rect(px, PADDLE_Y * h, pw, ph);
       c.fill();
+      c.font = `${Math.round(ph * 0.9)}px system-ui`;
+      c.fillText(kid.avatar || '', paddle * w, PADDLE_Y * h + ph / 2 + 1);
+      const r = h * R;
       if (ball) {
-        const r = h * 0.045;
         c.fillStyle = '#ffffff';
         c.shadowColor = 'rgba(0,0,0,0.25)';
         c.shadowBlur = r * 0.6;
@@ -536,43 +615,61 @@ export function togetherGames(k) {
         c.fill();
         c.shadowBlur = 0;
         c.font = `${r * 1.5}px system-ui`;
-        c.textAlign = 'center';
-        c.textBaseline = 'middle';
         c.fillText('⚽', ball.x * w, ball.y * h + r * 0.05);
-      } else if (side && partner() && rec.ball?.owner && rec.ball.owner !== kid.id) {
-        c.font = `${h * 0.08}px system-ui`;
-        c.textAlign = 'center';
-        c.fillStyle = '#16a34a';
-        c.fillText(side === 'left' ? '⚽ ➡️' : '⬅️ ⚽', w / 2, h / 2);
+      } else if (incoming) {
+        // a wobbling arrow where the ball will drop in
+        const wob = Math.sin(performance.now() / 90) * h * 0.01;
+        c.font = `${r * 1.8}px system-ui`;
+        c.fillText('⬇️', incoming.x * w, h * 0.1 + wob);
+      } else {
+        const bb = b();
+        if (bb && !bb.serve && bb.owner !== kid.id) {
+          const p = kidById(bb.owner);
+          c.font = `800 ${Math.round(h * 0.06)}px system-ui`;
+          c.fillStyle = '#16a34a';
+          c.fillText(`⚽ ${p?.avatar || ''} ${p?.name || ''} has the ball`, w / 2, h * 0.42);
+          if (nextAfter(bb.owner) === kid.id) {
+            c.font = `700 ${Math.round(h * 0.045)}px system-ui`;
+            c.fillText('Get ready! You’re next!', w / 2, h * 0.52);
+          }
+        }
       }
     }
     let last = performance.now();
     function loop(now) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (serveAt && Date.now() >= serveAt) {
-        serveAt = 0;
-        overlay();
+      if (incoming && Date.now() >= incoming.until) {
+        ball = { x: incoming.x, y: -R, vx: incoming.vx, vy: incoming.speed };
+        incoming = null;
       }
       step(dt);
       drawField();
       raf = requestAnimationFrame(loop);
     }
 
+    onCleanup(live.watch('passbest', (r) => ((best = Math.max(best, r?.rally || 0)), head()), fail));
     onCleanup(
       live.watch(
-        'pong',
+        NAME,
         (r) => {
           rec = r || {};
-          if (side && rec.sides?.[side] !== kid.id) side = null; // someone else took this side
-          const b = rec.ball;
-          if (side && b && b.owner === kid.id && b.seq !== lastSeq && typeof b.y === 'number') {
-            // The ball just rolled over from the other iPad.
-            lastSeq = b.seq;
-            rally = b.rally || rally;
-            ball = { x: side === 'left' ? 1 : 0, y: b.y, vx: -(b.speed || BASE) * toInner(), vy: b.vy || 0 };
+          const bb = rec.ball;
+          if (bb && bb.owner === kid.id && !bb.serve && bb.seq !== lastSeq && typeof bb.x === 'number') {
+            // The ball is coming to me: it drops in from the top after a moment.
+            lastSeq = bb.seq;
+            incoming = { x: bb.x, vx: bb.vx || 0, speed: Math.max(START, Math.min(MAX, bb.speed || START)), until: Date.now() + 500 };
+            chime([880]);
           }
-          if (b && b.owner !== kid.id) ball = null;
+          if (!bb || bb.owner !== kid.id) {
+            ball = null;
+            incoming = null;
+          }
+          if (bb?.serve && bb.missed && saidMiss !== `${bb.id}/${bb.seq}` && bb.owner !== kid.id) {
+            saidMiss = `${bb.id}/${bb.seq}`;
+            const p = kidById(bb.owner);
+            say(`${p?.name || 'Someone'} missed! ${bb.rally || 0} passes!`);
+          }
           head();
           overlay();
         },
@@ -581,7 +678,7 @@ export function togetherGames(k) {
     );
     const move = (e) => {
       const r = canvas.getBoundingClientRect();
-      paddle = Math.max(PADDLE_H / 2, Math.min(1 - PADDLE_H / 2, (e.clientY - r.top) / r.height));
+      paddle = Math.max(PADDLE_W / 2, Math.min(1 - PADDLE_W / 2, (e.clientX - r.left) / r.width));
     };
     canvas.addEventListener('pointerdown', move);
     canvas.addEventListener('pointermove', move);
@@ -590,22 +687,14 @@ export function togetherGames(k) {
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     });
+    every(() => (head(), overlay()), 2000); // notice when someone leaves or comes back
     resize();
     raf = requestAnimationFrame(loop);
     overlay();
     head();
-    later(() => say('Pass the ball! Put your iPads side by side.'), 200);
+    later(() => say('Pass the ball! Bounce it up to send it to the next player.'), 200);
 
     listen((e) => {
-      const s = e.target.closest('[data-side]');
-      if (s) {
-        side = s.dataset.side;
-        const other = side === 'left' ? 'right' : 'left';
-        live.update('pong', { sides: { [side]: kid.id, ...(rec.sides?.[other] === kid.id ? { [other]: null } : {}) } }).catch(fail);
-        resize();
-        overlay();
-        return;
-      }
       if (e.target.closest('[data-serve]')) serve();
     });
   }
@@ -857,9 +946,9 @@ export function togetherGames(k) {
   }
 
   return {
-    ...moreGames(k, { frame, partnerOf, soloLive }),
-    ...ispyGames(k, { frame, partnerOf, soloLive }),
-    ...raceGames(k, { frame, partnerOf, soloLive }), // Fish race (together) and against the robot fish (alone) // I spy (together), I Spy list and Find the fish (alone) // Tic-tac-toe, Copy my picture, Hide and seek, Hot potato, Build a tower, Simon says
+    ...moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }),
+    ...ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchingHTML, busySay, soloLive }),
+    ...raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLive }), // Fish race (together) and against the robot fish (alone) // I spy (together), I Spy list and Find the fish (alone) // Tic-tac-toe, Copy my picture, Hide and seek, Hot potato, Build a tower, Simon says
     memory,
     spot,
     pong,

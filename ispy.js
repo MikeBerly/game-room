@@ -168,7 +168,7 @@ const clueHTML = (c, esc) =>
       : `<span class="clue-big">${GROUPS[c.value]?.[1] || '❓'}</span><span>${esc(GROUPS[c.value]?.[0] || 'something')}</span>`;
 const fits = (c, item) => (c.type === 'letter' ? item[1][0] === c.value : c.type === 'color' ? item[2] === c.value : item[3] === c.value);
 
-export function ispyGames(k, { frame, partnerOf, soloLive }) {
+export function ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchingHTML, busySay, soloLive }) {
   const { app, live, esc, uid, kidById, say, chime, celebrate, later, listen, onCleanup } = k;
   const pickTheme = (selected, attr = 'data-theme') =>
     `<div class="ispy-themes">${Object.entries(THEMES)
@@ -264,16 +264,27 @@ export function ispyGames(k, { frame, partnerOf, soloLive }) {
       if (cache.id !== r.id) cache = { id: r.id, scene: buildScene(r.theme, r.level, r.seed) };
       return cache.scene;
     };
+    // One chooses; everyone else looks at once, and whoever taps it first finds it.
+    const seekersOf = (r) => (r.players || []).filter((x) => x !== r.chooser);
+    const listNames = (ids) => {
+      const n = ids.map(kidById).filter(Boolean).map((p) => p.name);
+      return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || '';
+    };
+    const busy = () => rec.id && rec.phase !== 'found' && rec.players && !rec.players.includes(kid.id);
     function newRound(theme, level) {
-      const p = partnerOf(kid, here());
-      if (!p) {
+      if (busy()) return busySay();
+      const ps = partnersOf(kid, here());
+      if (!ps.length) {
+        const names = othersNames(kid);
         const box = app.querySelector('.together-status');
         if (box)
-          box.innerHTML = `<p class="backup-status">👋 Open this game on ${esc(k.others(kid)[0]?.name || 'the other')}'s iPad too, then tap again. To play alone, try 🔍 I Spy in the Play menu.
-            <button class="btn ghost small" data-force>${esc(k.others(kid)[0]?.name || 'They')} is here: start anyway</button></p>`;
-        return say(`Open this game on ${k.others(kid)[0]?.name || 'the other'}'s iPad too!`);
+          box.innerHTML = `<p class="backup-status">👋 Ask ${esc(names)} to open this game too, then tap again. To play alone, try 🔍 I Spy in the Play menu.
+            <button class="btn ghost small" data-force>They're here: start anyway</button></p>`;
+        return say(`Ask ${names} to open this game too!`);
       }
-      const r = { id: uid(), players: [kid.id, p.id], chooser: kid.id, theme: theme || rec.theme || 'farm', level: level || rec.level || 'easy', seed: Math.floor(Math.random() * 1e9), pick: -1, clue: null, hint: null, guesses: [], phase: 'choose' };
+      const players = [kid.id, ...ps.map((o) => o.id)];
+      const sameTeam = rec.players && players.length === rec.players.length && players.every((x) => rec.players.includes(x));
+      const r = { id: uid(), players, chooser: kid.id, theme: theme || rec.theme || 'farm', level: level || rec.level || 'easy', seed: Math.floor(Math.random() * 1e9), pick: -1, clue: null, hint: null, guesses: [], phase: 'choose', finds: sameTeam ? rec.finds || {} : {} };
       set(r, true);
     }
     function set(change, reset = false) {
@@ -295,34 +306,44 @@ export function ispyGames(k, { frame, partnerOf, soloLive }) {
       }
       const scene = sceneOf(rec);
       const chooser = kidById(rec.chooser);
-      const seeker = kidById(rec.players.find((x) => x !== rec.chooser));
+      const seekers = seekersOf(rec);
+      const many = seekers.length > 1;
+      const finder = kidById(rec.finder) || kidById(seekers[0]);
       const iChoose = rec.chooser === kid.id;
+      const inIt = rec.players.includes(kid.id);
       const marks = {};
       for (const g of rec.guesses || []) marks[g] = 'nope-mark';
       if (rec.pick >= 0 && (iChoose || rec.phase === 'found')) marks[rec.pick] = rec.phase === 'found' ? 'found' : 'secret';
-      top.innerHTML = '';
+      top.innerHTML =
+        (many
+          ? `<div class="mem-head">${rec.players
+              .map(kidById)
+              .filter(Boolean)
+              .map((p) => `<span class="mem-score${p.id === rec.chooser ? ' on' : ''}" style="--kid:${p.color}">${esc(p.avatar)} <b>${rec.finds?.[p.id] || 0}</b></span>`)
+              .join('')}</div>`
+          : '') + (!inIt && rec.phase !== 'found' ? watchingHTML(rec.players) : '');
       if (rec.phase === 'choose') {
         clue.innerHTML = iChoose
-          ? `<p class="mem-turn">🤫 Pick something secret for ${esc(seeker?.name || '')} to find!</p>`
+          ? `<p class="mem-turn">🤫 Pick something secret for ${esc(listNames(seekers))} to find!</p>`
           : `<p class="mem-turn wait">🤫 ${esc(chooser?.name || '')} is choosing something… no peeking!</p>`;
       } else if (rec.phase === 'seek') {
         clue.innerHTML = `<div class="clue-card">${clueHTML(rec.clue, esc)}${rec.hint ? `<span class="clue-and">and</span>${clueHTML(rec.hint, esc)}` : ''}</div>
-          <p class="mem-turn${iChoose ? ' wait' : ''}">${iChoose ? `${esc(seeker?.name || '')} is looking…` : 'Tap it!'}</p>`;
-        if (!iChoose && spoken !== `${rec.id}/${rec.hint ? 2 : 1}`) {
+          <p class="mem-turn${iChoose || !inIt ? ' wait' : ''}">${iChoose || !inIt ? `${esc(listNames(seekers))} ${many ? 'are' : 'is'} looking…` : many ? 'Tap it first!' : 'Tap it!'}</p>`;
+        if (!iChoose && inIt && spoken !== `${rec.id}/${rec.hint ? 2 : 1}`) {
           spoken = `${rec.id}/${rec.hint ? 2 : 1}`;
           say(rec.hint ? `Here's another clue. ${clueSay(rec.hint)}` : clueSay(rec.clue));
         }
       } else {
         const n = (rec.guesses || []).length + 1;
-        clue.innerHTML = `<p class="mem-turn">🎉 Found the ${esc(itemName(scene[rec.pick].item))} in ${n} ${n === 1 ? 'try' : 'tries'}!</p>`;
+        clue.innerHTML = `<p class="mem-turn">🎉 ${many ? `${esc(finder?.name || '')} found` : 'Found'} the ${esc(itemName(scene[rec.pick].item))} in ${n} ${n === 1 ? 'try' : 'tries'}!</p>`;
         if (cheered !== rec.id) {
           cheered = rec.id;
           celebrate(scene[rec.pick].item[0].startsWith('fish:') ? '🐠' : scene[rec.pick].item[0], 26);
           chime([523.25, 659.25, 783.99, 1046.5, 1318.5]);
-          say(`${seeker?.id === kid.id ? 'You' : seeker?.name || ''} found the ${itemName(scene[rec.pick].item)}!`);
+          say(`${finder?.id === kid.id ? 'You' : finder?.name || ''} found the ${itemName(scene[rec.pick].item)}!`);
         }
       }
-      const canTap = (rec.phase === 'choose' && iChoose) || (rec.phase === 'seek' && !iChoose);
+      const canTap = (rec.phase === 'choose' && iChoose) || (rec.phase === 'seek' && !iChoose && inIt);
       app.querySelector('.ispy-wrap').innerHTML = sceneSVG(rec.theme, scene, { key, marks, tappable: canTap });
       btns.innerHTML =
         rec.phase === 'found'
@@ -335,23 +356,20 @@ export function ispyGames(k, { frame, partnerOf, soloLive }) {
     listen((e) => {
       const n = e.target.closest('[data-new]');
       if (n) return newRound(n.dataset.new, 'medium');
-      if (e.target.closest('[data-restart]')) return set({}, true);
-      if (e.target.closest('[data-mine]')) {
-        const p = partnerOf(kid, here());
-        if (!p) return newRound();
-        return set({ id: uid(), players: [kid.id, p.id], chooser: kid.id, theme: rec.theme, level: rec.level, seed: Math.floor(Math.random() * 1e9), pick: -1, clue: null, hint: null, guesses: [], phase: 'choose' }, true);
-      }
+      if (e.target.closest('[data-restart]')) return busy() ? busySay() : set({}, true);
+      if (e.target.closest('[data-mine]')) return newRound(rec.theme, rec.level);
       const it = e.target.closest('[data-i]');
       if (!it || !rec.id) return;
       const i = Number(it.dataset.i);
       const scene = sceneOf(rec);
       if (rec.phase === 'choose' && rec.chooser === kid.id) {
         chime([660, 880]);
-        say(`Shh! The ${itemName(scene[i].item)}. Now ${kidById(rec.players.find((x) => x !== kid.id))?.name || 'they'} will look for it!`);
+        say(`Shh! The ${itemName(scene[i].item)}. Now ${listNames(seekersOf(rec)) || 'they'} will look for it!`);
         return set({ pick: i, clue: clueFor(scene, i), phase: 'seek' });
       }
-      if (rec.phase === 'seek' && rec.chooser !== kid.id) {
-        if (i === rec.pick || scene[i].item === scene[rec.pick].item) return set({ phase: 'found', pick: i === rec.pick ? rec.pick : i }); // a twin counts too
+      if (rec.phase === 'seek' && rec.chooser !== kid.id && rec.players.includes(kid.id)) {
+        if (i === rec.pick || scene[i].item === scene[rec.pick].item)
+          return set({ phase: 'found', pick: i === rec.pick ? rec.pick : i, finder: kid.id, finds: { ...(rec.finds || {}), [kid.id]: (rec.finds?.[kid.id] || 0) + 1 } }); // a twin counts too
         if ((rec.guesses || []).includes(i)) return;
         const guesses = [...(rec.guesses || []), i];
         const close = fits(rec.clue, scene[i].item);

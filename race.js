@@ -45,7 +45,7 @@ function fishImage(look) {
   return (fishImages[look] = img);
 }
 
-export function raceGames(k, { frame, partnerOf, soloLive }) {
+export function raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLive }) {
   const { app, live, esc, uid, kidById, say, chime, celebrate, later, every, listen, onCleanup } = k;
   const fishOf = (id) => {
     if (id === 'robot') return ROBOT_FISH;
@@ -71,21 +71,27 @@ export function raceGames(k, { frame, partnerOf, soloLive }) {
     let robot = null; // solo: { p, y }
     let spoken = null;
     let shown = null;
-    const opp = () => (rec.players || []).find((p) => p !== kid.id);
+    // Everyone else in the race (one lane each); `opp()` is whoever is furthest ahead of the rest.
+    const opps = () => (rec.players || []).filter((p) => p !== kid.id);
+    const posOf = (id) => (id === 'robot' ? robot : rec.prog?.[id]) || { p: 0, y: 0.5 };
+    const opp = () => opps().reduce((a, b) => (posOf(b).p > posOf(a).p ? b : a), opps()[0]);
+    const raceOver = () => rec.id && Object.keys(rec.finish || {}).length >= (rec.players || []).length;
 
     function start(mode) {
       let players;
       if (solo) players = [kid.id, 'robot'];
       else {
-        const p = partnerOf(kid, here());
-        if (!p) {
+        if (rec.id && !raceOver() && !rec.players?.includes(kid.id)) return say('Wait for this race to finish, then you can join!');
+        const ps = partnersOf(kid, here());
+        if (!ps.length) {
+          const names = othersNames(kid);
           const box = app.querySelector('.together-status');
           if (box)
-            box.innerHTML = `<p class="backup-status">👋 Open the fish race on ${esc(k.others(kid)[0]?.name || 'the other')}'s iPad too, then tap again. To race the robot, try 🏁 Fish race in the Play menu.
-              <button class="btn ghost small" data-force>${esc(k.others(kid)[0]?.name || 'They')} is here: start anyway</button></p>`;
-          return say(`Open the fish race on ${k.others(kid)[0]?.name || 'the other'}'s iPad too!`);
+            box.innerHTML = `<p class="backup-status">👋 Ask ${esc(names)} to open the fish race too, then tap again. To race the robot, try 🏁 Fish race in the Play menu.
+              <button class="btn ghost small" data-force>They're here: start anyway</button></p>`;
+          return say(`Ask ${names} to open the fish race too!`);
         }
-        players = [kid.id, p.id];
+        players = [kid.id, ...ps.map((o) => o.id)];
       }
       const r = { id: uid(), mode, seed: Math.floor(Math.random() * 1e9), players, startAt: Date.now() + COUNTDOWN, prog: {}, finish: {} };
       rec = r;
@@ -101,7 +107,10 @@ export function raceGames(k, { frame, partnerOf, soloLive }) {
       if (!rec.id || !rec.players?.includes(kid.id)) {
         cancelAnimationFrame(raf);
         game = null;
-        app.querySelector('.race-top').innerHTML = `<p class="mem-turn">Pick a race!</p>`;
+        const racing = !solo && rec.id && !raceOver() ? (rec.players || []).map((id) => fishOf(id).name) : null;
+        app.querySelector('.race-top').innerHTML = racing
+          ? `<p class="mem-turn watching">👀 ${esc(racing.join(', '))} are racing. You can join the next race!</p>`
+          : `<p class="mem-turn">Pick a race!</p>`;
         stage.innerHTML = `<div class="fun-tiles big race-modes">
             <button class="fun-tile" data-mode="swim"><span class="fun-emoji">🌊</span><span>Swim course</span></button>
             <button class="fun-tile" data-mode="rhythm"><span class="fun-emoji">🫧</span><span>Bubble rhythm</span></button>
@@ -150,8 +159,7 @@ export function raceGames(k, { frame, partnerOf, soloLive }) {
       lastT = now;
       const started = Date.now() >= rec.startAt;
       const total = LENGTH[game.mode];
-      const otherId = opp();
-      const other = otherId === 'robot' ? robot : rec.prog?.[otherId] || { p: 0, y: 0.5 };
+      const other = posOf(opp());
       // Countdown.
       const left = Math.ceil((rec.startAt - Date.now()) / 1000);
       const countBox = app.querySelector('.race-count');
@@ -217,7 +225,7 @@ export function raceGames(k, { frame, partnerOf, soloLive }) {
         const f = fishOf(id);
         return `<div class="race-lane"><span class="race-name">${esc(f.name)}</span><div class="race-track"><span class="race-dot" style="left:${((Math.min(p, total) / total) * 100).toFixed(1)}%">🐟</span><span class="race-flag">🏁</span></div></div>`;
       };
-      box.innerHTML = lane(kid.id, game.p) + lane(opp(), other.p);
+      box.innerHTML = lane(kid.id, game.p) + opps().map((id) => lane(id, posOf(id).p)).join('');
     }
     function draw(other) {
       const canvas = app.querySelector('.race-canvas');
@@ -280,8 +288,11 @@ export function raceGames(k, { frame, partnerOf, soloLive }) {
         c.drawImage(img, viewX(p) - fishW * 0.7, y * H - fishW * 0.4, fishW, fishW * 0.8);
         c.globalAlpha = 1;
       };
-      const oy = game.mode === 'rhythm' ? 0.3 : other.y ?? 0.5;
-      drawFish(opp(), other.p, oy, 0.6);
+      opps().forEach((id, i, all) => {
+        const o = posOf(id);
+        const oy = game.mode === 'rhythm' ? (all.length > 1 ? 0.15 + (0.3 * i) / (all.length - 1) : 0.3) : o.y ?? 0.5;
+        drawFish(id, o.p, oy, 0.6);
+      });
       drawFish(kid.id, game.p, game.mode === 'rhythm' ? 0.7 : game.y, 1);
       if (game.mode === 'swim' && performance.now() < game.slowUntil) c.fillText('🌀', viewX(game.p), game.y * H - 30 * scale);
     }
@@ -300,7 +311,7 @@ export function raceGames(k, { frame, partnerOf, soloLive }) {
       const phase = ((Date.now() - rec.startAt) % PERIOD) / PERIOD;
       const r = 90 - 70 * phase;
       const off = Math.abs(r - 54);
-      const other = opp() === 'robot' ? robot : rec.prog?.[opp()] || { p: 0 };
+      const other = posOf(opp());
       const behind = other.p - game.p > 60 ? 1.2 : 1;
       const pad = app.querySelector('.rhythm-pad');
       let word;
@@ -324,17 +335,22 @@ export function raceGames(k, { frame, partnerOf, soloLive }) {
       cancelAnimationFrame(raf);
       const order = [...rec.players].sort((a, b) => (rec.finish[a] ?? 1e12) - (rec.finish[b] ?? 1e12));
       const tie = Math.abs((rec.finish[order[0]] ?? 0) - (rec.finish[order[1]] ?? 0)) < 150;
-      const [first, second] = order.map(fishOf);
+      const [first, second, third] = order.map(fishOf);
       const fishSVG = (f, i) => `<svg viewBox="-70 -40 100 80" class="podium-fish">${betta(f.look, `pod-${i}-${rec.id.slice(0, 4)}`)}</svg>`;
       app.querySelector('.race-top').innerHTML = `<p class="mem-turn">${tie ? "🤝 It's a tie! Two gold medals!" : `🏆 ${esc(first.name)} wins!`}</p>`;
       app.querySelector('.race-stage').innerHTML = `<div class="podium">
         <div class="podium-spot second"><div class="medal">${tie ? '🥇' : '🥈'}</div>${fishSVG(second, 2)}<div class="podium-block">${tie ? '1' : '2'}</div><b>${esc(second.name)}</b></div>
         <div class="podium-spot first"><div class="medal">🥇</div>${fishSVG(first, 1)}<div class="podium-block">1</div><b>${esc(first.name)}</b></div>
-      </div>`;
+        ${third ? `<div class="podium-spot third"><div class="medal">🥉</div>${fishSVG(third, 3)}<div class="podium-block">3</div><b>${esc(third.name)}</b></div>` : ''}
+      </div>${order.length > 3 ? `<p class="hint center">${order.slice(3).map((id, i) => `${i + 4}. ${esc(fishOf(id).name)}`).join(' · ')}</p>` : ''}`;
       app.querySelector('.race-controls').innerHTML = `<div class="row"><button class="btn big-btn" data-again>🔁 Race again</button><button class="btn ghost" data-menu>🏁 Pick a race</button></div>`;
       celebrate('🥇', 40);
       chime([523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98]);
-      say(tie ? `It's a tie! Gold medals for ${first.name} and ${second.name}!` : `Gold medal for ${first.name}! Silver medal for ${second.name}! Great racing!`);
+      say(
+        (tie ? `It's a tie! Gold medals for ${first.name} and ${second.name}!` : `Gold medal for ${first.name}! Silver medal for ${second.name}!`) +
+          (third ? ` Bronze medal for ${third.name}!` : '') +
+          ' Great racing!'
+      );
     }
 
     function changed() {

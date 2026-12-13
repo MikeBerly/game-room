@@ -1,7 +1,7 @@
 # 🎮 Game Room
 
 The kids' games, moved out of the Sticker Board into their own app: Roll Along, Fruit Hop, the fish tank,
-dress up, the number, letter and puzzle games, and the games to play together on two devices.
+dress up, the number, letter and puzzle games, and the games to play together, two or more kids each on their own device.
 
 - **Who's playing?** Each player has their own progress. Players are separate from the Sticker Board's
   kids; the first time, the list starts from them (same ids, so their game progress comes along).

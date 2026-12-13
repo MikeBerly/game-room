@@ -230,7 +230,7 @@ export function createGames(ctx) {
       ${
         canTogether(kid)
           ? `<a class="fun-tile together-tile" href="${kidHref(kid, 'together')}"><span class="fun-emoji">🤝</span>
-              <span><b>Play together</b><small>Games for two devices, with ${esc(namesOf(others(kid).map((k) => k.name)))}</small></span></a>`
+              <span><b>Play together</b><small>Play on your own iPads with ${esc(namesOf(others(kid).map((k) => k.name)))}</small></span></a>`
           : ''
       }
       <h2 class="fun-h">🌟 Big games</h2>

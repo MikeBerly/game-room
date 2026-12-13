@@ -1025,3 +1025,12 @@ a.roll-big { text-decoration: none; display: inline-flex; align-items: center; }
 .roll-res-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; text-align: left; background: color-mix(in srgb, var(--kid, #8b5cf6) 14%, #fff); border-radius: 18px; padding: 8px 14px; font-weight: 800; font-size: 19px; }
 .roll-res-row.dim { background: #eef0f7; color: #56608a; }
 .roll-res-medal { font-size: 30px; }
+
+/* Three or more players */
+.mem-turn.watching { flex-basis: 100%; font-size: 18px; color: var(--muted); text-align: center; }
+.mem-turn.ttt-next { flex-basis: 100%; font-size: 18px; text-align: center; }
+.mem-turn.ttt-next small { color: var(--muted); font-weight: 700; }
+.podium-spot.third .podium-block { height: 70px; background: linear-gradient(#fdba74, #c2410c); }
+.copy-many { gap: 16px; }
+.pong-head .mem-score.away { opacity: 0.45; }
+.pass-arrow { font-size: 22px; color: var(--muted); font-weight: 800; }

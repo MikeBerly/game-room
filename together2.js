@@ -1,5 +1,5 @@
 /*
- * together2.js — more games for two kids on two iPads (from the 🤝 Play together menu):
+ * together2.js — more games for two or more kids, each on their own iPad (from the 🤝 Play together menu):
  *
  *   Tic-tac-toe       take turns; three in a row wins
  *   Copy my picture   one kid colors a little grid and sends it; the other copies it
@@ -41,25 +41,25 @@ function saveSoloBest(kidId, game, n) {
   } catch {}
 }
 
-export function moreGames(k, { frame, partnerOf, soloLive }) {
+export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }) {
   const { app, live, esc, uid, kidById, say, chime, celebrate, later, every, listen, onCleanup } = k;
   const who = (id) => (id === ROBOT.id ? ROBOT : kidById(id));
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
   // Players for a new game: me and my sibling if they're here, otherwise me and the robot (or just me).
   function playersFor(kid, here, robot, solo) {
     if (solo) return robot ? [kid.id, ROBOT.id] : [kid.id];
-    const p = partnerOf(kid, here());
-    return p ? [kid.id, p.id] : null; // together games wait for the sibling
+    const ps = partnersOf(kid, here());
+    return ps.length ? [kid.id, ...ps.map((o) => o.id)] : null; // together games wait for someone to play with
   }
   // Played alone (from the Play menu): a private game on this iPad. Together: shared with the sibling.
   const mode = (kid, solo) => ({ L: solo ? soloLive : live, n: (name) => (solo ? `${name}-${kid.id}` : name) });
   function waiting(kid) {
-    const sib = k.others(kid)[0];
+    const names = othersNames(kid);
     const box = app.querySelector('.together-status');
     if (box && !box.dataset.shown)
-      box.innerHTML = `<p class="backup-status">👋 Open this game on ${esc(sib?.name || 'the other')}'s iPad too, then tap again. To play right now, try the 🤖 robot games in the Play menu.
-        <button class="btn ghost small" data-force>${esc(sib?.name || 'They')} is here: start anyway</button></p>`;
-    say(`Open this game on ${sib?.name || 'the other'}'s iPad too!`);
+      box.innerHTML = `<p class="backup-status">👋 Ask ${esc(names)} to open this game too, then tap again. To play right now, try the 🤖 robot games in the Play menu.
+        <button class="btn ghost small" data-force>They're here: start anyway</button></p>`;
+    say(`Ask ${names} to open this game too!`);
   }
   const nextOf = (players, id) => players[(players.indexOf(id) + 1) % players.length];
   const chips = (ids, scores = null, active = null) =>
@@ -141,9 +141,21 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
       const marks = rec.marks || {};
       const line = lineOf(marks);
       const full = Object.keys(marks).length >= 9;
+      // With three or more: two play, the rest wait in line ("winner stays on").
+      const wait = rec.wait || [];
+      const nextUp = who(wait[0]);
       head.innerHTML =
         chips(rec.players, rec.wins, line || full ? null : rec.turn) +
-        `<span class="mem-turn">${line ? `🎉 ${esc(who(marks[line[0]])?.name || '')} wins!` : full ? "🤝 It's a tie!" : turnText(kid, rec.turn)}</span>`;
+        `<span class="mem-turn">${line ? `🎉 ${esc(who(marks[line[0]])?.name || '')} wins!` : full ? "🤝 It's a tie!" : turnText(kid, rec.turn)}</span>` +
+        (wait.length
+          ? `<span class="mem-turn ttt-next">${wait[0] === kid.id ? '⏳ You play the winner next!' : `⏳ Next: ${esc(nextUp?.avatar || '')} ${esc(nextUp?.name || '')}`}${
+              wait.length > 1 ? ` · then ${wait.slice(1).map((id) => esc(who(id)?.name || '')).join(', ')}` : ''
+            }${(() => {
+              const w = Object.entries(rec.wins || {}).filter(([id, n]) => wait.includes(id) && n);
+              return w.length ? ` <small>(${w.map(([id, n]) => `${esc(who(id)?.avatar || '')} ${n} 🏆`).join(' ')})</small>` : '';
+            })()}</span>`
+          : '') +
+        (!rec.players.includes(kid.id) && !wait.includes(kid.id) && !solo ? watchingHTML(rec.players) : '');
       grid.innerHTML = Array.from({ length: 9 }, (_, i) => {
         const p = who(marks[i]);
         return `<button class="ttt-cell${line?.includes(i) ? ' win' : ''}" data-cell="${i}"${p ? ` style="--kid:${p.color}"` : ''}>${p ? esc(p.avatar) : ''}</button>`;
@@ -189,19 +201,45 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
     listen((e) => {
       if (e.target.closest('[data-new]')) {
         const rec = s.get();
-        const players = playersFor(kid, here, true, solo);
+        const marks0 = rec.marks || {};
+        const over = rec.id && (lineOf(marks0) || Object.keys(marks0).length >= 9);
+        if (!solo && rec.id && !over && rec.players && !rec.players.includes(kid.id)) {
+          return say((rec.wait || []).includes(kid.id) ? "You're next! Wait for this game to finish." : "Wait for this game to finish, then you can play!");
+        }
+        const team = playersFor(kid, here, true, solo);
 
-        if (!players) return waiting(kid);
-        // Take turns going first.
-        const first = rec.first && players.includes(rec.first) ? nextOf(players, rec.first) : kid.id;
-        const sameTeam = rec.players && players.every((p) => rec.players.includes(p));
-        return s.reset({ id: uid(), players, first, turn: first, marks: {}, wins: sameTeam ? rec.wins || {} : {} });
+        if (!team) return waiting(kid);
+        const oldTeam = rec.team || rec.players || [];
+        const sameTeam = oldTeam.length === team.length && team.every((p) => oldTeam.includes(p));
+        let players = team;
+        let wait = [];
+        if (team.length > 2) {
+          if (sameTeam && over && rec.players) {
+            // Winner stays on; the loser (after a tie: whoever went first) goes to the back of the line.
+            const line = lineOf(marks0);
+            const out = line ? rec.players.find((p) => p !== marks0[line[0]]) : rec.first || rec.players[0];
+            const stay = rec.players.find((p) => p !== out);
+            const q = [...(rec.wait || []).filter((p) => team.includes(p)), out];
+            players = [stay, q.shift()];
+            wait = q;
+          } else if (sameTeam && rec.players) {
+            players = rec.players;
+            wait = rec.wait || [];
+          } else {
+            players = team.slice(0, 2);
+            wait = team.slice(2);
+          }
+        }
+        // Take turns going first (with a line: the new challenger goes first).
+        const first = team.length > 2 ? players[1] : rec.first && players.includes(rec.first) ? nextOf(players, rec.first) : kid.id;
+        return s.reset({ id: uid(), players, team, wait, first, turn: first, marks: {}, wins: sameTeam ? rec.wins || {} : {} });
       }
       const c = e.target.closest('[data-cell]');
       const rec = s.get();
       if (!c || !rec.id) return;
       const marks = rec.marks || {};
       if (lineOf(marks) || Object.keys(marks).length >= 9 || marks[c.dataset.cell]) return;
+      if ((rec.wait || []).includes(kid.id)) return say("You're next! Cheer them on!");
       if (rec.turn !== kid.id) return say(rec.turn === ROBOT.id ? "It's the robot's turn!" : `It's ${who(rec.turn)?.name}'s turn!`);
       place(Number(c.dataset.cell), kid.id);
     });
@@ -227,7 +265,15 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
 
     const blank = (n) => Array(n * n).fill(-1);
     const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
-    const matches = (rec) => rec.pattern.filter((c, i) => c === rec.copy[i]).length;
+    // Everyone but the maker copies, each on their own iPad: copies: { id: [cells] }, done: { id: true }.
+    const copiersOf = (rec) => (rec.players || []).filter((p) => p !== rec.maker);
+    const copyOf = (rec, id) => rec.copies?.[id] || blank(rec.size);
+    const matches = (rec, id) => rec.pattern.filter((c, i) => c === copyOf(rec, id)[i]).length;
+    const allDone = (rec) => copiersOf(rec).every((id) => rec.done?.[id]);
+    const namesList = (ids) => {
+      const n = ids.map(who).filter(Boolean).map((p) => p.name);
+      return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || '';
+    };
     function grid(cells, size, attr, small = false, marks = null) {
       return `<div class="copy-grid${small ? ' small' : ''}" style="--n:${size}">${cells
         .map(
@@ -239,34 +285,55 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
     const hidden = (size) => `<div class="copy-grid small hidden-pic" style="--n:${size}"><span>❓</span></div>`;
     const palette = () =>
       `<div class="copy-palette">${COLORS.map((c, i) => `<button class="copy-color${i === color ? ' on' : ''}" data-color="${i}" style="background:${c}" aria-label="Color ${i + 1}"></button>`).join('')}</div>`;
-    // In a remember round: is the picture up right now?
+    // In a remember round: is the picture up right now (for me)?
     const viewOf = (rec) => {
       const now = Date.now();
       if (rec.mode !== 'remember' || rec.phase !== 'copy') return null;
       if (now < rec.showUntil) return 'show';
-      if (now < (rec.peekUntil || 0)) return 'peek';
+      if (now < (rec.peeks?.[kid.id] || 0)) return 'peek';
       return 'hide';
     };
     const secsLeft = (until) => Math.max(1, Math.ceil((until - Date.now()) / 1000));
 
     function newRound(maker, size) {
       const rec = s.get();
+      if (rec.id && rec.phase !== 'done' && rec.players && !rec.players.includes(kid.id) && !solo) return busySay();
       const players = playersFor(kid, here, true, solo);
-
       if (!players) return waiting(kid);
       const n = size || rec.size || 3;
       draft = maker === kid.id ? blank(n) : null;
-      const r = { id: uid(), players, maker, size: n, pattern: blank(n), copy: blank(n), phase: 'make', mode: rec.mode || 'look' };
+      const r = { id: uid(), players, maker, size: n, pattern: blank(n), copies: {}, done: {}, phase: 'make', mode: rec.mode || 'look' };
       if (maker === ROBOT.id) {
         // The robot paints a few squares, a bit more each time.
         const cells = Math.min(n * n - 1, 2 + (rec.robotLevel || 1));
         const spots = [...Array(n * n).keys()].sort(() => Math.random() - 0.5).slice(0, cells);
         for (const i of spots) r.pattern[i] = Math.floor(Math.random() * COLORS.length);
-        Object.assign(r, sendFields(r.mode, n), { robotLevel: (rec.robotLevel || 1) + 1 });
+        Object.assign(r, sendFields(r.mode), { robotLevel: (rec.robotLevel || 1) + 1 });
       }
       s.reset(r);
     }
-    const sendFields = (mode, n) => ({ copy: blank(n), phase: 'copy', mode, showUntil: mode === 'remember' ? Date.now() + REMEMBER_MS : 0, peekUntil: 0, peeked: false });
+    const sendFields = (mode) => ({ copies: {}, done: {}, phase: 'copy', mode, showUntil: mode === 'remember' ? Date.now() + REMEMBER_MS : 0, peeks: {} });
+    // I've finished my copy: mark it, and end the round if I was the last one.
+    function finishMine(rec, cells) {
+      const done = { ...(rec.done || {}), [kid.id]: true };
+      const last = copiersOf(rec).every((id) => done[id]);
+      return s.set({ copies: { [kid.id]: cells }, done: { [kid.id]: true }, ...(last ? { phase: 'done' } : {}) }, {
+        ...rec,
+        copies: { ...rec.copies, [kid.id]: cells },
+        done,
+        ...(last ? { phase: 'done' } : {}),
+      });
+    }
+    // Small pictures of everyone's copies (for the maker, and at the end).
+    const copiesRow = (rec, withMarks) =>
+      copiersOf(rec)
+        .map((id) => {
+          const p = who(id);
+          const marks = withMarks ? rec.pattern.map((c, i) => c === copyOf(rec, id)[i]) : null;
+          const tag = rec.phase === 'done' ? '' : rec.done?.[id] ? ' ✅' : ' ✏️';
+          return `<div><p class="hint">${esc(p?.avatar || '')} ${esc(p?.name || '')}${tag}</p>${grid(copyOf(rec, id), rec.size, null, true, marks)}</div>`;
+        })
+        .join('');
 
     function changed(rec) {
       const head = app.querySelector('.mem-head');
@@ -279,14 +346,18 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         return;
       }
       const maker = who(rec.maker);
-      const copier = who(rec.players.find((p) => p !== rec.maker));
+      const copiers = copiersOf(rec);
       const iMake = rec.maker === kid.id;
-      head.innerHTML = chips(rec.players) + (rec.phase !== 'make' ? `<span class="mem-turn">${rec.mode === 'remember' ? '🧠 Remember it' : '👀 Look and copy'}</span>` : '');
+      const inIt = (rec.players || []).includes(kid.id);
+      head.innerHTML =
+        chips(rec.players) +
+        (rec.phase !== 'make' ? `<span class="mem-turn">${rec.mode === 'remember' ? '🧠 Remember it' : '👀 Look and copy'}</span>` : '') +
+        (!inIt && rec.phase !== 'done' ? watchingHTML(rec.players) : '');
       if (rec.phase === 'make') {
         if (iMake) {
           if (!draft || draft.length !== rec.size * rec.size) draft = blank(rec.size);
           const ready = draft.some((c) => c >= 0) ? '' : ' disabled';
-          area.innerHTML = `<p class="mem-turn">Make a picture for ${esc(copier?.name || 'your partner')} to copy!</p>
+          area.innerHTML = `<p class="mem-turn">Make a picture for ${esc(namesList(copiers) || 'your partner')} to copy!</p>
             ${palette()}${grid(draft, rec.size, 'data-paint')}
             <div class="row">
               <button class="btn ghost" data-size="${rec.size === 3 ? 4 : 3}">${rec.size === 3 ? 'Bigger grid' : 'Smaller grid'}</button>
@@ -297,53 +368,85 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         return;
       }
       if (rec.phase === 'copy') {
-        if (!iMake) {
+        // The maker's iPad ends the round once everyone has finished (in case two finished at once).
+        if (iMake && allDone(rec)) {
+          later(() => {
+            const r = s.get();
+            if (r.id === rec.id && r.phase === 'copy' && allDone(r)) s.set({ phase: 'done' });
+          }, 300);
+        }
+        const mine = copyOf(rec, kid.id);
+        const waitingFor = copiers.filter((id) => !rec.done?.[id] && id !== kid.id);
+        if (!iMake && inIt && rec.done?.[kid.id]) {
+          area.innerHTML = `<p class="mem-turn wait">✅ Done! Waiting for ${esc(namesList(waitingFor))}…</p>
+            <div class="copy-pair"><div><p class="hint">Your picture</p>${grid(mine, rec.size, null, true)}</div></div>`;
+        } else if (!iMake && inIt) {
           if (view === 'show')
             area.innerHTML = `<p class="mem-turn">🧠 Remember it! <b class="copy-count">${secsLeft(rec.showUntil)}</b></p>${grid(rec.pattern, rec.size, null)}`;
           else if (view)
             area.innerHTML = `<p class="mem-turn">Now make it from memory!</p>
               <div class="copy-pair"><div><p class="hint">${view === 'peek' ? '👀 Peek!' : 'Picture'}</p>${view === 'peek' ? grid(rec.pattern, rec.size, null, true) : hidden(rec.size)}</div>
-              <div><p class="hint">Your picture</p>${palette()}${grid(rec.copy, rec.size, 'data-copy')}</div></div>
+              <div><p class="hint">Your picture</p>${palette()}${grid(mine, rec.size, 'data-copy')}</div></div>
               <div class="row">
-                ${rec.peeked ? '' : `<button class="btn ghost big-btn" data-peek>👀 Peek (1)</button>`}
+                ${rec.peeks?.[kid.id] ? '' : `<button class="btn ghost big-btn" data-peek>👀 Peek (1)</button>`}
                 <button class="btn go big-btn" data-done>✅ Done</button>
               </div>`;
           else
             area.innerHTML = `<p class="mem-turn">Copy ${esc(maker?.name || '')}'s picture!</p>
               <div class="copy-pair"><div><p class="hint">Picture</p>${grid(rec.pattern, rec.size, null, true)}</div>
-              <div><p class="hint">Your copy</p>${palette()}${grid(rec.copy, rec.size, 'data-copy')}</div></div>`;
-        } else
-          area.innerHTML = `<p class="mem-turn wait">${esc(copier?.avatar || '')} ${esc(copier?.name || '')} is ${
-            view === 'show' ? `remembering… <b class="copy-count">${secsLeft(rec.showUntil)}</b>` : view ? 'making it from memory…' : 'copying…'
+              <div><p class="hint">Your copy</p>${palette()}${grid(mine, rec.size, 'data-copy')}</div></div>`;
+        } else {
+          const busy = copiers.filter((id) => !rec.done?.[id]);
+          const remembering = view === 'show' || (rec.mode === 'remember' && Date.now() < rec.showUntil);
+          area.innerHTML = `<p class="mem-turn wait">${esc(namesList(busy))} ${busy.length > 1 ? 'are' : 'is'} ${
+            remembering ? `remembering… <b class="copy-count">${secsLeft(rec.showUntil)}</b>` : rec.mode === 'remember' ? 'making it from memory…' : 'copying…'
           }</p>
-            <div class="copy-pair"><div><p class="hint">Your picture</p>${grid(rec.pattern, rec.size, null, true)}</div>
-            <div><p class="hint">${esc(copier?.name || '')}'s picture</p>${grid(rec.copy, rec.size, null, true)}</div></div>`;
-        if (copier?.id === ROBOT.id && robotRound !== rec.id) {
+            <div class="copy-pair copy-many"><div><p class="hint">${iMake ? 'Your picture' : `${esc(maker?.name || '')}'s picture`}</p>${grid(rec.pattern, rec.size, null, true)}</div>${copiesRow(rec, false)}</div>
+            ${iMake && copiers.length > 1 ? `<div class="row"><button class="btn ghost" data-finish>⏭️ Show everyone's pictures now</button></div>` : ''}`;
+        }
+        if (copiers.includes(ROBOT.id) && robotRound !== rec.id) {
           robotRound = rec.id;
           robotCopy(rec);
         }
         return;
       }
-      // Done: look-and-copy rounds end on a perfect copy; remember rounds show how many squares match.
+      // Done: look-and-copy copies end when perfect; remember rounds show how many squares match.
       const n = rec.size * rec.size;
-      const got = matches(rec);
       const remember = rec.mode === 'remember';
-      const marks = remember ? rec.pattern.map((c, i) => c === rec.copy[i]) : null;
-      const verdict = !remember || got === n ? '🎉 Perfect!' : got >= n - 2 ? `So close! ${got} out of ${n}` : `Great try! ${got} out of ${n}`;
+      const scoreOf = (id) => matches(rec, id);
+      const verdictFor = (got) => (!remember || got === n ? '🎉 Perfect!' : got >= n - 2 ? `So close! ${got} out of ${n}` : `Great try! ${got} out of ${n}`);
+      const single = copiers.length === 1;
+      const verdict = single
+        ? verdictFor(scoreOf(copiers[0]))
+        : remember
+          ? copiers.map((id) => `${esc(who(id)?.name || '')} ${scoreOf(id)}/${n}`).join(' · ')
+          : '🎉 Everyone copied it!';
       area.innerHTML = `<p class="mem-turn">${verdict}</p>
-        <div class="copy-pair"><div><p class="hint">${esc(maker?.name || '')}'s picture</p>${grid(rec.pattern, rec.size, null, true)}</div><div><p class="hint">${esc(copier?.name || '')}'s picture</p>${grid(rec.copy, rec.size, null, true, marks)}</div></div>
+        <div class="copy-pair copy-many"><div><p class="hint">${esc(maker?.name || '')}'s picture</p>${grid(rec.pattern, rec.size, null, true)}</div>${copiesRow(rec, remember)}</div>
         <div class="row">${!iMake ? `<button class="btn big-btn" data-start>🎨 Now I'll make one!</button>` : `<button class="btn ghost big-btn" data-start>🎨 Make another</button>`}${
-          copier?.id === ROBOT.id ? `<button class="btn ghost big-btn" data-robot>🤖 Robot's turn</button>` : ''
+          copiers.includes(ROBOT.id) ? `<button class="btn ghost big-btn" data-robot>🤖 Robot's turn</button>` : ''
         }</div>`;
       if (cheered !== rec.id) {
         cheered = rec.id;
-        const name = copier?.id === ROBOT.id ? 'The robot' : copier?.name || '';
-        if (!remember || got === n) {
-          bigCheer('🎨');
-          say(remember ? `Perfect! ${name} remembered every square!` : copier?.id === ROBOT.id ? 'The robot copied it!' : `Perfect copy! Great job, ${name}!`);
+        if (single) {
+          const c = who(copiers[0]);
+          const got = scoreOf(copiers[0]);
+          const name = c?.id === ROBOT.id ? 'The robot' : c?.name || '';
+          if (!remember || got === n) {
+            bigCheer('🎨');
+            say(remember ? `Perfect! ${name} remembered every square!` : c?.id === ROBOT.id ? 'The robot copied it!' : `Perfect copy! Great job, ${name}!`);
+          } else {
+            celebrate('🎨', 14);
+            say(got >= n - 2 ? `So close! ${got} out of ${n}!` : `Great try! ${got} out of ${n}!`);
+          }
         } else {
-          celebrate('🎨', 14);
-          say(got >= n - 2 ? `So close! ${got} out of ${n}!` : `Great try! ${got} out of ${n}!`);
+          bigCheer('🎨');
+          if (!remember) say('Everyone copied it! Great job!');
+          else {
+            const best = Math.max(...copiers.map(scoreOf));
+            const top = copiers.filter((id) => scoreOf(id) === best).map((id) => who(id)?.name);
+            say(best === n ? `${namesList(copiers.filter((id) => scoreOf(id) === n))} remembered every square!` : `${top.join(' and ')} remembered the most! Great job, everyone!`);
+          }
         }
       }
     }
@@ -356,13 +459,13 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         if (r.id !== rec.id || r.phase !== 'copy') return;
         if (r.mode === 'remember' && Date.now() < r.showUntil) return later(step, 500);
         const next = todo.shift();
-        if (!next) return s.set({ phase: 'done' });
+        if (!next) return s.set({ copies: { [ROBOT.id]: copyOf(r, ROBOT.id) }, done: { [ROBOT.id]: true }, phase: 'done' });
         const [i, c] = next;
-        const c2 = [...r.copy];
+        const c2 = [...copyOf(r, ROBOT.id)];
         c2[i] = r.mode === 'remember' && Math.random() < 0.15 ? (c + 1) % COLORS.length : c;
         chime([600]);
-        if (r.mode !== 'remember' && same(c2, r.pattern)) return s.set({ copy: c2, phase: 'done' });
-        s.set({ copy: c2 });
+        if (r.mode !== 'remember' && same(c2, r.pattern)) return s.set({ copies: { [ROBOT.id]: c2 }, done: { [ROBOT.id]: true }, phase: 'done' });
+        s.set({ copies: { [ROBOT.id]: c2 } }, { ...r, copies: { ...r.copies, [ROBOT.id]: c2 } });
         later(step, 700);
       };
       later(step, 1000);
@@ -377,7 +480,7 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         changed(rec);
         if (rec.maker !== kid.id && lastSaid !== `${rec.id}/${v}`) {
           lastSaid = `${rec.id}/${v}`;
-          if (v === 'hide') say('Now make it from memory!');
+          if (v === 'hide' && !rec.done?.[kid.id]) say('Now make it from memory!');
         }
       } else if (v === 'show') {
         const c = app.querySelector('.copy-count');
@@ -387,14 +490,18 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
 
     later(() => say('Copy my picture!'), 200);
     listen((e) => {
-      if (e.target.closest('[data-restart]')) return s.reset({});
       const rec = s.get();
+      if (e.target.closest('[data-restart]')) {
+        if (rec.id && rec.phase !== 'done' && rec.players && !rec.players.includes(kid.id) && !solo) return busySay();
+        return s.reset({});
+      }
       if (e.target.closest('[data-start]')) return newRound(kid.id);
       if (e.target.closest('[data-robot]')) return newRound(ROBOT.id);
+      if (e.target.closest('[data-finish]') && rec.phase === 'copy' && rec.maker === kid.id) return s.set({ phase: 'done' });
       const sz = e.target.closest('[data-size]');
       if (sz) {
         draft = blank(Number(sz.dataset.size));
-        return s.set({ size: Number(sz.dataset.size), pattern: blank(Number(sz.dataset.size)), copy: blank(Number(sz.dataset.size)) });
+        return s.set({ size: Number(sz.dataset.size), pattern: blank(Number(sz.dataset.size)), copies: {} });
       }
       const col = e.target.closest('[data-color]');
       if (col) {
@@ -413,36 +520,39 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
       if (send && draft?.some((c) => c >= 0)) {
         const mode = send.dataset.send === 'remember' ? 'remember' : 'look';
         say(mode === 'remember' ? 'Sent! Remember it!' : 'Sent!');
-        return s.set({ pattern: [...draft], ...sendFields(mode, rec.size) });
+        return s.set({ pattern: [...draft], ...sendFields(mode) });
       }
-      if (e.target.closest('[data-peek]') && !rec.peeked) {
+      const mineNow = rec.phase === 'copy' && rec.maker !== kid.id && (rec.players || []).includes(kid.id) && !rec.done?.[kid.id];
+      if (e.target.closest('[data-peek]') && mineNow && !rec.peeks?.[kid.id]) {
         say('Peek!');
-        return s.set({ peeked: true, peekUntil: Date.now() + PEEK_MS });
+        return s.set({ peeks: { [kid.id]: Date.now() + PEEK_MS } }, { ...rec, peeks: { ...rec.peeks, [kid.id]: Date.now() + PEEK_MS } });
       }
-      if (e.target.closest('[data-done]') && rec.phase === 'copy') {
+      if (e.target.closest('[data-done]') && mineNow) {
         clearTimeout(sendTimer);
         sendTimer = null;
-        return s.set({ copy: rec.copy, phase: 'done' });
+        return finishMine(rec, copyOf(rec, kid.id));
       }
       const cp = e.target.closest('[data-copy]');
-      if (cp && rec.phase === 'copy' && rec.maker !== kid.id && viewOf(rec) !== 'show') {
+      if (cp && mineNow && viewOf(rec) !== 'show') {
         const i = Number(cp.dataset.copy);
-        const c2 = [...rec.copy];
+        const c2 = [...copyOf(rec, kid.id)];
         c2[i] = c2[i] === color ? -1 : color;
         chime([500 + color * 60]);
         if (rec.mode !== 'remember' && same(c2, rec.pattern)) {
           clearTimeout(sendTimer);
           sendTimer = null;
-          return s.set({ copy: c2, phase: 'done' });
+          say('Perfect copy!');
+          return finishMine(rec, c2);
         }
         // Show it here now; send the picture so far at most every quarter second.
-        s.get().copy = c2;
-        changed(s.get());
+        const r0 = s.get();
+        r0.copies = { ...(r0.copies || {}), [kid.id]: c2 };
+        changed(r0);
         if (!sendTimer)
           sendTimer = setTimeout(() => {
             sendTimer = null;
             const r = s.get();
-            if (r.phase === 'copy') M.L.update(M.n('copy'), { copy: r.copy }).catch(fail);
+            if (r.phase === 'copy') M.L.update(M.n('copy'), { copies: { [kid.id]: copyOf(r, kid.id) } }).catch(fail);
           }, 250);
       }
     });
@@ -459,11 +569,21 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
     let spoken = 0;
     const s = sync(M, 'hide', fail, changed);
 
+    // Everyone but the hider looks, all on the same field: a bush anyone has looked behind stays empty.
+    const seekersOf = (rec) => (rec.players || []).filter((p) => p !== rec.hider);
+    const listNames = (ids) => {
+      const n = ids.map(who).filter(Boolean).map((p) => p.name);
+      return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || '';
+    };
+    const busy = (rec) => !solo && rec.id && rec.phase !== 'found' && rec.players && !rec.players.includes(kid.id);
     function newRound(hider) {
+      const rec0 = s.get();
+      if (busy(rec0)) return busySay();
       const players = playersFor(kid, here, true, solo);
 
       if (!players) return waiting(kid);
-      const r = { id: uid(), players, hider, animal: pick(ANIMALS), spot: -1, phase: 'hide', guesses: [] };
+      const sameTeam = rec0.players && players.length === rec0.players.length && players.every((p) => rec0.players.includes(p));
+      const r = { id: uid(), players, hider, animal: pick(ANIMALS), spot: -1, phase: 'hide', guesses: [], by: {}, finds: sameTeam ? rec0.finds || {} : {} };
       if (hider === ROBOT.id) {
         r.spot = Math.floor(Math.random() * N);
         r.phase = 'seek';
@@ -495,21 +615,30 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         return;
       }
       const hider = who(rec.hider);
-      const seeker = who(rec.players.find((p) => p !== rec.hider));
+      const seekers = seekersOf(rec);
+      const seeker = who(seekers[0]);
+      const many = seekers.length > 1;
       const iHide = rec.hider === kid.id;
-      head.innerHTML = chips(rec.players) + `<span class="mem-turn">${rec.animal} ${rec.guesses?.length ? `${rec.guesses.length} ${rec.guesses.length === 1 ? 'try' : 'tries'}` : ''}</span>`;
+      const inIt = rec.players.includes(kid.id);
+      head.innerHTML =
+        chips(rec.players, many ? rec.finds || {} : null) +
+        `<span class="mem-turn">${rec.animal} ${rec.guesses?.length ? `${rec.guesses.length} ${rec.guesses.length === 1 ? 'try' : 'tries'}` : ''}</span>` +
+        (!inIt && rec.phase !== 'found' ? watchingHTML(rec.players) : '');
       if (rec.phase === 'hide') {
         area.innerHTML = iHide
-          ? `<p class="mem-turn">Tap a bush to hide the ${rec.animal}! Don't let ${esc(seeker?.name || 'them')} see!</p>${field(rec, { canHide: true })}`
+          ? `<p class="mem-turn">Tap a bush to hide the ${rec.animal}! Don't let ${esc(listNames(seekers) || 'them')} see!</p>${field(rec, { canHide: true })}`
           : `<p class="mem-turn wait">🙈 ${esc(hider?.name || '')} is hiding the ${rec.animal}… no peeking!</p>${field(rec, {})}`;
       } else if (rec.phase === 'seek') {
         area.innerHTML = iHide
-          ? `<p class="mem-turn wait">🔍 ${esc(seeker?.name || '')} is looking for your ${rec.animal}!</p>${field(rec, { showAnimal: true })}`
-          : `<p class="mem-turn">Where's the ${rec.animal}? Tap a bush!</p>${field(rec, { canSeek: true })}`;
-        // Say the hint for the latest guess (on the seeker's iPad).
-        if (!iHide && rec.guesses?.length && spoken !== `${rec.id}/${rec.guesses.length}`) {
+          ? `<p class="mem-turn wait">🔍 ${esc(listNames(seekers))} ${many ? 'are' : 'is'} looking for your ${rec.animal}!</p>${field(rec, { showAnimal: true })}`
+          : inIt
+            ? `<p class="mem-turn">Where's the ${rec.animal}? Tap a bush!${many ? ' Find it first!' : ''}</p>${field(rec, { canSeek: true })}`
+            : field(rec, {});
+        // Say the hint for the latest guess (on the seekers' iPads; with more seekers, say who looked).
+        if (!iHide && inIt && rec.guesses?.length && spoken !== `${rec.id}/${rec.guesses.length}`) {
           spoken = `${rec.id}/${rec.guesses.length}`;
-          say(hint(rec.guesses, rec.spot));
+          const by = who(rec.by?.[rec.guesses.length - 1]);
+          say(many && by && by.id !== kid.id ? `${by.name} looked. ${hint(rec.guesses, rec.spot)}` : hint(rec.guesses, rec.spot));
         }
         if (seeker?.id === ROBOT.id && robotRound !== `${rec.id}/${rec.guesses?.length || 0}`) {
           robotRound = `${rec.id}/${rec.guesses?.length || 0}`;
@@ -517,7 +646,8 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         }
       } else {
         const n = rec.guesses?.length || 0;
-        area.innerHTML = `<p class="mem-turn">🎉 Found the ${rec.animal} in ${n} ${n === 1 ? 'try' : 'tries'}!</p>${field(rec, {})}
+        const finder = who(rec.finder) || seeker;
+        area.innerHTML = `<p class="mem-turn">🎉 ${many ? `${esc(finder?.name || '')} found` : 'Found'} the ${rec.animal} in ${n} ${n === 1 ? 'try' : 'tries'}!</p>${field(rec, {})}
           <div class="row">${
             !iHide
               ? `<button class="btn big-btn" data-start>🙈 Now I'll hide!</button>`
@@ -528,7 +658,7 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         if (cheered !== rec.id) {
           cheered = rec.id;
           bigCheer(rec.animal);
-          say(seeker?.id === kid.id ? `You found the ${ANIMAL_NAMES[rec.animal] || 'animal'}!` : `${seeker?.name || ''} found it!`);
+          say(finder?.id === kid.id ? `You found the ${ANIMAL_NAMES[rec.animal] || 'animal'}!` : `${finder?.name || ''} found it!`);
         }
       }
     }
@@ -540,24 +670,26 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
       const closest = Math.min(...left.map((i) => dist(i, r.spot)));
       const near = left.filter((i) => dist(i, r.spot) === closest);
       const g = Math.random() < 0.55 && near.length ? pick(near) : pick(left); // usually 3 to 6 tries
-      guess(g, r);
+      guess(g, r, ROBOT.id);
     }
-    function guess(i, rec) {
+    function guess(i, rec, by = kid.id) {
+      if ((rec.guesses || []).includes(i)) return;
       const guesses = [...(rec.guesses || []), i];
       const found = i === rec.spot;
       chime(found ? [783.99, 1046.5] : [440]);
-      s.set(found ? { guesses, phase: 'found' } : { guesses });
+      const mark = { by: { [guesses.length - 1]: by } };
+      s.set(found ? { guesses, ...mark, phase: 'found', finder: by, finds: { [by]: (rec.finds?.[by] || 0) + 1 } } : { guesses, ...mark });
     }
     later(() => say("Hide and seek! Who's hiding?"), 200);
     listen((e) => {
-      if (e.target.closest('[data-restart]')) return s.reset({});
       const rec = s.get();
+      if (e.target.closest('[data-restart]')) return busy(rec) ? busySay() : s.reset({});
       if (e.target.closest('[data-start]')) return newRound(kid.id);
       if (e.target.closest('[data-seekfirst]')) {
         const players = playersFor(kid, here, true, solo);
 
         if (!players) return waiting(kid);
-        return newRound(players.find((p) => p !== kid.id) || ROBOT.id);
+        return newRound(pick(players.filter((p) => p !== kid.id)) || ROBOT.id);
       }
       const h2 = e.target.closest('[data-hide]');
       if (h2 && rec.phase === 'hide' && rec.hider === kid.id) {
@@ -566,7 +698,7 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         return s.set({ spot: Number(h2.dataset.hide), phase: 'seek' });
       }
       const sk = e.target.closest('[data-seek]');
-      if (sk && rec.phase === 'seek' && rec.hider !== kid.id) guess(Number(sk.dataset.seek), rec);
+      if (sk && rec.phase === 'seek' && rec.hider !== kid.id && rec.players?.includes(kid.id)) guess(Number(sk.dataset.seek), rec);
     });
   }
   const ANIMAL_NAMES = { '🐰': 'bunny', '🦊': 'fox', '🐶': 'puppy', '🐱': 'kitty', '🐼': 'panda', '🐸': 'frog', '🦄': 'unicorn', '🐵': 'monkey', '🐯': 'tiger', '🐨': 'koala' };
@@ -582,6 +714,8 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
     const s = sync(M, 'potato', fail, changed);
 
     function start() {
+      const r0 = s.get();
+      if (!solo && r0.id && !r0.popped && r0.players && !r0.players.includes(kid.id)) return busySay();
       const players = playersFor(kid, here, true, solo);
 
       if (!players) return waiting(kid);
@@ -596,7 +730,10 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
         area.innerHTML = `<p class="mem-turn">Pass the potato before it pops!</p><div class="row"><button class="btn big-btn" data-start>🥔 Start</button></div>`;
         return;
       }
-      head.innerHTML = chips(rec.players, null, rec.popped ? null : rec.holder) + `<span class="mem-turn">🔁 ${rec.throws || 0}</span>`;
+      head.innerHTML =
+        chips(rec.players, null, rec.popped ? null : rec.holder) +
+        `<span class="mem-turn">🔁 ${rec.throws || 0}</span>` +
+        (!rec.popped && !solo && rec.players && !rec.players.includes(kid.id) ? watchingHTML(rec.players) : '');
       if (rec.popped) {
         const p = who(rec.popped);
         area.innerHTML = `<div class="potato-pop">💥</div><p class="mem-turn">Pop! ${esc(p?.avatar || '')} ${p?.id === kid.id ? 'You' : esc(p?.name || '')} got the potato!</p>
@@ -692,6 +829,8 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
       return ((Math.sin(((performance.now() - t0) / 1000) * speed) + 1) / 2) * (100 - w);
     };
     function start() {
+      const r0 = s.get();
+      if (!solo && r0.id && !r0.over && r0.players && !r0.players.includes(kid.id)) return busySay();
       const players = playersFor(kid, here, false, solo);
 
       if (!players) return waiting(kid);
@@ -727,7 +866,8 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
       const b = best(rec);
       head.innerHTML =
         (rec.id ? chips(rec.players, null, rec.over ? null : rec.turn) : '') +
-        `<span class="mem-turn">🧱 ${height(rec)}${b ? ` · 🏆 ${b}` : ''}</span>`;
+        `<span class="mem-turn">🧱 ${height(rec)}${b ? ` · 🏆 ${b}` : ''}</span>` +
+        (rec.id && !rec.over && !solo && rec.players && !rec.players.includes(kid.id) ? watchingHTML(rec.players) : '');
       if (!rec.id) btns.innerHTML = `<button class="btn big-btn" data-start>🧱 Start building</button>`;
       else if (rec.over) btns.innerHTML = `<p class="mem-turn">${recordGame === rec.id ? '🎉 New record! ' : ''}${height(rec)} blocks high!</p><button class="btn big-btn" data-start>🔁 Build again</button>`;
       else if (rec.turn === kid.id) btns.innerHTML = `<button class="btn go big-btn drop-btn" data-drop>⬇️ DROP!</button>`;
@@ -790,11 +930,21 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
 
     const alone = (rec) => (rec.players || []).length < 2;
     const best = (rec) => (alone(rec) ? soloBest(kid.id, 'simon') : teamBest);
-    // In a pair, the first player has red and blue, the second green and yellow.
-    const myPads = (rec) => (alone(rec) ? [0, 1, 2, 3] : rec.players[0] === kid.id ? [0, 1] : [2, 3]);
+    // In a pair, the first player has red and blue, the second green and yellow. With three, the first
+    // player has two pads and the others one each; with four, one each. Someone watching has none.
+    const myPads = (rec) => {
+      if (alone(rec)) return [0, 1, 2, 3];
+      const n = rec.players.length;
+      const i = rec.players.indexOf(kid.id);
+      if (i < 0) return [];
+      if (n === 2) return i === 0 ? [0, 1] : [2, 3];
+      return [0, 1, 2, 3].filter((p) => (p < n ? p : p - n) === i);
+    };
     const score = (rec) => Math.max(0, (rec.seq || []).length - 1);
     const inputOpen = (rec) => rec.id && !rec.fail && Date.now() >= rec.startAt + rec.seq.length * STEP;
     function start() {
+      const r0 = s.get();
+      if (!solo && r0.id && !r0.fail && r0.players && !r0.players.includes(kid.id)) return busySay();
       const players = playersFor(kid, here, false, solo);
 
       if (!players) return waiting(kid);
@@ -821,7 +971,10 @@ export function moreGames(k, { frame, partnerOf, soloLive }) {
       const btns = app.querySelector('.simon-buttons');
       if (!head) return;
       const b = best(rec);
-      head.innerHTML = (rec.id ? chips(rec.players) : '') + `<span class="mem-turn">⭐ ${score(rec)}${b ? ` · 🏆 ${b}` : ''}</span>`;
+      head.innerHTML =
+        (rec.id ? chips(rec.players) : '') +
+        `<span class="mem-turn">⭐ ${score(rec)}${b ? ` · 🏆 ${b}` : ''}</span>` +
+        (rec.id && !rec.fail && !solo && rec.players && !rec.players.includes(kid.id) ? watchingHTML(rec.players) : '');
       if (!rec.id) {
         app.querySelector('.simon-area').innerHTML = `<p class="mem-turn">Watch the pattern, then copy it!</p>`;
         btns.innerHTML = `<button class="btn big-btn" data-start>🚦 Start</button>`;
