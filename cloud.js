@@ -240,6 +240,17 @@ export async function createCloudStore(config, familyId) {
        *  Throws if clubs aren't allowed yet (rules not published); the family's own records stay in use then. */
       async openFamily() {
         const ptr = F.doc(familyRef, 'live', 'gameclub');
+        // Opened here before: use this device's saved copy, so a slow or blocked connection can't hold up
+        // the start (the club never changes once made, and its old records were copied in back then).
+        try {
+          const saved = (await F.getDocFromCache(ptr)).data()?.id;
+          if (saved) {
+            this.open(saved);
+            return saved;
+          }
+        } catch {
+          // not saved on this device yet: ask the server below
+        }
         let id = (await F.getDoc(ptr)).data()?.id;
         if (!id) {
           id = await F.runTransaction(db, async (t) => {

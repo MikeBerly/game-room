@@ -718,7 +718,17 @@ function startGuest(id) {
   );
 }
 
+// Shown while a family device waits for Firebase (only when it has no saved copy of the club yet).
+function connecting() {
+  window.__appStarted = true;
+  app.innerHTML = `<main class="signin"><div class="panel signin-card center">
+    <div class="signin-logo">🎮</div><h1>Connecting…</h1>
+    <p class="hint">Getting the Game Room ready. If this takes more than a minute, check the internet connection.</p>
+    <button class="btn wide-btn" onclick="location.reload()">Try again</button></div></main>`;
+}
+
 async function startFamily() {
+  const slow = setTimeout(() => !started && connecting(), 3000);
   try {
     await store.club.openFamily();
     store.club.watch((c) => ((club = c), render()), (err) => console.error(err));
@@ -736,6 +746,7 @@ async function startFamily() {
     console.warn('The Game Club is not available; using the family records', err);
     clubError = err;
   }
+  clearTimeout(slow);
   start();
 }
 
