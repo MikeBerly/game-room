@@ -32,6 +32,20 @@ const SDK = 'https://www.gstatic.com/firebasejs/12.19.0';
 const RECOVER_KEY = 'stickerBoard.firestoreRecover';
 const isBroken = (err) => /INTERNAL ASSERTION FAILED|Unexpected state/i.test(String(err?.message || err || ''));
 let recovering = false;
+// Deletes this device's Firestore copy (everything is safe on the server; it downloads again).
+async function clearFirestoreCache(projectId) {
+  try {
+    const dbs = (await indexedDB.databases?.()) || [{ name: `firestore/[DEFAULT]/${projectId}/main` }];
+    await Promise.all(
+      dbs
+        .filter((d) => d.name?.startsWith('firestore/'))
+        .map((d) => new Promise((res) => {
+          const r = indexedDB.deleteDatabase(d.name);
+          r.onsuccess = r.onerror = r.onblocked = () => res();
+        }))
+    );
+  } catch {}
+}
 async function recover(projectId) {
   if (recovering) return;
   let tries = 0;
@@ -44,19 +58,7 @@ async function recover(projectId) {
     sessionStorage.setItem(RECOVER_KEY, String(tries + 1));
   } catch {}
   console.warn('Firestore broke; recovering, step', tries + 1);
-  if (tries === 1) {
-    try {
-      const dbs = (await indexedDB.databases?.()) || [{ name: `firestore/[DEFAULT]/${projectId}/main` }];
-      await Promise.all(
-        dbs
-          .filter((d) => d.name?.startsWith('firestore/'))
-          .map((d) => new Promise((res) => {
-            const r = indexedDB.deleteDatabase(d.name);
-            r.onsuccess = r.onerror = r.onblocked = () => res();
-          }))
-      );
-    } catch {}
-  }
+  if (tries === 1) await clearFirestoreCache(projectId);
   setTimeout(() => location.reload(), 300);
 }
 
@@ -119,6 +121,7 @@ export async function createCloudStore(config, familyId) {
   const inMemory = memoryFlagged() || (await lowOnSpace());
   const longPoll = pollFlagged();
   let heardServer = false;
+  const status = { step: 'starting', error: '' }; // shown on the Connecting screen
   const heard = (snap) => {
     if (snap?.metadata && !snap.metadata.fromCache) heardServer = true;
   };
@@ -209,6 +212,15 @@ export async function createCloudStore(config, familyId) {
     longPoll,
     disconnected: false,
 
+    /** For the Connecting screen: what start-up is waiting for. */
+    connection: () => ({ ...status, online: navigator.onLine, heardServer, longPoll, inMemory }),
+    /** Clears this device's Firestore copy and restarts (the records are safe on the server). */
+    async resetConnection() {
+      await F.terminate(db).catch(() => {}); // let go of the saved copy first, so it can be deleted
+      await clearFirestoreCache(config.projectId);
+      location.reload();
+    },
+
     auth: {
       /** Resolves with the signed-in user, or null. */
       ready: () =>
@@ -239,7 +251,10 @@ export async function createCloudStore(config, familyId) {
       /** Family devices: find (or make) the family's club, copy the old records in once, and use it.
        *  Throws if clubs aren't allowed yet (rules not published); the family's own records stay in use then. */
       async openFamily() {
+        // Start the 15-second check now: an iPad whose connection is blocked then switches to long polling.
+        checkConnection();
         const ptr = F.doc(familyRef, 'live', 'gameclub');
+        status.step = 'checking this device';
         // Opened here before: use this device's saved copy, so a slow or blocked connection can't hold up
         // the start (the club never changes once made, and its old records were copied in back then).
         try {
@@ -251,8 +266,15 @@ export async function createCloudStore(config, familyId) {
         } catch {
           // not saved on this device yet: ask the server below
         }
-        let id = (await F.getDoc(ptr)).data()?.id;
+        status.step = 'asking for the club';
+        const got = await F.getDoc(ptr).catch((err) => {
+          status.error = String(err?.code || err?.message || err);
+          throw err;
+        });
+        heard(got);
+        let id = got.data()?.id;
         if (!id) {
+          status.step = 'making the club';
           id = await F.runTransaction(db, async (t) => {
             const cur = await t.get(ptr);
             if (cur.data()?.id) return cur.data().id;
@@ -262,8 +284,11 @@ export async function createCloudStore(config, familyId) {
             return fresh;
           });
         }
+        status.step = 'opening the club';
         const club = await F.getDoc(clubRef(id));
+        heard(club);
         if (!club.data()?.copiedAt) {
+          status.step = 'copying old records';
           await copyFromFamily(id);
           await F.setDoc(clubRef(id), { copiedAt: Date.now() }, { merge: true });
         }

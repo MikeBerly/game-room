@@ -719,12 +719,38 @@ function startGuest(id) {
 }
 
 // Shown while a family device waits for Firebase (only when it has no saved copy of the club yet).
+// After a while it shows what it's waiting for, and a way to clear this device's copy of the records.
 function connecting() {
   window.__appStarted = true;
+  const since = Date.now();
   app.innerHTML = `<main class="signin"><div class="panel signin-card center">
     <div class="signin-logo">🎮</div><h1>Connecting…</h1>
     <p class="hint">Getting the Game Room ready. If this takes more than a minute, check the internet connection.</p>
-    <button class="btn wide-btn" onclick="location.reload()">Try again</button></div></main>`;
+    <button class="btn wide-btn" id="again">Try again</button>
+    <div id="conn-more" hidden>
+      <button class="btn wide-btn" id="conn-fix">🔧 Fix the connection</button>
+      <p class="hint">Clears this iPad's copy of the game records and starts again. Nothing is lost: it all downloads again.</p>
+    </div>
+    <p class="hint start-why" id="conn-why"></p></div></main>`;
+  document.getElementById('again').onclick = () => location.reload();
+  document.getElementById('conn-fix').onclick = async (e) => {
+    e.target.disabled = true;
+    e.target.textContent = 'Fixing…';
+    if (store.resetConnection) await store.resetConnection();
+    else location.reload();
+  };
+  const tick = setInterval(() => {
+    const why = document.getElementById('conn-why');
+    if (started || !why) return clearInterval(tick);
+    const secs = Math.round((Date.now() - since) / 1000) + 3;
+    const c = store.connection?.() || {};
+    if (secs >= 10) {
+      why.textContent = `Details: waiting ${secs}s · ${c.step || '?'} · ${c.online === false ? 'offline' : 'online'} · ${
+        c.heardServer ? 'server answered' : 'no answer yet'
+      } · ${c.longPoll ? 'long polling' : 'normal connection'}${c.inMemory ? ' · in memory' : ''}${c.error ? ' · ' + c.error : ''}`;
+    }
+    if (secs >= 25) document.getElementById('conn-more').hidden = false;
+  }, 1000);
 }
 
 async function startFamily() {
