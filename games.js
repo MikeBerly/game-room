@@ -17,6 +17,7 @@ import { tankGame } from './tank.js';
 import { dressUpGame } from './dressup.js';
 import { rollGame } from './roll.js';
 import { hopGame } from './hop.js';
+import { hockeyGame } from './hockey.js';
 import { gardenGame } from './garden.js';
 import { trophyGames } from './trophies.js';
 import { device } from './store.js';
@@ -237,7 +238,7 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden']);
+  const NEW_GAMES = new Set(['game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
@@ -249,7 +250,7 @@ export function createGames(ctx) {
     { id: 'robot', emoji: '🤖', name: 'Play the robot', games: ['four', 'ttt', 'copy', 'hide', 'potato'] },
   ];
   const BIG = [
-    ['garden', '🌷', 'Our garden'], ['monsters', '👾', 'Monster Maker'], ['island', '🏝️', 'Treasure Island'], ['tank', '🐠', 'My fish tank'],
+    ['garden', '🌷', 'Our garden'], ['monsters', '👾', 'Monster Maker'], ['hockey', '🏒', 'Air hockey'], ['island', '🏝️', 'Treasure Island'], ['tank', '🐠', 'My fish tank'],
     ['dressup', '👗', 'Dress up'], ['fishrace', '🏁', 'Fish race'], ['roll', '🟠', 'Roll Along'], ['fruithop', '🍎', 'Fruit Hop'],
   ];
   function menu(kid) {
@@ -493,6 +494,7 @@ export function createGames(ctx) {
     draw: { name: 'Peekaboo pictures', emoji: '🙈', run: (kid) => TOGETHER.soloDraw(kid) },
     island: { name: 'Treasure Island', emoji: '🏝️', run: (kid) => TOGETHER.soloIsland(kid) },
     monsters: { name: 'Monster Maker', emoji: '👾', run: (kid) => TOGETHER.soloMonsters(kid) },
+    hockey: { name: 'Air hockey', emoji: '🏒', run: (kid) => HOCKEY(kid) },
     garden: { name: 'Our garden', emoji: '🌷', run: (kid) => GARDEN(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
     trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => TROPHY.screen(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
     copy: { name: 'Copy my picture', emoji: '🎨', run: (kid) => TOGETHER.soloCopy(kid) },
@@ -932,6 +934,19 @@ export function createGames(ctx) {
     device,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     playHref: (kid) => kidHref(kid, 'play'),
+    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
+  });
+
+  // Air hockey: up to four players around one iPad (hockey.js).
+  const HOCKEY = hockeyGame({
+    app,
+    say,
+    chime,
+    celebrate,
+    esc,
+    device,
+    kids: () => ctx.data().kids,
+    onCleanup: (fn) => cur?.cleanup.push(fn),
     soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
   });
 
