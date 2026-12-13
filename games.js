@@ -199,6 +199,7 @@ export function createGames(ctx) {
     cur = { key, cleanup: [] };
     if (r.sub === 'play') return menu(kid);
     if (r.sub === 'together' && canTogether(kid)) {
+      if (r.arg === 'roll') return ROLL(kid, { party: true, backHref: kidHref(kid, 'together') });
       if (TOGETHER[r.arg]) return TOGETHER[r.arg](kid);
       return together(kid);
     }
@@ -684,6 +685,8 @@ export function createGames(ctx) {
       'Games',
       `<div class="together-status"></div>
       <div class="pals">${friendsHTML(kid, here)}</div>
+      <a class="fun-tile together-tile" href="${kidHref(kid, 'together/roll')}"><span class="fun-emoji">🟠</span>
+        <span><b>Roll Along together</b><small>Race on the same track, or hunt for stars as a team</small></span></a>
       <div class="fun-tiles big">
         <a class="fun-tile" href="${kidHref(kid, 'together/memory')}"><span class="fun-emoji">🃏</span><span>Memory match</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/spot')}"><span class="fun-emoji">👀</span><span>Find the match</span></a>
@@ -761,6 +764,7 @@ export function createGames(ctx) {
     others,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     playHref: (kid) => kidHref(kid, 'play'),
+    togetherHref: (kid) => (canTogether(kid) ? kidHref(kid, 'together/roll') : null),
     soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
   });
 

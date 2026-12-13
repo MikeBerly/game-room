@@ -478,6 +478,27 @@ TRACKS.push(
 );
 WORLDS.push({ n: 4, name: 'World 4', em: '⛰️' });
 
+/* ---------- Together tracks (Play together → Roll Along): long loops for racing or a team star hunt ---------- */
+// Not in TRACKS, so they don't count toward medals or unlocks. A checkpoint between every part, so a fall
+// only costs a little on these long tracks.
+export const TOGETHER_TRACKS = [
+  { id: 'tt-parade', name: 'Rainbow Parade', em: '🌈', about: 'Long and easy, with lots of stars',
+    top: '#7fd85a', top2: '#93e46d', side: '#4e9e37', tint: '#e5f8e0',
+    ...chain([['straight', { len: 6 }], ['sbend'], ['zigzag'], ['boost'], ['sbend', { dir: -1 }], ['mud'], ['straight', { len: 8 }], ['bumpers', { v: 0 }], ['zigzag', { dir: -1 }], ['spring', { gap: 3 }], ['sbend'], ['straight', { len: 10 }]]) },
+  { id: 'tt-stars', name: 'Star Field', em: '✨', about: 'Stars everywhere: great for a star hunt',
+    top: '#ffd166', top2: '#ffdb85', side: '#c99a2e', tint: '#fff3d1',
+    ...chain([['zigzag'], ['sbend'], ['zigzag', { dir: -1 }], ['straight', { len: 10 }], ['sbend', { dir: -1 }], ['zigzag'], ['boost'], ['sbend'], ['zigzag', { dir: -1 }], ['straight', { len: 8 }], ['zigzag'], ['sbend', { dir: -1 }]]) },
+  { id: 'tt-islands', name: 'Island Hopping', em: '🏝️', about: 'Springs, magic doors and moving islands',
+    top: '#5ab8f5', top2: '#73c6fa', side: '#2f7fb8', tint: '#dcefff',
+    ...chain([['spring', { gap: 3 }], ['sbend'], ['portal', { dx: 3 }], ['belt'], ['island'], ['zigzag'], ['spring', { gap: 4 }], ['ice'], ['portal', { dx: -3 }], ['sbend', { dir: -1 }], ['spring', { gap: 4 }], ['straight', { len: 6 }]]) },
+  { id: 'tt-carnival', name: 'Crazy Carnival', em: '🎪', about: 'Bumpers, spinners, wind and blinky tiles',
+    top: '#ff9ec4', top2: '#ffb3d1', side: '#d46b98', tint: '#ffe4ef', pad: '#ffd23f',
+    ...chain([['bumpers', { v: 0 }], ['spin', { speed: 0.6 }], ['sbend'], ['blink', { n: 4 }], ['wind', { w: 4 }], ['portal', { dx: 4 }], ['switch'], ['bumpers', { v: 1 }], ['spin', { dir: -1, speed: 0.7 }], ['wind', { dir: -1, w: 3.4 }], ['blink', { n: 5 }], ['straight', { len: 6 }]]) },
+  { id: 'tt-mountain', name: 'Mountain Marathon', em: '🏔️', about: 'Hills, ramps and a long ski run',
+    top: '#4fd1c5', top2: '#6ee0d5', side: '#2a9d93', tint: '#dcf7f4', pad: '#ff8a3d',
+    ...chain([['climb', { h: 2 }], ['hill'], ['ski', { h: 2, len: 10 }], ['coaster'], ['rampjump', { gap: 3 }], ['stairs', { n: 4 }], ['sbend'], ['hill', { h: 2 }], ['switchback'], ['drop', { h: 1.5 }], ['coaster', { h: 2 }], ['ski', { h: 2, len: 10 }]]) },
+].map((t) => ({ world: 0, medals: [0, 0], ...t }));
+
 /* ---------- Surprise tracks ---------- */
 function rng(seed) {
   let a = seed >>> 0;

@@ -10,11 +10,14 @@
  * Each kid's best times, medals, star badges, ghost runs and ball choices are saved on this iPad, and
  * (when sync is on) backed up to Firebase so they come back if the iPad's storage is ever cleared.
  *
+ * Roll together (Play together → Roll Along): everyone rolls the same track at the same time on their own
+ * device, as a 🏁 race or a ⭐ team star hunt (a star one player grabs is gone for everyone). See "Roll together".
+ *
  * The rules of the game (buildTrack / newRun / stepRun) are separate from the drawing, so the same code
  * can be run without a screen to check that every track can be finished.
  */
 
-import { TRACKS, WORLDS, rect, surprise, dailyTrack, dayKey, LEVELS, SWITCH_COLORS } from './roll-tracks.js';
+import { TRACKS, WORLDS, TOGETHER_TRACKS, rect, surprise, dailyTrack, dayKey, LEVELS, SWITCH_COLORS } from './roll-tracks.js';
 export { TRACKS, WORLDS, surprise, dailyTrack };
 
 /* ---------- things to unlock ---------- */
@@ -408,9 +411,11 @@ const MEDAL = ['', '🥉', '🥈', '🥇'];
 
 /* ---------- the game on screen ---------- */
 export function rollGame(k) {
-  const { app, say, onCleanup, soloShell, playHref, live, others = () => [], esc = (s) => String(s) } = k;
+  const { app, say, onCleanup, soloShell, playHref, live, others = () => [], esc = (s) => String(s), togetherHref = () => null } = k;
 
-  return function roll(kid) {
+  // opts.party: open "Roll together" (opts.backHref: where ‹ goes)
+  return function roll(kid, opts = {}) {
+    const backHref = opts.backHref || playHref(kid);
     const KEY = `stickerBoard.roll.${kid.id}`;
     const load = () => {
       try {
@@ -511,7 +516,7 @@ export function rollGame(k) {
       `<div class="roll">
         <canvas class="roll-canvas"></canvas>
         <div class="roll-hud hidden">
-          <a class="roll-round" href="${playHref(kid)}" aria-label="Back to Play">‹</a>
+          <a class="roll-round" href="${backHref}" aria-label="Back">‹</a>
           <div class="roll-pill" data-r="time">⏱ 0:00.0</div>
           <div class="roll-pill" data-r="stars">⭐ 0/0</div>
           <div class="roll-pill roll-keys hidden" data-r="keys"></div>
@@ -521,13 +526,26 @@ export function rollGame(k) {
           <button class="roll-round" data-r="menu" aria-label="Pick a track">☰</button>
         </div>
         <div class="roll-hint hidden">👆 Put your finger down and slide it the way you want to roll</div>
+        <div class="roll-race hidden" data-r="race"></div>
+        <div class="roll-count hidden" data-r="count"></div>
+        <div class="roll-screen hidden" data-r="lobbyScreen">
+          <div class="roll-panel">
+            <a class="roll-round roll-back" href="${backHref}" aria-label="Back">‹</a>
+            <h2>🤝 Roll together</h2>
+            <div data-r="lobby"></div>
+          </div>
+        </div>
+        <div class="roll-screen hidden" data-r="partyEnd">
+          <div class="roll-panel"><div data-r="partyRes"></div></div>
+        </div>
         <div class="roll-screen" data-r="menuScreen">
           <div class="roll-panel">
-            <a class="roll-round roll-back" href="${playHref(kid)}" aria-label="Back to Play">‹</a>
+            <a class="roll-round roll-back" href="${backHref}" aria-label="Back">‹</a>
             <h2>Roll Along</h2>
             <p class="roll-sub">Roll to the finish line without falling off!</p>
             <div class="roll-points" data-r="points"></div>
             <button class="roll-mine" data-r="mine"></button>
+            ${togetherHref(kid) ? `<a class="roll-together-link" href="${togetherHref(kid)}">🤝 Roll with friends <small>race or hunt stars together</small></a>` : ''}
             <div class="roll-worlds" data-r="worlds"></div>
             <div data-r="tracks"></div>
           </div>
@@ -732,6 +750,7 @@ export function rollGame(k) {
     }
     const onEvent = (name) => {
       sfx[name]?.();
+      if (name === 'star' && pt.on) partyStar();
       if (name === 'star' || name === 'key') updateHud();
       if (name === 'key') say('The bridge is ready!');
       if (name === 'finish') win();
@@ -1049,7 +1068,7 @@ export function rollGame(k) {
       ctx.fillStyle = '#ffffff88';
       ctx.beginPath(); ctx.ellipse(sx - rp * 0.38, sy - rp * 0.45, rp * 0.22, rp * 0.13, -0.6, 0, 7); ctx.fill();
       // the hat stays on top while the ball rolls underneath
-      const hat = HATS.find((h) => h.id && h.id === saved.hat);
+      const hat = HATS.find((h) => h.id && h.id === ('hat' in o ? o.hat : saved.hat));
       if (hat) {
         ctx.font = `${Math.round(rp * 1.6)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
@@ -1217,6 +1236,10 @@ export function rollGame(k) {
       (def.keys || []).forEach((kk, i) => { if (!run.keys.has(kk.id)) things.push({ y: kk.y, draw: () => drawKey(kk.x, kk.y, i) }); });
       const gp = saved.ghostOn && run.started ? ghostAt(run.time) : null;
       if (gp && state === 'play') things.push({ y: gp.y, draw: () => drawBall(gp.x, gp.y, gp.z, { ghost: true, alpha: gp.z < gz(gp.x, gp.y) ? 0.15 : 0.45 }) });
+      if (pt.on && pt.phase !== 'lobby') for (const id of Object.keys(pt.samples)) {
+        const q = otherAt(id);
+        if (q) things.push({ y: q.y, draw: () => drawOther(id, q) });
+      }
       if (!b.falling) things.push({ y: b.y, draw: () => drawBall(b.x, b.y, b.z, { shadow: true, pop: b.pop }) });
       things.sort((p, q) => q.y - p.y);
       for (const t of things) t.draw();
@@ -1441,7 +1464,7 @@ export function rollGame(k) {
         if (all && !saved.allStars[def.id]) { saved.allStars[def.id] = true; newBadge = true; }
         medal = medalFor(def, time);
         words = ['', 'Bronze medal!', 'Silver medal!', 'Gold medal!'][medal];
-      } else {
+      } else if (mode !== 'party') {
         saved.dice++;
         if (mode === 'daily') {
           const today = dayKey();
@@ -1458,6 +1481,7 @@ export function rollGame(k) {
       const cols = ['#ff6b4a', '#ffd23f', '#3fa7ff', '#2ec27e', '#ff5fa2', '#8a5cff'];
       for (let i = 0; i < 120; i++)
         confetti.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.5, vx: (Math.random() - 0.5) * 80, vy: 120 + Math.random() * 160, a: Math.random() * 6, va: (Math.random() - 0.5) * 8, col: cols[i % 6] });
+      if (pt.on) return partyFinish(time, n, unlocked, isBest && old != null);
       $('winTime').textContent = `${mode === 'track' ? MEDAL[medal] : mode === 'daily' ? '📅' : '🎲'} ${fmt(time)}`;
       $('winStars').textContent = `⭐ ${n} of ${run.got.length} stars`;
       if (mode === 'track') {
@@ -1474,6 +1498,325 @@ export function rollGame(k) {
       if (unlocked.length) line += ` You unlocked ${unlocked.map((s) => s.name).join(' and ')}!`;
       say(line);
       setTimeout(() => { if (state === 'won' && root.isConnected) { show(hud, false); show($('winScreen'), true); } }, 1100);
+    }
+
+    /* ---------- Roll together ---------- */
+    // One shared live record, `rollparty`:
+    //   { track: { k: 't' (Together track) | 'w' (World track) | 's' (surprise), id | seed }, mode: 'race' | 'stars',
+    //     players: { kidId: { at, ready, ball, hat } | null },   who is on the Roll together screen
+    //     runId, startAt, racers: [kidId],                         the race being rolled (everyone starts at startAt)
+    //     pos: { kidId: { x, y, z, f, s } }, got: { starIndex: kidId }, done: { kidId: { t, n } } }
+    // Each device runs its own ball and shares where it is about once a second. The other balls are drawn a
+    // second behind, sliding between those spots, so they move smoothly with few updates (Firebase reads).
+    // The balls never bump into each other. Someone counts as here while their updates keep arriving.
+    const PN = 'rollparty', FRESH = 40000, COUNT = 4000, SEND_MS = 900, SHOW_LAG = 1100, PING_MS = 15000;
+    const pt = { on: !!opts.party && !!live, rec: {}, seen: {}, heardAt: {}, samples: {}, lastS: {}, looks: {}, phase: 'lobby', runId: null, seq: 0, sendAt: 0, drawAt: 0, finishedAt: 0, pick: false, mine: new Set(), told: new Set() };
+    const people = () => [kid, ...others(kid)];
+    const person = (id) => people().find((p) => p.id === id);
+    const r1 = (v) => Math.round(v * 10) / 10;
+    const pmode = () => (pt.rec.mode === 'stars' ? 'stars' : 'race');
+    const tref = () => pt.rec.track || { k: 't', id: TOGETHER_TRACKS[0].id };
+    function trackDef(ref) {
+      if (ref.k === 's') return surprise(ref.seed, ref.level || 2);
+      if (ref.k === 'w') return TRACKS.find((t) => t.id === ref.id) || TRACKS[0];
+      return TOGETHER_TRACKS.find((t) => t.id === ref.id) || TOGETHER_TRACKS[0];
+    }
+    const fresh = (id) => id === kid.id || Date.now() - (pt.heardAt[id] || 0) < FRESH;
+    // Judged on this device's own clock: a changed record from someone counts as hearing from them now.
+    function noteHeard(rec) {
+      const now = Date.now();
+      const ids = new Set([...Object.keys(rec.players || {}), ...Object.keys(rec.pos || {})]);
+      for (const id of ids) {
+        const v = rec.players?.[id], sig = JSON.stringify([v?.at, v?.ready, rec.pos?.[id]?.s, rec.done?.[id]?.t]);
+        if (v === null) { delete pt.heardAt[id]; pt.seen[id] = sig; continue; }
+        if (pt.seen[id] === sig) continue;
+        if (pt.seen[id] !== undefined || Math.abs(now - (v?.at || 0)) < FRESH) pt.heardAt[id] = now;
+        pt.seen[id] = sig;
+      }
+    }
+    const here = () => Object.keys(pt.rec.players || {}).filter((id) => pt.rec.players[id] && person(id) && fresh(id));
+    const racers = () => (pt.rec.racers || []).filter((id) => person(id));
+    const raceGoing = () => !!pt.rec.startAt && Date.now() - pt.rec.startAt < 20 * 60000 && racers().some((id) => !pt.rec.done?.[id] && fresh(id));
+    const names = (ids) => { const n = ids.map((id) => person(id)?.name || 'someone'); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || ''; };
+    const send = (fields) => live.update(PN, fields).catch((e) => console.warn('Roll together', e));
+    const meNow = () => ({ at: Date.now(), ball: saved.ball, hat: saved.hat || '' });
+
+    function trackCard(ref, def, attrs) {
+      return `<button class="roll-track" ${attrs}>
+        <span class="roll-em" style="background:${def.tint}">${def.em}</span>
+        <span><b>${esc(def.name)}</b><small>${esc(def.about || (ref.k === 's' ? 'A brand-new surprise track' : ''))}</small></span>
+        <span class="roll-best">${def.stars.length} ⭐</span></button>`;
+    }
+    function picker() {
+      const enc = (ref) => `data-ref="${encodeURIComponent(JSON.stringify(ref))}"`;
+      const card = (ref, def) => trackCard(ref, def, enc(ref));
+      return `<div class="roll-pick">
+        <div class="roll-label">🤝 Together tracks <small>long ones, made for two or more</small></div>
+        <div class="roll-tracks">${TOGETHER_TRACKS.map((t) => card({ k: 't', id: t.id }, t)).join('')}</div>
+        ${WORLDS.map((w) => `<div class="roll-label">${w.em} ${esc(w.name)}</div><div class="roll-tracks">${TRACKS.filter((t) => t.world === w.n).map((t) => card({ k: 'w', id: t.id }, t)).join('')}</div>`).join('')}
+        <div class="roll-label">🎲 Surprise</div>
+        <div class="roll-row">${LEVELS.map((l) => `<button class="roll-level" ${enc({ k: 's', seed: 0, level: l.n })}>${l.em} ${l.name}</button>`).join('')}</div>
+      </div>`;
+    }
+    function renderLobby() {
+      const rec = pt.rec, h = here(), ref = tref(), def = trackDef(ref), m = pmode(), mine = rec.players?.[kid.id];
+      const chips = h.map((id) => {
+        const p = person(id), ready = rec.players[id]?.ready;
+        return `<span class="roll-chip${ready ? ' on' : ''}" style="--kid:${esc(p.color || '#8b5cf6')}">${esc(p.avatar)} ${esc(p.name)} <b>${ready ? '✅' : '⏳'}</b></span>`;
+      }).join('');
+      const waitingFor = h.filter((id) => !rec.players[id]?.ready);
+      const busy = raceGoing() && !racers().includes(kid.id);
+      const status = busy
+        ? `${esc(names(racers()))} ${racers().length > 1 ? 'are' : 'is'} rolling right now. You can join the next one!`
+        : h.length < 2
+          ? 'Waiting for a friend… Ask them to open 🤝 Play together, then 🟠 Roll Along.'
+          : waitingFor.length
+            ? `Waiting for ${esc(names(waitingFor))} to tap Ready`
+            : 'Everyone is ready!';
+      $('lobby').innerHTML = `
+        <div class="roll-chips">${chips}</div>
+        <p class="roll-sub">${status}</p>
+        <div class="roll-levels">
+          <button class="roll-level" aria-pressed="${m === 'race'}" data-pm="race">🏁 Race</button>
+          <button class="roll-level" aria-pressed="${m === 'stars'}" data-pm="stars">⭐ Star hunt</button>
+        </div>
+        <p class="roll-sub roll-note">${m === 'race' ? 'Everyone rolls the same track. First to the finish wins!' : 'Find the stars as a team. A star one of you grabs is gone for everyone!'}</p>
+        ${trackCard(ref, def, 'data-pick="1" aria-expanded="' + pt.pick + '"')}
+        <p class="roll-sub roll-note">${pt.pick ? 'Pick a track for everyone:' : 'Tap the track to pick a different one'}</p>
+        ${pt.pick ? picker() : ''}
+        <div class="roll-row"><button class="roll-big${mine?.ready ? ' ghost' : ''}" data-ready="1" ${busy ? 'disabled' : ''}>${mine?.ready ? '✋ Not ready yet' : "👍 I'm ready!"}</button></div>`;
+    }
+    function goLobby() {
+      pt.phase = 'lobby';
+      state = 'menu';
+      pt.samples = {}; pt.lastS = {};
+      for (const n of ['menuScreen', 'winScreen', 'dressScreen', 'partyEnd', 'race', 'count']) show($(n), false);
+      show(hud, false); show(hintEl, false);
+      show($('lobbyScreen'), true);
+      renderLobby();
+    }
+    // Everyone here is ready: the first of them (by id, so only one device does it) starts the race.
+    function maybeStart() {
+      if (pt.phase !== 'lobby' || raceGoing()) return;
+      const h = here().sort();
+      if (h.length < 2 || h[0] !== kid.id || !h.every((id) => pt.rec.players[id]?.ready)) return;
+      const ref = tref().k === 's' && !tref().seed ? { ...tref(), seed: Math.floor(Math.random() * 1e9) + 1 } : tref();
+      live.reset(PN, { ...pt.rec, track: ref, mode: pmode(), runId: `${Date.now()}-${kid.id}`, startAt: Date.now() + COUNT, racers: h, pos: {}, got: {}, done: {} }).catch((e) => console.warn(e));
+    }
+    function startRace() {
+      const r = pt.rec, ref = tref(), def = trackDef(ref);
+      pt.runId = r.runId;
+      pt.phase = 'count';
+      pt.samples = {}; pt.lastS = {}; pt.mine = new Set(); pt.told = new Set(); pt.seq = 0; pt.sendAt = 0; pt.finishedAt = 0;
+      if (ref.k === 'w' && pmode() === 'race') { ti = TRACKS.indexOf(def); mode = 'track'; } else mode = 'party';
+      begin(def);
+      ghost = null;
+      state = 'count';
+      const c = def.checks[0];
+      for (const id of racers()) {
+        if (id === kid.id) continue;
+        const look = r.players?.[id] || {};
+        pt.looks[id] = { ball: look.ball || COLORS[1], hat: look.hat || '' };
+        pt.samples[id] = [{ at: performance.now(), x: c[0], y: c[1], z: run.ball.z, f: 0 }];
+      }
+      for (const n of ['lobbyScreen', 'partyEnd', 'ghostBtn', 'restart', 'menu']) show($(n), false);
+      show($('race'), true);
+      $('count').textContent = '';
+      show($('count'), true);
+      say(pmode() === 'race' ? `${def.name}. Get ready to race!` : `${def.name}. Find the stars together!`);    }
+    // A star this device grabbed: tell the others (star hunt only).
+    function partyStar() {
+      if (pmode() !== 'stars' || pt.phase !== 'race') return;
+      const got = {};
+      run.got.forEach((g, i) => { if (g && !pt.mine.has(i) && !pt.rec.got?.[i]) { pt.mine.add(i); got[i] = kid.id; } });
+      if (Object.keys(got).length) send({ got });
+    }
+    // Stars the others grabbed disappear here too.
+    function applyGot() {
+      if (pmode() !== 'stars' || !run || pt.phase === 'lobby') return;
+      for (const [i, who] of Object.entries(pt.rec.got || {})) {
+        if (run.got[i]) continue;
+        run.got[i] = true;
+        if (who !== kid.id && !pt.told.has(i)) { pt.told.add(i); tone(1320, 0.08, 'triangle', 0.06); }
+      }
+      updateHud();
+    }
+    function otherAt(id) {
+      const S = pt.samples[id];
+      if (!S?.length) return null;
+      const t = performance.now() - SHOW_LAG;
+      if (t <= S[0].at) return S[0];
+      for (let i = S.length - 1; i >= 0; i--) {
+        if (S[i].at <= t) {
+          const a = S[i], b = S[i + 1];
+          if (!b) return a;
+          const u = (t - a.at) / (b.at - a.at || 1);
+          return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u, f: b.f };
+        }
+      }
+      return S.at(-1);
+    }
+    function drawOther(id, q) {
+      const look = pt.looks[id] || {}, p = person(id);
+      drawBall(q.x, q.y, q.z, { style: look.ball, hat: look.hat, alpha: q.f ? 0.3 : 0.9 });
+      const c = toCam(q.x, q.y, q.z + R * 3.2);
+      if (c[2] < 0.5 || !p) return;
+      const [sx, sy] = scr(c), fs = Math.max(13, Math.min(22, (0.9 * F) / c[2]));
+      ctx.font = `800 ${Math.round(fs)}px system-ui, sans-serif`;
+      const label = `${p.avatar} ${p.name}`, w = ctx.measureText(label).width + fs;
+      ctx.globalAlpha = q.f ? 0.4 : 0.92;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.roundRect?.(sx - w / 2, sy - fs * 1.4, w, fs * 1.5, fs * 0.75); ctx.fill();
+      ctx.fillStyle = '#1d2142'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, sx, sy - fs * 0.65);
+      ctx.globalAlpha = 1;
+    }
+    function drawRaceBar() {
+      const def = track.def, len = def.finish || 1;
+      const spot = (id) => (id === kid.id ? run.ball.y : pt.rec.done?.[id] ? len : otherAt(id)?.y ?? 0);
+      const marks = racers().map((id) => {
+        const p = person(id), at = Math.max(0, Math.min(1, spot(id) / len));
+        return `<i style="left:${(at * 100).toFixed(1)}%;${id === kid.id ? 'z-index:2;font-size:30px' : ''}" title="${esc(p.name)}">${esc(p.avatar)}</i>`;
+      }).join('');
+      const team = pmode() === 'stars' ? `<span class="roll-team">⭐ Team: ${run.got.filter(Boolean).length} of ${run.got.length}</span>` : '';
+      $('race').innerHTML = `<div class="roll-bar">${marks}<b>🏁</b></div>${team}`;
+    }
+    function partyTick() {
+      if (pt.phase === 'lobby') return;
+      const now = Date.now();
+      if (pt.phase === 'count') {
+        const left = pt.rec.startAt - now;
+        $('count').textContent = left > 0 ? String(Math.ceil(left / 1000)) : 'GO!';
+        if (left <= 0) {
+          pt.phase = 'race';
+          state = 'play';
+          run.started = true;
+          sfx.boost();
+          say('Go!');
+          setTimeout(() => show($('count'), false), 700);
+        }
+      }
+      if (pt.phase === 'race' && state === 'play' && now - pt.sendAt > SEND_MS) {
+        pt.sendAt = now;
+        const b = run.ball;
+        send({ pos: { [kid.id]: { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: b.falling ? 1 : 0, s: ++pt.seq } } });
+      }
+      if (now - pt.drawAt > 250 && pt.phase !== 'done') { pt.drawAt = now; drawRaceBar(); }
+      if (pt.phase === 'done' && now - pt.drawAt > 1000) { pt.drawAt = now; renderResults(); }
+    }
+    function partyFinish(time, n, unlocked, newBest) {
+      pt.phase = 'done';
+      pt.finishedAt = Date.now();
+      const b = run.ball;
+      send({
+        done: { [kid.id]: { t: time, n: pt.mine.size } },
+        pos: { [kid.id]: { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: 0, s: ++pt.seq } },
+        players: { [kid.id]: { ...meNow(), ready: false } },
+      });
+      const first = !Object.keys(pt.rec.done || {}).some((id) => id !== kid.id);
+      let line = pmode() === 'race' ? (first ? 'You finished first!' : 'You made it!') : 'You made it to the finish!';
+      if (newBest) line += ' New best time!';
+      if (unlocked.length) line += ` You unlocked ${unlocked.map((s) => s.name).join(' and ')}!`;
+      say(line);
+      setTimeout(() => {
+        if (pt.phase !== 'done' || !root.isConnected) return;
+        show(hud, false); show($('race'), false); show(hintEl, false);
+        renderResults();
+        show($('partyEnd'), true);
+      }, 1100);
+    }
+    function renderResults() {
+      const r = pt.rec, list = racers(), done = r.done || {}, got = r.got || {};
+      const finished = list.filter((id) => done[id]).sort((a, b) => done[a].t - done[b].t);
+      const still = list.filter((id) => !done[id]);
+      const starsOf = (id) => Object.values(got).filter((w) => w === id).length;
+      const total = trackDef(tref()).stars.length, team = Object.keys(got).length;
+      const M = ['🥇', '🥈', '🥉'];
+      const row = (id, i) => {
+        const p = person(id);
+        return `<div class="roll-res-row" style="--kid:${esc(p.color || '#8b5cf6')}"><span class="roll-res-medal">${pmode() === 'race' ? M[i] || '🏅' : '🏁'}</span>
+          <b>${esc(p.avatar)} ${esc(p.name)}</b><span>${fmt(done[id].t)}</span>${pmode() === 'stars' ? `<span>⭐ ${starsOf(id)}</span>` : ''}</div>`;
+      };
+      const waitingRow = (id) => {
+        const p = person(id);
+        return `<div class="roll-res-row dim"><span class="roll-res-medal">${fresh(id) ? '🟠' : '👋'}</span><b>${esc(p.avatar)} ${esc(p.name)}</b><span>${fresh(id) ? 'still rolling…' : 'left'}</span>${pmode() === 'stars' ? `<span>⭐ ${starsOf(id)}</span>` : ''}</div>`;
+      };
+      const head = pmode() === 'race'
+        ? `<h2>${finished.length ? `🏆 ${esc(person(finished[0]).name)} wins!` : 'Race!'}</h2>`
+        : `<h2>${team === total ? '🌟 Every star!' : team >= (total * 2) / 3 ? '🥈 Great teamwork!' : '🥉 Nice teamwork!'}</h2>
+           <div class="roll-result">⭐ ${team} of ${total}</div><p class="roll-sub">stars found together</p>`;
+      const allIn = still.every((id) => !fresh(id));
+      // never cut off someone still rolling (unless it's been ages: they may have wandered off)
+      const canAgain = allIn || Date.now() - pt.finishedAt > 180000;
+      $('partyRes').innerHTML = `${head}
+        <div class="roll-res">${finished.map(row).join('')}${still.map(waitingRow).join('')}</div>
+        <div class="roll-row">
+          <button class="roll-big" data-again="1" ${canAgain ? '' : 'disabled'}>${canAgain ? '🔁 Play again' : '⏳ Waiting for everyone…'}</button>
+          <a class="roll-big ghost" href="${backHref}">🚪 Leave</a>
+        </div>`;
+    }
+
+    function onParty(rec) {
+      pt.rec = rec || {};
+      noteHeard(pt.rec);
+      const r = pt.rec;
+      // a new race with this player in it: go!
+      if (r.runId && r.runId !== pt.runId && pt.phase === 'lobby' && racers().includes(kid.id) && Date.now() - r.startAt < COUNT + 30000) return startRace();
+      // the race was cleared (Play again) or replaced: back to the lobby
+      if (pt.phase !== 'lobby' && r.runId !== pt.runId) return goLobby();
+      // the others' balls
+      for (const [id, q] of Object.entries(r.pos || {})) {
+        if (id === kid.id || !q || q.s === pt.lastS[id] || !pt.samples[id]) continue;
+        pt.lastS[id] = q.s;
+        const S = pt.samples[id];
+        S.push({ at: Math.max(performance.now(), (S.at(-1)?.at || 0) + 300), x: q.x, y: q.y, z: q.z, f: q.f });
+        if (S.length > 8) S.splice(0, S.length - 8);
+      }
+      applyGot();
+      if (pt.phase === 'lobby') { renderLobby(); maybeStart(); }
+      if (pt.phase === 'done') renderResults();
+    }
+
+    if (pt.on) {
+      $('lobby').addEventListener('click', (e) => {
+        audio();
+        const pm = e.target.closest('[data-pm]')?.dataset.pm;
+        const ref = e.target.closest('[data-ref]')?.dataset.ref;
+        const unready = () => Object.fromEntries(here().map((id) => [id, { ready: false }]));
+        if (pm && pm !== pmode()) { send({ mode: pm, players: unready() }); say(pm === 'race' ? 'Race!' : 'Star hunt!'); return; }
+        if (e.target.closest('[data-pick]')) { pt.pick = !pt.pick; renderLobby(); return; }
+        if (ref) {
+          pt.pick = false;
+          const t = JSON.parse(decodeURIComponent(ref));
+          send({ track: t, players: unready() });
+          say(trackDef(t).name);
+          return;
+        }
+        if (e.target.closest('[data-ready]')) {
+          const ready = !pt.rec.players?.[kid.id]?.ready;
+          send({ players: { [kid.id]: { ...meNow(), ready } } });
+          sfx.click();
+          if (ready) say("Ready!");
+        }
+      });
+      $('partyRes').addEventListener('click', (e) => {
+        if (!e.target.closest('[data-again]')) return;
+        audio();
+        const players = {};
+        for (const [id, v] of Object.entries(pt.rec.players || {})) if (v) players[id] = { ...v, ready: false };
+        players[kid.id] = { ...meNow(), ready: true };
+        live.reset(PN, { track: pt.rec.track?.k === 's' ? { ...pt.rec.track, seed: 0 } : pt.rec.track || tref(), mode: pmode(), players }).catch((err) => console.warn(err));
+      });
+      show($('menuScreen'), false);
+      goLobby();
+      send({ players: { [kid.id]: { ...meNow(), ready: false } } });
+      const ping = setInterval(() => send({ players: { [kid.id]: { ...meNow(), ready: !!pt.rec.players?.[kid.id]?.ready } } }), PING_MS);
+      const tick = setInterval(() => { if (pt.phase === 'lobby') { renderLobby(); maybeStart(); } }, 2000);
+      const stop = live.watch(PN, onParty, (e) => console.warn('Roll together', e));
+      onCleanup(() => {
+        clearInterval(ping); clearInterval(tick); stop?.();
+        live.update(PN, { players: { [kid.id]: null } }).catch(() => {});
+      });
     }
 
     /* ---------- loop ---------- */
@@ -1508,6 +1851,7 @@ export function rollGame(k) {
         return c.y < H + 30;
       });
       if (state === 'play') updateHud();
+      if (pt.on) partyTick();
       draw();
       raf = requestAnimationFrame(frame);
     }

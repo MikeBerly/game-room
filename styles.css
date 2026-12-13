@@ -1002,3 +1002,26 @@ input[type='color'] { width: 64px; height: 48px; border: 2px solid var(--line); 
 .small-print .link { font-size: 15px; }
 .wiggle { animation: gr-wiggle 1.6s ease-in-out infinite; display: inline-block; }
 @keyframes gr-wiggle { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+
+/* ---------- Roll Along: Roll together ---------- */
+.roll-together-link { display: block; margin: 0 auto 12px; width: fit-content; border-radius: 999px; padding: 8px 18px; background: #e6dcff; color: #3a1f80; font-weight: 800; font-size: 18px; text-decoration: none; }
+.roll-together-link small { font-weight: 700; color: #6b55b0; margin-left: 4px; }
+.roll-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 6px 0 10px; }
+.roll-chip { background: #fff; border: 3px solid var(--kid); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 18px; }
+.roll-chip.on { background: color-mix(in srgb, var(--kid) 22%, #fff); }
+.roll-level[aria-pressed=true] { background: #1d2142; color: #fff; }
+.roll-panel .roll-track[data-pick] { width: 100%; margin-top: 10px; }
+.roll-pick { text-align: left; max-height: 46vh; overflow: auto; padding: 4px; margin-bottom: 6px; }
+.roll-pick .roll-label { margin-top: 14px; }
+.roll-big[disabled] { opacity: .55; }
+a.roll-big { text-decoration: none; display: inline-flex; align-items: center; }
+.roll-race { position: absolute; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top) + 80px); width: min(560px, 78%); pointer-events: none; text-align: center; }
+.roll-bar { position: relative; height: 12px; border-radius: 999px; background: #ffffffd9; box-shadow: 0 2px 8px #0003; margin: 14px 18px 0 0; }
+.roll-bar i { position: absolute; top: 50%; transform: translate(-50%, -55%); font-style: normal; font-size: 24px; transition: left .25s linear; filter: drop-shadow(0 2px 2px #0004); }
+.roll-bar b { position: absolute; right: -22px; top: 50%; transform: translateY(-55%); font-size: 22px; }
+.roll-team { display: inline-block; margin-top: 12px; background: #fff4c7; color: #3b2a00; border-radius: 999px; padding: 4px 14px; font-weight: 800; box-shadow: 0 2px 8px #0002; }
+.roll-count { position: absolute; inset: 0; display: grid; place-items: center; font-size: min(38vw, 220px); font-weight: 900; color: #fff; text-shadow: 0 6px 24px #0007; pointer-events: none; }
+.roll-res { display: grid; gap: 8px; margin: 10px 0; }
+.roll-res-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; text-align: left; background: color-mix(in srgb, var(--kid, #8b5cf6) 14%, #fff); border-radius: 18px; padding: 8px 14px; font-weight: 800; font-size: 19px; }
+.roll-res-row.dim { background: #eef0f7; color: #56608a; }
+.roll-res-medal { font-size: 30px; }
