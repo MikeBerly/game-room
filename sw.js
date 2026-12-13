@@ -2,7 +2,7 @@
 // next launch); the saved copy is used only when offline or when the network is very slow.
 // Bump CACHE when the list of FILES changes. Only this app's own old copies are cleared: the Sticker Board
 // and the Game Room share one web address, so they share one set of saved copies.
-const CACHE = 'game-room-v7';
+const CACHE = 'game-room-v8';
 const FILES = [
   './', './index.html', './styles.css', './app.js', './store.js', './cloud.js', './games.js', './fish.js', './ispy.js', './tank.js', './dressup.js', './race.js', './roll.js', './roll-tracks.js', './hop.js', './together.js', './together2.js', './firebase-config.js',
   './manifest.webmanifest', './icon.svg', './icon-180.png', './icon-512.png',

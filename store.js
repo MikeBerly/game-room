@@ -13,6 +13,9 @@
  *                  cancelMyRequest(id)
  *   store.boardKids()  -> Promise<kids[]>   the Sticker Board's kids, to start the player list from
  *   device         small saves that stay on this device: device.get(name), device.set(name, value)
+ *   pendingJoin    the join link a friend's device opened: remember(id), recall(), forget(). Kept in a
+ *                  cookie, because an iPad copies Safari's cookies (not its other saves) into an app added
+ *                  to the Home Screen, and that app opens without the ?join=… part of the link.
  *
  * Which store is used:
  *   - firebase-config.js has no config  -> this device only (records shared between tabs, for testing).
@@ -49,6 +52,29 @@ export const device = {
     } catch {
       return false;
     }
+  },
+};
+
+const JOIN_COOKIE = PREFIX + 'join';
+const cookiePath = () => location.pathname.replace(/[^/]*$/, '') || '/';
+export const pendingJoin = {
+  remember(id) {
+    try {
+      document.cookie = `${JOIN_COOKIE}=${encodeURIComponent(id)}; path=${cookiePath()}; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
+    } catch {}
+  },
+  recall() {
+    try {
+      const hit = document.cookie.split('; ').find((c) => c.startsWith(JOIN_COOKIE + '='));
+      return hit ? decodeURIComponent(hit.slice(JOIN_COOKIE.length + 1)) || null : null;
+    } catch {
+      return null;
+    }
+  },
+  forget() {
+    try {
+      document.cookie = `${JOIN_COOKIE}=; path=${cookiePath()}; max-age=0; SameSite=Lax`;
+    } catch {}
   },
 };
 

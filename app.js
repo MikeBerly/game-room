@@ -17,7 +17,7 @@
  * already have in the games (Roll Along medals, Fruit Hop coins, fish tanks…) stays theirs.
  * All saving goes through store.js.
  */
-import store, { device } from './store.js';
+import store, { device, pendingJoin } from './store.js';
 import { createGames, speechOn, setSpeech } from './games.js';
 
 const app = document.getElementById('app');
@@ -439,6 +439,7 @@ app.addEventListener('click', async (e) => {
     if (!(await confirmDialog('Leave this Game Room?', "This device won't be able to play there any more, until it asks to join again.", 'Leave', true))) return;
     await store.club.cancelMyRequest(store.club.id).catch(() => {});
     device.set(CLUB_KEY, null);
+    pendingJoin.forget();
     await store.auth.signOut();
     location.hash = '#/';
     location.reload();
@@ -564,14 +565,43 @@ function showSignIn(message = '', email = '') {
 /* ---------- a friend's device: ask to join, wait, then play ---------- */
 const CLUB_KEY = 'gameRoom.club'; // a friend's device: { id } of the club it joined (or is asking to join)
 
+// An iPad or iPhone in Safari (not yet opened from the Home Screen). iPads say they are Macs, so check for touch.
+const iosSafari = () => /iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && !navigator.standalone;
+
+// So an app added to the Home Screen from the join page opens on the join page too: its start page keeps
+// ?join=…, and the link is also kept in a cookie (see pendingJoin in store.js).
+function keepJoinForHomeScreen(id) {
+  pendingJoin.remember(id);
+  const link = document.querySelector('link[rel="manifest"]');
+  if (!link || link.dataset.join === id) return;
+  const base = new URL('./', location.href).href;
+  const manifest = {
+    name: 'Game Room',
+    short_name: 'Games',
+    start_url: `${base}?join=${encodeURIComponent(id)}`,
+    scope: base,
+    display: 'standalone',
+    background_color: '#f3edff',
+    theme_color: '#f3edff',
+    icons: [
+      { src: base + 'icon-180.png', sizes: '180x180', type: 'image/png' },
+      { src: base + 'icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+  };
+  link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+  link.dataset.join = id;
+}
+
 function joinView(id, message = '') {
   window.__appStarted = true;
+  keepJoinForHomeScreen(id);
   const pick = joinPick;
   app.innerHTML = `<main class="signin">
     <div class="panel signin-card join-card" style="--kid:${esc(pick.color)}">
       <div class="signin-logo">🎮</div>
       <h1>Join the Game Room</h1>
       <p class="hint">A friend invited this device to play games with them. Pick a name and picture, then a grown-up there says yes.</p>
+      ${iosSafari() ? `<p class="hint home-first">📲 <b>Want it on the Home Screen?</b> Do that first: tap Share, then <b>Add to Home Screen</b>. Then open <b>Games</b> from the Home Screen and ask to join there.</p>` : ''}
       <form id="join-form" class="player-edit">
         <label>Your name<input class="field wide" name="name" maxlength="20" value="${esc(pick.name)}" required></label>
         <p class="label">Picture</p>
@@ -744,7 +774,7 @@ async function init() {
     navigator.serviceWorker.register('sw.js').catch((err) => console.error('Offline support unavailable', err));
   }
   if (store.syncUnavailable) toast("⚠️ Sync couldn't start. Connect to the internet and reopen the app.");
-  const joinId = new URLSearchParams(location.search).get('join');
+  const joinId = new URLSearchParams(location.search).get('join') || pendingJoin.recall();
   const user = await store.auth.ready();
   if (user && !user.isAnonymous) return startFamily(); // a family device (a join link changes nothing)
   const mine = device.get(CLUB_KEY)?.id;

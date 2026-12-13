@@ -1034,3 +1034,5 @@ a.roll-big { text-decoration: none; display: inline-flex; align-items: center; }
 .copy-many { gap: 16px; }
 .pong-head .mem-score.away { opacity: 0.45; }
 .pass-arrow { font-size: 22px; color: var(--muted); font-weight: 800; }
+
+.join-card .home-first { background: #fff7d6; border-radius: 12px; padding: 10px 12px; }
