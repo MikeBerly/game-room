@@ -117,6 +117,7 @@ async function lowOnSpace() {
 const POLL_KEY = 'stickerBoard.firestoreLongPolling';
 const POLL_DAYS = 14;
 const POLL_TRIED = 'stickerBoard.firestoreLongPollingTried';
+const MEMORY_TRIED = 'stickerBoard.firestoreMemoryTried';
 function pollFlagged() {
   try {
     const at = Number(localStorage.getItem(POLL_KEY));
@@ -230,6 +231,22 @@ export async function createCloudStore(config, familyId) {
           location.reload();
           return;
         } catch {}
+      }
+      // Still nothing: this iPad's saved copy may be jammed (or held by another copy of the app that's
+      // asleep), so try once more without it, in memory. Everything still syncs; it just isn't kept offline.
+      let triedMemory = false;
+      try {
+        triedMemory = !!sessionStorage.getItem(MEMORY_TRIED);
+      } catch {}
+      if (!inMemory && !triedMemory) {
+        try {
+          sessionStorage.setItem(MEMORY_TRIED, '1');
+        } catch {}
+        if (flagMemory()) {
+          console.warn('Still no live connection to Firestore; restarting in memory');
+          location.reload();
+          return;
+        }
       }
       store.disconnected = true;
       window.dispatchEvent(new CustomEvent('sync-offline'));
