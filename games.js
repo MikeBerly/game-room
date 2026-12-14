@@ -983,7 +983,8 @@ export function createGames(ctx) {
         <a class="fun-tile" href="${kidHref(kid, 'together/race')}"><span class="fun-emoji">🐟</span><span>Fish race</span></a>
       </div>
       <h2 class="fun-h">💌 Send a sticker</h2>
-      <div class="send-grid">${SEND.map((e) => `<button class="send-btn" data-send="${e}">${e}</button>`).join('')}</div>`
+      <div class="send-grid">${SEND.map((e) => `<button class="send-btn" data-send="${e}">${e}</button>`).join('')}</div>
+      <div class="send-to" hidden></div>`
     );
     const fail = (err) => {
       showSetup(kid, err);
@@ -1037,18 +1038,50 @@ export function createGames(ctx) {
       if (box) box.innerHTML = friendsHTML(kid, here);
     }, 5000);
     later(() => say('Play together!'), 200);
-    listen((e) => {
-      const b = e.target.closest('[data-send]');
-      if (!b) return;
-      const emoji = b.dataset.send;
+    // Send a sticker: tap one, then who gets it (straight away when there's only one friend, or only one here).
+    let picked = null;
+    const sendTo = app.querySelector('.send-to');
+    const sendSticker = (to) => {
+      if (!picked || !to.length) return;
       const mail = {};
-      for (const k of others(kid)) mail[k.id] = { emoji, from: kid.id, id: uid(), at: Date.now() };
+      for (const k of to) mail[k.id] = { emoji: picked.emoji, from: kid.id, id: uid(), at: Date.now() };
       live.update('mail', mail).catch(fail);
-      b.classList.remove('sent');
+      const b = picked.btn;
+      b.classList.remove('sent', 'picked');
       void b.offsetWidth;
       b.classList.add('sent');
       chime([880, 1174.66]);
-      say(others(kid).length === 1 ? `Sent to ${others(kid)[0].name}!` : 'Sent!');
+      say(to.length === others(kid).length && to.length > 1 ? 'Sent to everyone!' : `Sent to ${namesOf(to.map((k) => k.name))}!`);
+      picked = null;
+      sendTo.hidden = true;
+      sendTo.innerHTML = '';
+    };
+    listen((e) => {
+      const t = e.target.closest('[data-send-to]');
+      if (t) return sendSticker(t.dataset.sendTo === '*' ? others(kid) : [kidById(t.dataset.sendTo)].filter(Boolean));
+      const b = e.target.closest('[data-send]');
+      if (!b) return;
+      const list = others(kid);
+      if (!list.length) return;
+      app.querySelectorAll('.send-btn.picked').forEach((x) => x.classList.remove('picked'));
+      picked = { emoji: b.dataset.send, btn: b };
+      const hereNow = list.filter((k) => isFresh(k.id));
+      if (list.length === 1) return sendSticker(list);
+      if (hereNow.length === 1) return sendSticker(hereNow);
+      b.classList.add('picked');
+      const order = [...hereNow, ...list.filter((k) => !isFresh(k.id))];
+      sendTo.innerHTML =
+        `<b class="send-to-q">Send ${esc(picked.emoji)} to…</b>` +
+        order
+          .map(
+            (k) => `<button class="who-btn on" data-send-to="${esc(k.id)}" style="--kid:${esc(k.color)}">
+              <span class="friend-avatar">${esc(k.avatar)}</span><b>${esc(k.name)}</b><small>${isFresh(k.id) ? '✅ here' : '💤 away'}</small></button>`
+          )
+          .join('') +
+        `<button class="who-btn on" data-send-to="*"><span class="friend-avatar">🎉</span><b>Everyone</b><small>${list.length} friends</small></button>`;
+      sendTo.hidden = false;
+      sendTo.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      say('Who gets it?');
     });
   }
 
