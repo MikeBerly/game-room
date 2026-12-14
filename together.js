@@ -15,6 +15,7 @@
  */
 
 import { moreGames } from './together2.js';
+import { airHockeyGames } from './airhockey.js';
 import { ispyGames } from './ispy.js';
 import { raceGames } from './race.js';
 import { bigGames } from './together3.js';
@@ -1002,6 +1003,7 @@ export function togetherGames(k) {
     ...ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchingHTML, busySay, soloLive }),
     ...bigGames(k, { frame, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }), // Draw & guess, Four in a row, Treasure Island
     ...monsterGames(k, { frame, partnersOf, soloLive }), // Monster Maker, the Monster Zoo and Monster swap
+    ...airHockeyGames(k, { frame, partnersOf }), // Air hockey on a split table (each iPad is one end)
     ...raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLive }), // Fish race (together) and against the robot fish (alone) // I spy (together), I Spy list and Find the fish (alone) // Tic-tac-toe, Copy my picture, Hide and seek, Hot potato, Build a tower, Simon says
     memory,
     spot,
