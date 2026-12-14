@@ -869,7 +869,11 @@ export function createGames(ctx) {
 
   // 📞 FaceTime: a grown-up saves each friend's FaceTime address on this device (⚙️ Settings). Tapping
   // a Call button hands over to FaceTime, which asks "Call …?" first. Nothing goes through Firebase.
-  const callAddr = (id) => String((device.get('facetime') || {})[id] || '').trim().replace(/[\s()-]/g, '');
+  // An email (an Apple Account, like an iCloud address) is used as typed; a phone number loses its spaces, dashes and brackets.
+  const callAddr = (id) => {
+    const a = String((device.get('facetime') || {})[id] || '').trim();
+    return a.includes('@') ? a.replace(/\s/g, '') : a.replace(/[\s().-]/g, '');
+  };
   const callBtns = (k) =>
     callAddr(k.id)
       ? `<a class="btn ghost small call-btn" href="facetime-audio:${esc(encodeURI(callAddr(k.id)))}">📞 Call ${esc(k.name)}</a>` +
