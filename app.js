@@ -272,6 +272,28 @@ function friendsPanel() {
   </section>`;
 }
 
+// 📞 FaceTime addresses for the Call buttons. Kept on this device only (never synced or uploaded).
+function callsPanel() {
+  const mine = new Set(myPlayers().map((p) => p.id));
+  const theirs = new Set(Object.values(club?.members || {}).flatMap((m) => m.players || []));
+  const pals = players.filter((p) => (guest ? !mine.has(p.id) : theirs.has(p.id)));
+  if (!pals.length) return '';
+  const book = device.get('facetime') || {};
+  return `<section class="panel">
+    <h2>📞 FaceTime calls</h2>
+    <p class="hint">Type the phone number or Apple Account email that FaceTime uses on each friend's iPad, and a 📞 Call button
+      shows up in the Together games. Saved on this device only. This iPad needs to be signed in to FaceTime (Settings → FaceTime).</p>
+    <div class="player-rows">${pals
+      .map(
+        (p) => `<label class="player-row call-set" style="--kid:${esc(p.color || '#8b5cf6')}">
+          <span class="player-avatar sm">${esc(p.avatar || '🙂')}</span><b>${esc(p.name)}</b>
+          <input class="field" data-ft="${esc(p.id)}" type="text" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"
+            placeholder="Phone or email" value="${esc(book[p.id] || '')}"></label>`
+      )
+      .join('')}</div>
+  </section>`;
+}
+
 function guestSettingsView() {
   const mine = myPlayers().map((p) => `${esc(p.avatar)} ${esc(p.name)}`).join(', ');
   return (
@@ -287,6 +309,7 @@ function guestSettingsView() {
         <p class="hint">This device plays as ${mine || 'its own player'}. Only the family who sent the link can add or remove players.</p>
         <button class="btn ghost" data-act="leave">Leave this Game Room</button>
       </section>
+      ${callsPanel()}
     </main>`
   );
 }
@@ -318,6 +341,7 @@ function settingsView() {
         </div>
       </section>
       ${friendsPanel()}
+      ${callsPanel()}
       <section class="panel">
         <h2>This device</h2>
         <label class="check"><input type="checkbox" data-act="sound" ${soundOn() ? 'checked' : ''}> Sounds</label>
@@ -457,6 +481,15 @@ app.addEventListener('click', async (e) => {
   }
 });
 app.addEventListener('change', (e) => {
+  const ft = e.target.closest('[data-ft]');
+  if (ft) {
+    const book = device.get('facetime') || {};
+    const v = ft.value.trim();
+    if (v) book[ft.dataset.ft] = v;
+    else delete book[ft.dataset.ft];
+    device.set('facetime', book);
+    return;
+  }
   const act = e.target.dataset?.act;
   if (act === 'sound') device.set(SOUND_KEY, e.target.checked);
   if (act === 'speech') setSpeech(e.target.checked);

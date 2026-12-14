@@ -867,6 +867,19 @@ export function createGames(ctx) {
       .join('');
   }
 
+  // 📞 FaceTime: a grown-up saves each friend's FaceTime address on this device (⚙️ Settings). Tapping
+  // a Call button hands over to FaceTime, which asks "Call …?" first. Nothing goes through Firebase.
+  const callAddr = (id) => String((device.get('facetime') || {})[id] || '').trim().replace(/[\s()-]/g, '');
+  const callBtns = (k) =>
+    callAddr(k.id)
+      ? `<a class="btn ghost small call-btn" href="facetime-audio:${esc(encodeURI(callAddr(k.id)))}">📞 Call ${esc(k.name)}</a>` +
+        `<a class="btn ghost small call-btn" href="facetime:${esc(encodeURI(callAddr(k.id)))}" aria-label="Video call ${esc(k.name)}">🎥</a>`
+      : '';
+  function callRow(kid) {
+    const btns = others(kid).map(callBtns).join('');
+    return btns ? `<div class="call-row">${btns}</div>` : '';
+  }
+
   // "Who's playing?": before a group game, pick the players (see ROOM_GAMES). Friends on a Together screen
   // and not busy in another game start picked. A game this kid was invited into shows as "Join".
   function whoIsPlaying(kid, game) {
@@ -884,6 +897,7 @@ export function createGames(ctx) {
       <h2 class="fun-h">Who's playing?</h2>
       <div class="who-join"></div>
       <div class="who-pick"></div>
+      ${callRow(kid)}
       <div class="row who-go-row"><button class="btn go big-btn" data-who-go>▶️ Play</button></div>`
     );
     const fail = (err) => showSetup(kid, err);
@@ -961,6 +975,7 @@ export function createGames(ctx) {
       'Games',
       `<div class="together-status"></div>
       <div class="pals">${friendsHTML(kid, here)}</div>
+      ${callRow(kid)}
       <a class="fun-tile together-tile" href="${kidHref(kid, 'together/roll')}"><span class="fun-emoji">🟠</span>
         <span><b>Roll Along together</b><small>Race on the same track, or hunt for stars as a team</small></span></a>
       <div class="fun-tiles big">
@@ -1256,7 +1271,8 @@ export function createGames(ctx) {
     el.innerHTML = `<div class="mail-card invite-card" style="--kid:${from?.color || '#8b5cf6'}">
       <div class="mail-emoji">${emoji}</div>
       <p><b>${esc(from?.avatar || '')} ${esc(from?.name || 'Someone')}</b> wants to play <b>${esc(name)}</b>!</p>
-      <div class="row"><button class="btn go" data-inv="yes">✅ Join</button><button class="btn ghost" data-inv="no">Not now</button></div></div>`;
+      <div class="row"><button class="btn go" data-inv="yes">✅ Join</button><button class="btn ghost" data-inv="no">Not now</button></div>
+      ${from && callAddr(from.id) ? `<div class="row">${callBtns(from)}</div>` : ''}</div>`;
     document.body.append(el);
     const answer = (yes) => {
       answeredInvites.add(inv.id);

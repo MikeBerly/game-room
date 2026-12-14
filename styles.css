@@ -1294,3 +1294,9 @@ button.isl-die { animation: isl-wiggle 1.2s infinite; }
 .hk-win { background: #fffffff0; border-radius: 32px; padding: 20px 34px; text-align: center; box-shadow: 0 10px 40px #0003; }
 .hk-win h2 { margin: 0 0 10px; font-size: 34px; }
 .hk-win .fun-star { font-size: 90px; }
+
+/* 📞 FaceTime call buttons */
+.call-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0; }
+.call-btn { text-decoration: none; }
+.call-set .field { margin-left: auto; width: min(260px, 55%); }
+.invite-card .row + .row { margin-top: 8px; }
