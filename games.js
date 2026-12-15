@@ -185,7 +185,7 @@ export function createGames(ctx) {
    * "who's here" counts only those in the same group (each device's presence says game~group).
    */
   const ROOM_GAMES = {
-    shootout: 'shootout', hockey: 'airhockey', roll: 'rollparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
+    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
     hide: 'hide', potato: 'potato', tower: 'tower', simon: 'simon', ispy: 'ispy', race: 'race',
   };
   const ROOM_RECORDS = new Set(Object.values(ROOM_GAMES));
@@ -315,7 +315,7 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout']);
+  const NEW_GAMES = new Set(['game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
@@ -328,7 +328,7 @@ export function createGames(ctx) {
   ];
   const BIG = [
     ['garden', '🌷', 'Our garden'], ['monsters', '👾', 'Monster Maker'], ['hockey', '🏒', 'Air hockey'], ['island', '🏝️', 'Treasure Island'], ['tank', '🐠', 'My fish tank'],
-    ['dressup', '👗', 'Dress up'], ['fishrace', '🐟', 'Fish race'], ['roll', '🟠', 'Roll Along'], ['fruithop', '🍎', 'Fruit Hop'],
+    ['hoops', '🏀', 'Hoops'], ['dressup', '👗', 'Dress up'], ['fishrace', '🐟', 'Fish race'], ['roll', '🟠', 'Roll Along'], ['fruithop', '🍎', 'Fruit Hop'],
   ];
   function menu(kid) {
     const tile = (key, emoji, name) =>
@@ -574,6 +574,7 @@ export function createGames(ctx) {
     island: { name: 'Treasure Island', emoji: '🏝️', run: (kid) => TOGETHER.soloIsland(kid) },
     monsters: { name: 'Monster Maker', emoji: '👾', run: (kid) => TOGETHER.soloMonsters(kid) },
     hockey: { name: 'Air hockey', emoji: '🏒', run: (kid) => HOCKEY(kid) },
+    hoops: { name: 'Hoops', emoji: '🏀', run: (kid) => TOGETHER.soloHoops(kid) },
     garden: { name: 'Our garden', emoji: '🌷', run: (kid) => GARDEN(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
     trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => TROPHY.screen(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
     copy: { name: 'Copy my picture', emoji: '🎨', run: (kid) => TOGETHER.soloCopy(kid) },
@@ -791,7 +792,7 @@ export function createGames(ctx) {
   // Which together game is on screen ('island', 'draw', …), or 'menu' for the Play together menu.
   const TOGETHER_GAMES = {
     menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
-    island: ['🏝️', 'Treasure Island'], monsters: ['👾', 'Monster swap'], memory: ['🃏', 'Memory match'], spot: ['👀', 'Find the match'], pong: ['🏓', 'Pass the ball'], hockey: ['🏒', 'Air hockey'], shootout: ['⚽', 'Soccer shootout'],
+    island: ['🏝️', 'Treasure Island'], monsters: ['👾', 'Monster swap'], memory: ['🃏', 'Memory match'], spot: ['👀', 'Find the match'], pong: ['🏓', 'Pass the ball'], hockey: ['🏒', 'Air hockey'], shootout: ['⚽', 'Soccer shootout'], hoops: ['🏀', 'Hoops'],
     fill: ['🫙', 'Fill the jar'], ttt: ['#️⃣', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
     potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🐟', 'Fish race'],
   };
@@ -991,6 +992,7 @@ export function createGames(ctx) {
         <a class="fun-tile" href="${kidHref(kid, 'together/memory')}"><span class="fun-emoji">🃏</span><span>Memory match</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/spot')}"><span class="fun-emoji">👀</span><span>Find the match</span></a>
         <a class="fun-tile${isNew(kid, 'together/shootout') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/shootout')}"><span class="fun-emoji">⚽</span><span>Soccer shootout</span></a>
+        <a class="fun-tile${isNew(kid, 'together/hoops') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/hoops')}"><span class="fun-emoji">🏀</span><span>Hoops</span></a>
         <a class="fun-tile${isNew(kid, 'together/hockey') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/hockey')}"><span class="fun-emoji">🏒</span><span>Air hockey</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/pong')}"><span class="fun-emoji">🏓</span><span>Pass the ball</span></a>
         <a class="fun-tile" href="${kidHref(kid, 'together/fill')}"><span class="fun-emoji">🫙</span><span>Fill the jar together</span></a>
@@ -1189,6 +1191,7 @@ export function createGames(ctx) {
   const TOGETHER = togetherGames({
     report,
     app,
+    device,
     live: roomLive,
     esc,
     uid,

@@ -30,6 +30,7 @@ at the same time or by turns), a shared garden, and a weekly challenge.
 | `games.js` | the games menu and the small games |
 | `roll.js`, `roll-tracks.js`, `hop.js`, `tank.js`, `dressup.js`, `together.js`, `together2.js`, `ispy.js`, `race.js`, `fish.js` | the bigger games (unchanged from the Sticker Board) |
 | `together3.js` | Draw & guess (alone: Peekaboo pictures), Four in a row and Treasure Island: play live or by turns |
+| `hoops.js` | 🏀 Hoops: aim, then stop the power bar in the green band (it moves with distance). 🌍 Around the World (5 spots, make it to move on; together: take turns, first around wins) and ⏱️ the 60-second race (together: everyone shoots at once, scores saved at most every 2 seconds). Easy and Hard; best scores kept on the device |
 | `garden.js` | 🌷 Our garden: one garden the whole Game Club grows together over days |
 | `trophies.js` | 🏆 a weekly challenge for everyone in the Game Club, and a trophy shelf |
 | `sw.js`, `manifest.webmanifest`, `icon*` | home-screen app and offline support |
