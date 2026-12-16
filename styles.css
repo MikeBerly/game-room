@@ -1305,3 +1305,13 @@ button.isl-die { animation: isl-wiggle 1.2s infinite; }
 .call-btn { text-decoration: none; }
 .call-set .field { margin-left: auto; width: min(260px, 55%); }
 .invite-card .row + .row { margin-top: 8px; }
+
+/* Played alone: pick the robot, or someone else on this iPad (pass it back and forth) */
+.vs-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin: 4px 0 10px; }
+.vs-label { font-weight: 800; font-size: 16px; }
+.vs-btn { font: inherit; font-weight: 800; font-size: 16px; padding: 8px 14px; border-radius: 999px; border: 3px solid var(--kid, #94a3b8); background: #fff; color: #0f172a; cursor: pointer; }
+.vs-btn.on { background: var(--kid, #94a3b8); color: #fff; }
+.hp-wrap .vs-pick, .hp-wrap .vs-pick + .hint { background: rgba(255, 255, 255, 0.9); border-radius: 16px; padding: 6px 12px; }
+/* Hoops menus can be taller than the court (e.g. with "Who's playing?"): scroll instead of cutting off */
+.hp-wrap .pong-over { overflow-y: auto; align-items: safe center; }
+.hp-wrap .pong-pick { gap: 10px; padding: 10px; }

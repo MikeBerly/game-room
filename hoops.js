@@ -112,6 +112,9 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
     let raf = 0;
     let loaded = false; // the record has been read once
     let worldBest = null; // the Around the World just finished alone was a new best
+    // Two (or more) players on this iPad, passing it back and forth (from the Play menu only).
+    const couchKids = solo ? k.couch?.(kid) || [] : [];
+    const mates = new Set(); // who else is playing on this iPad
 
     const fresh = (id) => id === kid.id || (here()[id] && Date.now() - here()[id] < k.PRESENCE_MS) || k.forced?.();
     const players = () => (rec.players || []).filter((id) => kidById(id));
@@ -121,7 +124,12 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
     const shooterOf = (n) => players()[n % players().length];
     const busy = () => play && Date.now() < play.end;
     const raceOn = () => race && race.id === rec.id && Date.now() < race.end;
-    const mySpot = () => (rec.mode === 'race' ? raceSpot : rec.pos?.[kid.id] || 0);
+    // A player whose shots are taken on this iPad: just me, or (on one iPad) everyone in the game.
+    const local = (id) => id === kid.id || (solo && players().includes(id));
+    const couch = () => solo && players().length > 1;
+    // Who's shooting now on this iPad.
+    const shooter = () => (rec.mode === 'race' ? race?.who || kid.id : solo ? shooterOf(rec.n || 0) : kid.id);
+    const mySpot = () => (rec.mode === 'race' ? raceSpot : rec.pos?.[shooter()] || 0);
 
     // Around the World: where each player is, not giving away the shot still flying on this screen.
     function posOf(id) {
@@ -133,7 +141,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
       return play && !play.said && !play.shot.race && play.shot.by === id ? s - 1 : s;
     }
     function scoreOf(id) {
-      if (id === kid.id && race && race.id === rec.id) return race.mine;
+      if (race && race.id === rec.id && id === (race.who || kid.id) && !race.saved) return race.mine;
       return rec.scores?.[id] || 0;
     }
 
@@ -147,7 +155,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
           ps
             .map((id) => {
               const p = kidById(id);
-              return `<span class="mem-score${fresh(id) ? '' : ' away'}" style="--kid:${p.color}">${esc(p.avatar)} ${esc(p.name)} <b>${scoreOf(id)}</b></span>`;
+              return `<span class="mem-score${couch() && raceOn() && race.who === id ? ' on' : ''}${fresh(id) || local(id) ? '' : ' away'}" style="--kid:${p.color}">${esc(p.avatar)} ${esc(p.name)} <b>${scoreOf(id)}</b></span>`;
             })
             .join('') + `<span class="mem-turn">⏱️ ${left}</span>`;
         return;
@@ -159,7 +167,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
             const p = kidById(id);
             const at = inGame() && rec.mode === 'world' ? posOf(id) : 0;
             const dots = SPOTS.map((_, i) => (i < at ? '🟢' : i === at ? '🏀' : '⚪')).join('');
-            return `<span class="mem-score${id === on ? ' on' : ''}${fresh(id) ? '' : ' away'}" style="--kid:${p.color}">${esc(p.avatar)} ${esc(p.name)} <small class="ss-dots">${at >= SPOTS.length ? '🏆' : dots}</small> <small>${inGame() && rec.mode === 'world' ? `${shotsOf(id)} shots` : ''}</small></span>`;
+            return `<span class="mem-score${id === on ? ' on' : ''}${fresh(id) || local(id) ? '' : ' away'}" style="--kid:${p.color}">${esc(p.avatar)} ${esc(p.name)} <small class="ss-dots">${at >= SPOTS.length ? '🏆' : dots}</small> <small>${inGame() && rec.mode === 'world' ? `${shotsOf(id)} shots` : ''}</small></span>`;
           })
           .join('') + (inGame() && rec.mode === 'world' ? `<span class="mem-turn">🌍 Around the World</span>` : '');
     }
@@ -170,13 +178,18 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
       const bestWorld = (lvl) => (b[`world.${lvl}`] ? ` · best ${b[`world.${lvl}`]} shots` : '');
       const bestRace = (lvl) => (b[`race.${lvl}`] != null ? ` · best ${b[`race.${lvl}`]}` : '');
       const bestLine = (f) => (f('easy') || f('hard') ? `<small class="hp-best">🏅 ${[f('easy') && `Easy${f('easy')}`, f('hard') && `Hard${f('hard')}`].filter(Boolean).join('   ')}</small>` : '');
-      return `<div class="hp-modes">
+      const who = couchKids.length
+        ? `<div class="vs-pick"><span class="vs-label">Who's playing?</span><span class="vs-btn on" style="--kid:${esc(kid.color)}">${esc(kid.avatar)} ${esc(kid.name)}</span>${couchKids
+            .map((p) => `<button class="vs-btn${mates.has(p.id) ? ' on' : ''}" data-hp-mate="${esc(p.id)}" style="--kid:${esc(p.color)}">${mates.has(p.id) ? '✔️' : '➕'} ${esc(p.avatar)} ${esc(p.name)}</button>`)
+            .join('')}</div>${mates.size ? '<p class="hint">Pass the iPad! Around the World: one shot each. The race: 60 seconds each.</p>' : ''}`
+        : '';
+      return `${who}<div class="hp-modes">
           <div class="hp-mode"><b>🌍 Around the World</b><small>Make a basket to move to the next spot. 5 spots.</small>
             <div class="ss-levels"><button class="btn go big-btn" data-hp="world:easy">Easy</button><button class="btn big-btn" data-hp="world:hard">🔥 Hard</button></div>
-            ${solo ? bestLine(bestWorld) : ''}</div>
+            ${solo && !mates.size ? bestLine(bestWorld) : ''}</div>
           <div class="hp-mode"><b>⏱️ 60-second race</b><small>As many baskets as you can in one minute.</small>
             <div class="ss-levels"><button class="btn go big-btn" data-hp="race:easy">Easy</button><button class="btn big-btn" data-hp="race:hard">🔥 Hard</button></div>
-            ${solo ? bestLine(bestRace) : ''}</div>
+            ${solo && !mates.size ? bestLine(bestRace) : ''}</div>
         </div>
         ${
           solo
@@ -209,6 +222,12 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
         const ps = players();
         const waiting = ps.some((id) => id !== kid.id && !rec.final?.[id] && fresh(id)) && Date.now() - race.end < 6000;
         let msg;
+        if (couch() && race.next) {
+          const nx = kidById(race.next);
+          box.innerHTML = `<div class="pong-pick"><p>⏱️ Time! ${esc(kidById(race.who)?.avatar || '')} ${esc(kidById(race.who)?.name || '')} made ${race.mine}.</p>
+            <p class="hint">Pass the iPad to ${esc(nx?.name || '')}!</p><button class="btn go big-btn" data-hp-next>▶️ ${esc(nx?.avatar || '')} ${esc(nx?.name || '')}'s turn</button></div>`;
+          return void (box.hidden = false);
+        }
         if (ps.length === 1) msg = `⏱️ Time! ${race.mine} basket${race.mine === 1 ? '' : 's'}!${race.newBest ? ' A new best! 🎉' : ''}`;
         else if (waiting) msg = '⏱️ Time! Adding up the scores…';
         else {
@@ -224,7 +243,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
       if (worldOn()) {
         const s = shooterOf(rec.n || 0);
         const lastAt = Math.max(rec.shot?.at || 0, rec.startedAt || 0);
-        if (s !== kid.id && !fresh(s) && Date.now() - lastAt > 12000) {
+        if (!local(s) && !fresh(s) && Date.now() - lastAt > 12000) {
           box.innerHTML = `<div class="pong-pick"><p>${esc(kidById(s)?.name || 'Your friend')} left the game.</p>${menuHTML()}</div>`;
           return void (box.hidden = false);
         }
@@ -235,7 +254,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
     }
 
     function start(mode, lvl) {
-      const others = solo ? [] : partnersOf(kid, here()).map((o) => o.id);
+      const others = solo ? couchKids.filter((p) => mates.has(p.id)).map((p) => p.id) : partnersOf(kid, here()).map((o) => o.id);
       const ps = [kid.id, ...others];
       const base = { id: uid(), mode, level: lvl === 'hard' ? 'hard' : 'easy', players: ps, startedAt: Date.now() };
       rec =
@@ -246,18 +265,18 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
       phase = '';
       race = null;
       L.reset(NAME, rec).catch(fail);
-      if (mode === 'race') beginRace();
+      if (mode === 'race') beginRace(kid.id);
       else say(ps.length > 1 ? 'Around the World! Take turns. Make a basket to move on.' : 'Around the World! Make a basket to move to the next spot.');
       head();
       overlay();
     }
 
-    function beginRace() {
+    function beginRace(who = kid.id) {
       const now = Date.now();
-      race = { id: rec.id, start: now + COUNT_MS, end: now + COUNT_MS + RACE_MS, mine: 0, sentAt: 0, timer: null, finalSent: false };
+      race = { id: rec.id, key: `${rec.id}/${who}`, who, start: now + COUNT_MS, end: now + COUNT_MS + RACE_MS, mine: 0, sentAt: 0, timer: null, finalSent: false };
       raceSpot = Math.floor(Math.random() * SPOTS.length);
       phase = '';
-      say('Get ready! 3, 2, 1…');
+      say(couch() ? `${kidById(who)?.name}, get ready! 3, 2, 1…` : 'Get ready! 3, 2, 1…');
     }
 
     // The race: save my score, at most every couple of seconds.
@@ -288,13 +307,14 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
       }
       if (!worldOn()) return;
       const n = rec.n || 0;
-      if (shooterOf(n) !== kid.id) return; // watching: another iPad shoots
+      if (!local(shooterOf(n))) return; // watching: another iPad shoots
       phase = 'aim';
       phaseAt = performance.now();
       if (saidTurn !== `${rec.id}/${n}`) {
         saidTurn = `${rec.id}/${n}`;
-        const spot = rec.pos?.[kid.id] || 0;
-        if (players().length > 1) say(`Your shot, from ${SPOTS[spot].name}!`);
+        const spot = rec.pos?.[shooterOf(n)] || 0;
+        if (couch()) say(`${kidById(shooterOf(n))?.name}'s shot, from ${SPOTS[spot].name}!`);
+        else if (players().length > 1) say(`Your shot, from ${SPOTS[spot].name}!`);
         else if (n === 0 || MADE.has(rec.shot?.outcome)) later(() => say(`Spot ${spot + 1}: ${SPOTS[spot].name}.`), 900);
       }
     }
@@ -324,14 +344,15 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
       const made = MADE.has(outcome);
       if (rec.mode === 'race') {
         if (!raceOn()) return;
-        show({ n: 0, by: kid.id, spot, aim: Number(aim.toFixed(3)), power: Number(power.toFixed(3)), outcome, at: Date.now(), race: true });
+        show({ n: 0, by: race.who || kid.id, spot, aim: Number(aim.toFixed(3)), power: Number(power.toFixed(3)), outcome, at: Date.now(), race: true });
         return;
       }
       const n = rec.n || 0;
-      const shot = { n, by: kid.id, spot, aim: Number(aim.toFixed(3)), power: Number(power.toFixed(3)), outcome, at: Date.now() };
-      const pos = { ...(rec.pos || {}), [kid.id]: spot + (made ? 1 : 0) };
-      const shots = { ...(rec.shots || {}), [kid.id]: (rec.shots?.[kid.id] || 0) + 1 };
-      const winner = pos[kid.id] >= SPOTS.length ? kid.id : null;
+      const by = solo ? shooterOf(n) : kid.id;
+      const shot = { n, by, spot, aim: Number(aim.toFixed(3)), power: Number(power.toFixed(3)), outcome, at: Date.now() };
+      const pos = { ...(rec.pos || {}), [by]: spot + (made ? 1 : 0) };
+      const shots = { ...(rec.shots || {}), [by]: (rec.shots?.[by] || 0) + 1 };
+      const winner = pos[by] >= SPOTS.length ? by : null;
       rec = { ...rec, shot, n: n + 1, pos, shots, winner };
       L.update(NAME, { shot, n: n + 1, pos, shots, winner }).catch(fail);
       show(shot);
@@ -343,7 +364,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
       const made = MADE.has(s.outcome);
       if (made) chime([659.25, 880, 1046.5]);
       else chime([220, 180]);
-      const mine = s.by === kid.id;
+      const mine = local(s.by);
       const who = kidById(s.by);
       if (s.race) {
         if (made) {
@@ -352,7 +373,8 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
         }
         raceSpot = (raceSpot + 1 + Math.floor(Math.random() * (SPOTS.length - 1))) % SPOTS.length;
         say(LINES[s.outcome][2]);
-      } else if (mine || players().length === 1) say(LINES[s.outcome][2] + (made && s.spot + 1 < SPOTS.length ? ' Next spot!' : ''));
+      } else if (couch()) say(`${who?.name}: ${LINES[s.outcome][2]}`);
+      else if (mine || players().length === 1) say(LINES[s.outcome][2] + (made && s.spot + 1 < SPOTS.length ? ' Next spot!' : ''));
       else say(made ? `${who?.name || 'They'} scored!` : `${who?.name || 'They'} missed.`);
       head();
     }
@@ -366,6 +388,9 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
         celebrate?.();
         say(`You made it around the world in ${n} shots!${isBest ? ' A new best!' : ''}`);
         if (isBest) worldBest = rec.id;
+      } else if (couch()) {
+        celebrate?.();
+        say(`${kidById(rec.winner)?.name} made it around the world! ${kidById(rec.winner)?.name} wins!`);
       } else if (rec.winner === kid.id) {
         celebrate?.();
         say('You made it around the world! You win!');
@@ -374,8 +399,21 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
     }
 
     function finishRace() {
-      if (saidEnd === race.id) return;
-      saidEnd = race.id;
+      if (saidEnd === race.key) return;
+      saidEnd = race.key;
+      if (couch()) {
+        // One iPad: save this player's score, then it's the next player's 60 seconds.
+        const ps = players();
+        rec = { ...rec, scores: { ...(rec.scores || {}), [race.who]: race.mine } };
+        race.saved = true;
+        L.update(NAME, { scores: { [race.who]: race.mine } }).catch(fail);
+        race.next = ps[ps.indexOf(race.who) + 1] || null;
+        race.allDone = !race.next;
+        say(`Time! ${kidById(race.who)?.name} made ${race.mine}.${race.next ? ` Pass the iPad to ${kidById(race.next)?.name}!` : ''}`);
+        head();
+        overlay();
+        return;
+      }
       sendScore(true);
       if (players().length === 1) {
         race.newBest = race.mine > 0 && saveBest(kid.id, `race.${level()}`, race.mine, (a, b) => a > b);
@@ -388,13 +426,15 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
     let saidRaceWinner = null;
     function raceWinner() {
       if (!race || race.id !== rec.id || saidRaceWinner === race.id || players().length < 2 || Date.now() < race.end) return;
+      if (couch() && !race.allDone) return; // one iPad: not everyone has had their 60 seconds yet
       const waiting = players().some((id) => id !== kid.id && !rec.final?.[id] && fresh(id)) && Date.now() - race.end < 6000;
       if (waiting) return;
       saidRaceWinner = race.id;
       const best = Math.max(...players().map(scoreOf));
       const top = players().filter((id) => scoreOf(id) === best);
       if (top.length > 1) say(`It's a tie! ${best} each!`);
-      else if (top[0] === kid.id) (celebrate?.(), say(`You win with ${best}!`));
+      else if (top[0] === kid.id && !couch()) (celebrate?.(), say(`You win with ${best}!`));
+      else if (couch()) (celebrate?.(), say(`${kidById(top[0]).name} wins with ${best}!`));
       else say(`${kidById(top[0]).name} wins with ${best}!`);
       overlay();
     }
@@ -572,7 +612,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
         const r = s * (0.35 + 0.7 * sp.d);
         const x = x0 + Math.sin(a) * r;
         const y = y0 + Math.cos(a) * r;
-        const done = rec.mode === 'world' && inGame() && i < posOf(kid.id);
+        const done = rec.mode === 'world' && inGame() && i < posOf(solo ? shooterOf(rec.n || 0) : kid.id);
         c.fillStyle = i === spot ? '#f97316' : done ? '#22c55e' : '#cbd5e1';
         c.beginPath();
         c.arc(x, y, s * (i === spot ? 0.17 : 0.12), 0, Math.PI * 2);
@@ -675,15 +715,16 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
           c.font = `800 ${Math.round(h * 0.03)}px system-ui`;
           c.fillText('Power', x0 + bw / 2, y0 - h * 0.03);
         }
-        topLine(c, w, h, phase === 'aim' ? '🏀 Tap to aim 🎯' : 'Tap when it’s in the green 💪');
+        const sh = couch() ? kidById(shooter()) : null;
+        topLine(c, w, h, `${sh ? `${sh.avatar} ${sh.name}: ` : ''}${phase === 'aim' ? '🏀 Tap to aim 🎯' : 'Tap when it’s in the green 💪'}`);
       } else if (rec.mode === 'race' && race && race.id === rec.id && now < race.start) {
         banner(c, w, h, String(Math.ceil((race.start - now) / 1000)), '#ea580c', 0.62);
       } else if (rec.mode === 'race' && race && race.id === rec.id && now - race.start < 800 && now < race.end) {
         banner(c, w, h, 'Go! 🏀', '#16a34a', 0.62);
-      } else if (!p && worldOn() && shooterOf(rec.n || 0) !== kid.id) {
+      } else if (!p && worldOn() && !local(shooterOf(rec.n || 0))) {
         const s = kidById(shooterOf(rec.n || 0));
         topLine(c, w, h, `${s?.avatar || ''} ${s?.name || 'Your friend'} is shooting…`);
-      } else if (p && p.shot.by !== kid.id && t < p.T) {
+      } else if (p && !local(p.shot.by) && t < p.T) {
         const s = kidById(p.shot.by);
         topLine(c, w, h, `${s?.avatar || ''} ${s?.name || ''} shoots!`);
       }
@@ -699,7 +740,7 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
         play.said = true;
         landed();
       }
-      if (race && race.id === rec.id && t >= race.end && saidEnd !== race.id && !busy()) {
+      if (race && race.id === rec.id && t >= race.end && saidEnd !== race.key && !busy()) {
         phase = '';
         finishRace();
       }
@@ -723,12 +764,12 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
             phase = '';
             play = null;
             // a race someone just started (or, on opening the game, one that started moments ago)
-            if (rec.mode === 'race' && players().includes(kid.id) && (!race || race.id !== rec.id) && (loaded || Date.now() - (rec.startedAt || 0) < 20000)) beginRace();
+            if (!solo && rec.mode === 'race' && players().includes(kid.id) && (!race || race.id !== rec.id) && (loaded || Date.now() - (rec.startedAt || 0) < 20000)) beginRace();
           }
           // someone else's Around the World shot: show it here too
           const s = rec.shot;
           // (only shots that arrive while watching: not an old one found on opening the game)
-          if (loaded && rec.mode === 'world' && s && s.by !== kid.id && players().includes(kid.id) && s.n === (rec.n || 0) - 1 && !(before.id === rec.id && before.shot?.n === s.n)) show(s);
+          if (!solo && loaded && rec.mode === 'world' && s && s.by !== kid.id && players().includes(kid.id) && s.n === (rec.n || 0) - 1 && !(before.id === rec.id && before.shot?.n === s.n)) show(s);
           loaded = true;
           head();
           overlay();
@@ -751,6 +792,14 @@ export function hoopsGames(k, { frame, partnersOf, soloLive }) {
     overlay();
     later(() => say('Hoops! Pick a game.'), 200);
     listen((e) => {
+      const m = e.target.closest('[data-hp-mate]');
+      if (m) {
+        const id = m.dataset.hpMate;
+        mates.has(id) ? mates.delete(id) : mates.add(id);
+        chime([mates.has(id) ? 659.25 : 440]);
+        return overlay();
+      }
+      if (e.target.closest('[data-hp-next]') && race?.next) return beginRace(race.next), overlay();
       const b = e.target.closest('[data-hp]');
       if (!b) return;
       const [mode, lvl] = b.dataset.hp.split(':');

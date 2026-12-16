@@ -42,6 +42,12 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString
 const playerById = (id) => players.find((p) => p.id === id);
 // The players to pick from on this device: all of them, or a friend's device's own.
 const myPlayers = () => (guest ? players.filter((p) => club?.members?.[store.auth.user?.uid]?.players?.includes(p.id)) : players);
+// The players on this iPad: a friend's device has its own; the family's iPad has everyone but friends' players.
+const homePlayers = () => {
+  if (guest) return myPlayers();
+  const theirs = new Set(Object.values(club?.members || {}).flatMap((m) => m.players || []));
+  return players.filter((p) => !theirs.has(p.id));
+};
 const waiting = () => requests.filter((r) => r.status === 'waiting');
 const joinLink = () => `${location.origin}${location.pathname}?join=${encodeURIComponent(store.club.id || '')}`;
 const playerHref = (p, sub = '') => `#/p/${encodeURIComponent(p.id)}${sub ? '/' + sub : ''}`;
@@ -507,7 +513,8 @@ const games = createGames({
   back,
   celebrate,
   chime,
-  data: () => ({ kids: players, settings: {} }),
+  // home: the players who play on this iPad (not friends' players), for "two players on this iPad".
+  data: () => ({ kids: players, home: homePlayers(), settings: {} }),
 });
 
 /* ---------- routing ---------- */

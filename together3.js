@@ -585,7 +585,16 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
   const asCols = (cols) => Object.fromEntries([...Array(COLS).keys()].map((c) => [c, [...(cols?.[c] || [])]]));
 
   function four(kid, solo = false) {
-    const { fail, here } = frame(kid, `${FOUR_ICON} Four in a row`, `<div class="mem-head"></div><div class="four-area"></div>`, solo);
+    const mates = solo ? k.couch?.(kid) || [] : []; // alone: others on this iPad can play too, passing it back and forth
+    const { fail, here } = frame(kid, `${FOUR_ICON} Four in a row`, `${mates.length ? '<div class="vs-row"></div>' : ''}<div class="mem-head"></div><div class="four-area"></div>`, solo);
+    const couchOn = () => solo && vs && !isRobot(vs);
+    function paintVs() {
+      const row = app.querySelector('.vs-row');
+      if (row)
+        row.innerHTML = `<div class="vs-pick"><span class="vs-label">Play against:</span>${[ROBOT, ...mates]
+          .map((p) => `<button class="vs-btn${p.id === vs ? ' on' : ''}" data-vs-pick="${esc(p.id)}" style="--kid:${esc(p.color)}">${esc(p.avatar)} ${esc(p.name)}</button>`)
+          .join('')}</div>`;
+    }
     let vs = solo ? ROBOT.id : null; // who we're playing (null: choose)
     let s = null;
     let stopGame = null;
@@ -636,7 +645,8 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       vs = other;
       stopGame?.();
       const L = solo ? soloLive : live;
-      const name = solo ? `four-${kid.id}-robot` : pairName(kid.id, other);
+      const name = solo ? (isRobot(other) ? `four-${kid.id}-robot` : `${pairName(kid.id, other)}-here`) : pairName(kid.id, other);
+      paintVs();
       let rec = {};
       const stop = L.watch(
         name,
@@ -702,7 +712,7 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       const turnP = who(r.turn);
       head.innerHTML =
         chips(r.players, r.wins, win || full ? null : r.turn) +
-        `<span class="mem-turn">${winner ? `🎉 ${winner.id === kid.id ? 'You win!' : `${esc(winner.name)} wins!`}` : full ? "🤝 It's a tie!" : r.turn === kid.id ? `${esc(kid.avatar)} Your turn: tap a column` : `${esc(turnP?.avatar || '')} ${esc(turnP?.name || '')}'s turn`}</span>`;
+        `<span class="mem-turn">${winner ? `🎉 ${winner.id === kid.id && !couchOn() ? 'You win!' : `${esc(winner.name)} wins!`}` : full ? "🤝 It's a tie!" : couchOn() ? `${esc(turnP?.avatar || '')} ${esc(turnP?.name || '')}'s turn: tap a column` : r.turn === kid.id ? `${esc(kid.avatar)} Your turn: tap a column` : `${esc(turnP?.avatar || '')} ${esc(turnP?.name || '')}'s turn`}</span>`;
       const winSet = new Set((win || []).map(([c, rr]) => `${c},${rr}`));
       const isNew = (c, rr) => r.last && r.last.c === c && r.last.r === rr && Date.now() - r.last.at < 1500;
       area.innerHTML = `<div class="four-board">${[...Array(COLS).keys()]
@@ -723,11 +733,12 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
         else if (isRobot(winner.id)) say('The robot wins! Try again!');
         else {
           bigCheer(winner.avatar);
-          say(winner.id === kid.id ? `Four in a row! You win, ${kid.name}!` : `${winner.name} wins! Great game!`);
+          say(winner.id === kid.id && !couchOn() ? `Four in a row! You win, ${kid.name}!` : `Four in a row! ${winner.name} wins!`);
         }
       } else if (!win && !full && saidTurn !== key) {
         saidTurn = key;
-        if (r.turn === kid.id && r.last) say('Your turn!');
+        if (couchOn() && r.last) say(`${turnP?.name}'s turn!`);
+        else if (r.turn === kid.id && r.last) say('Your turn!');
       }
       if (!win && !full && isRobot(r.turn) && botAt !== key) {
         botAt = key;
@@ -762,6 +773,13 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
     else choose();
     later(() => say(solo ? 'Four in a row! Beat the robot.' : 'Four in a row!'), 200);
     listen((e) => {
+      const pickV = e.target.closest('[data-vs-pick]');
+      if (pickV && solo) {
+        if (pickV.dataset.vsPick === vs) return;
+        chime([660]);
+        open(pickV.dataset.vsPick);
+        return say(isRobot(vs) ? 'Playing the robot!' : `${who(vs)?.name}, it's you and ${kid.name}! Pass the iPad.`);
+      }
       const v = e.target.closest('[data-vs]');
       if (v && !vs) return open(v.dataset.vs);
       if (e.target.closest('[data-four-back]')) return choose();
@@ -771,6 +789,7 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       if (!c || !s) return;
       const r = s.get();
       if (!r.id || fourLine(r.cols) || fourFull(r.cols)) return;
+      if (couchOn() && r.players.includes(r.turn)) return void (drop(Number(c.dataset.col), r.turn) || say("That one's full!"));
       if (r.turn !== kid.id) return say(isRobot(r.turn) ? "It's the robot's turn!" : `It's ${who(r.turn)?.name}'s turn!`);
       if (!drop(Number(c.dataset.col), kid.id)) say("That one's full!");
     });

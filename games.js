@@ -1204,6 +1204,7 @@ export function createGames(ctx) {
     listen,
     shuffle,
     others: (kid) => roomOthers(kid),
+    couch: (kid) => (ctx.data().home || []).filter((p) => p.id !== kid.id), // others on this iPad, for two players on one iPad
     presence,
     friendsHTML,
     PRESENCE_MS,

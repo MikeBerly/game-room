@@ -72,6 +72,11 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
     const p = who(id);
     return p ? `${esc(p.avatar)} ${p.id === kid.id ? 'Your' : `${esc(p.name)}'s`} turn` : '';
   };
+  // Played alone: who's the other player? The robot, or someone else on this iPad (they pass it back and forth).
+  const vsPickHTML = (kid, vs) =>
+    `<div class="vs-pick"><span class="vs-label">Play against:</span>${[ROBOT, ...(k.couch?.(kid) || [])]
+      .map((p) => `<button class="vs-btn${p.id === vs ? ' on' : ''}" data-vs-pick="${esc(p.id)}" style="--kid:${esc(p.color)}">${esc(p.avatar)} ${esc(p.name)}</button>`)
+      .join('')}</div>`;
   const bigCheer = (emoji) => {
     celebrate(emoji, 30);
     chime([523.25, 659.25, 783.99, 1046.5, 1318.5]);
@@ -119,10 +124,11 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
 
   function ttt(kid, solo = false) {
     const M = mode(kid, solo);
+    let vs = ROBOT.id; // alone: the robot, or someone else on this iPad
     const { fail, here } = frame(
       kid,
       '#️⃣ Tic-tac-toe',
-      `<div class="mem-head"></div><div class="ttt-grid"></div><div class="row"><button class="btn ghost" data-new>🔁 New game</button></div>`,
+      `${solo && k.couch?.(kid).length ? '<div class="vs-row"></div>' : ''}<div class="mem-head"></div><div class="ttt-grid"></div><div class="row"><button class="btn ghost" data-new>🔁 New game</button></div>`,
       solo
     );
     let cheered = null;
@@ -133,6 +139,10 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
       const head = app.querySelector('.mem-head');
       const grid = app.querySelector('.ttt-grid');
       if (!head) return;
+      if (solo && rec.players && !rec.players.includes(ROBOT.id)) vs = rec.players.find((p) => p !== kid.id) || vs;
+      const couchGame = solo && rec.players && !rec.players.includes(ROBOT.id); // two players on this iPad
+      const vsRow = app.querySelector('.vs-row');
+      if (vsRow) vsRow.innerHTML = vsPickHTML(kid, vs);
       if (!rec.id) {
         head.innerHTML = '<p class="mem-turn">Tap New game to start!</p>';
         grid.innerHTML = '';
@@ -146,7 +156,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
       const nextUp = who(wait[0]);
       head.innerHTML =
         chips(rec.players, rec.wins, line || full ? null : rec.turn) +
-        `<span class="mem-turn">${line ? `🎉 ${esc(who(marks[line[0]])?.name || '')} wins!` : full ? "🤝 It's a tie!" : turnText(kid, rec.turn)}</span>` +
+        `<span class="mem-turn">${line ? `🎉 ${esc(who(marks[line[0]])?.name || '')} wins!` : full ? "🤝 It's a tie!" : couchGame ? `${esc(who(rec.turn)?.avatar || '')} ${esc(who(rec.turn)?.name || '')}'s turn` : turnText(kid, rec.turn)}</span>` +
         (wait.length
           ? `<span class="mem-turn ttt-next">${wait[0] === kid.id ? '⏳ You play the winner next!' : `⏳ Next: ${esc(nextUp?.avatar || '')} ${esc(nextUp?.name || '')}`}${
               wait.length > 1 ? ` · then ${wait.slice(1).map((id) => esc(who(id)?.name || '')).join(', ')}` : ''
@@ -199,6 +209,15 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
     }
     later(() => say('Tic-tac-toe! Get three in a row.'), 200);
     listen((e) => {
+      const v = e.target.closest('[data-vs-pick]');
+      if (v && solo) {
+        vs = v.dataset.vsPick;
+        const rec = s.get();
+        const first = kid.id;
+        chime([660]);
+        say(vs === ROBOT.id ? 'Playing the robot!' : `${who(vs)?.name}, it's you and ${kid.name}! Pass the iPad.`);
+        return s.reset({ id: uid(), players: [kid.id, vs], team: [kid.id, vs], wait: [], first, turn: first, marks: {}, wins: rec.players?.includes(vs) ? rec.wins || {} : {} });
+      }
       if (e.target.closest('[data-new]')) {
         const rec = s.get();
         const marks0 = rec.marks || {};
@@ -206,7 +225,7 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
         if (!solo && rec.id && !over && rec.players && !rec.players.includes(kid.id)) {
           return say((rec.wait || []).includes(kid.id) ? "You're next! Wait for this game to finish." : "Wait for this game to finish, then you can play!");
         }
-        const team = playersFor(kid, here, true, solo);
+        const team = solo ? [kid.id, vs] : playersFor(kid, here, true, solo);
 
         if (!team) return waiting(kid);
         const oldTeam = rec.team || rec.players || [];
@@ -240,6 +259,8 @@ export function moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerS
       const marks = rec.marks || {};
       if (lineOf(marks) || Object.keys(marks).length >= 9 || marks[c.dataset.cell]) return;
       if ((rec.wait || []).includes(kid.id)) return say("You're next! Cheer them on!");
+      // Two players on this iPad: whoever's turn it is taps.
+      if (solo && rec.turn !== ROBOT.id && rec.players?.includes(rec.turn)) return place(Number(c.dataset.cell), rec.turn);
       if (rec.turn !== kid.id) return say(rec.turn === ROBOT.id ? "It's the robot's turn!" : `It's ${who(rec.turn)?.name}'s turn!`);
       place(Number(c.dataset.cell), kid.id);
     });
