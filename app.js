@@ -862,7 +862,9 @@ function start() {
       const first = !gotList;
       gotList = true;
       heard = true;
-      players = sorted(rec?.list);
+      // No list in the record means Firebase has nothing to say (offline with no saved copy of its own, as on
+      // an iPad whose Firebase runs in memory): keep the list saved on this device rather than empty it.
+      if (rec?.list || !players.length) players = sorted(rec?.list);
       if (!guest && rec?.list) device.set(PLAYERS_KEY, rec.list);
       // The very first time (no player list anywhere yet): start from the Sticker Board's kids.
       if (first && !guest && !rec?.at && !players.length) await importFromBoard();
