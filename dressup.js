@@ -67,6 +67,7 @@ function surprise() {
 
 /* ---------- drawing (viewBox 0 0 300 400) ---------- */
 function background(bg) {
+  if (bg === 'none') return ''; // just the person (Wobble Bridge puts them in its own scene)
   const ground = (c) => `<rect y="300" width="300" height="100" fill="${c}"/>`;
   if (bg === 'beach') return `<rect width="300" height="400" fill="#bae6fd"/><circle cx="250" cy="60" r="28" fill="#fde047"/><rect y="250" width="300" height="60" fill="#38bdf8"/>${ground('#fde68a')}`;
   if (bg === 'castle') return `<rect width="300" height="400" fill="#e9d5ff"/><g fill="#c4b5fd"><rect x="20" y="120" width="70" height="190"/><rect x="210" y="120" width="70" height="190"/><path d="M20,120 l35,-50 l35,50 Z M210,120 l35,-50 l35,50 Z" fill="#a78bfa"/></g>${ground('#86efac')}`;

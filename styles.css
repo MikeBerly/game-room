@@ -1315,3 +1315,90 @@ button.isl-die { animation: isl-wiggle 1.2s infinite; }
 /* Hoops menus can be taller than the court (e.g. with "Who's playing?"): scroll instead of cutting off */
 .hp-wrap .pong-over { overflow-y: auto; align-items: safe center; }
 .hp-wrap .pong-pick { gap: 10px; padding: 10px; }
+
+/* ---------- 🔗 Color Paths and 🚰 Pipe Spin (puzzles.js) ---------- */
+.pz-packs { display: grid; gap: 6px; }
+.pz-pack.locked { opacity: .6; }
+.pz-pack h2 small { font-size: 16px; color: #64748b; font-weight: 700; }
+.pz-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; margin-top: 8px; }
+.pz-lv { min-height: 64px; border-radius: 16px; border: 3px solid var(--line); background: #fff; font: inherit; font-size: 22px; font-weight: 900; color: var(--ink); display: grid; place-items: center; line-height: 1; padding: 4px; }
+.pz-lv small { font-size: 14px; min-height: 14px; }
+.pz-lv.done { border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, white); }
+.pz-lv:disabled { opacity: .45; }
+.pz-lock { color: #64748b; font-weight: 700; margin: 6px 0; }
+.pz-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 22px; margin: 4px 0 8px; }
+.pz-status { font-weight: 800; color: #475569; font-size: 18px; }
+.pz-board { width: min(94vw, 62vh, 620px); margin: 0 auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pz-svg { display: block; width: 100%; height: auto; }
+.pz-tools { justify-content: center; flex-wrap: wrap; }
+.pz-win { text-align: center; margin-top: 8px; }
+.pz-win .fun-star { font-size: 90px; }
+.pz-win h2 { margin: 0 0 8px; font-size: 32px; }
+.pp-cell { cursor: pointer; }
+.pp-water { stroke: #64748b; fill: none; transition: stroke .2s; }
+.pp-joint { fill: #64748b; transition: fill .2s; }
+.pp-cell.wet .pp-water { stroke: #38bdf8; }
+.pp-cell.wet .pp-joint { fill: #38bdf8; }
+
+/* ---------- 🌉 Wobble Bridge (wobble.js) ---------- */
+.wb-heroes { display: flex; gap: 10px; overflow-x: auto; padding: 6px 2px 10px; }
+.wb-pick { flex: 0 0 auto; width: 104px; border-radius: 20px; border: 4px solid var(--line); background: #fff; padding: 6px; display: grid; justify-items: center; gap: 2px; font: inherit; }
+.wb-pick.on { border-color: var(--kid); background: color-mix(in srgb, var(--kid) 12%, white); }
+.wb-pick-art { width: 84px; height: 100px; display: grid; place-items: center; }
+.wb-pick-art svg { width: 100%; height: 100%; }
+.wb-pick small { font-weight: 800; font-size: 14px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-emoji { font-size: 64px; line-height: 1; }
+.wb-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
+.wb-lv { border-radius: 20px; border: 3px solid var(--line); background: #fff; padding: 10px; display: grid; justify-items: center; gap: 2px; font: inherit; color: var(--ink); }
+.wb-lv b { font-size: 17px; }
+.wb-lv small { color: #64748b; font-weight: 700; }
+.wb-lv:disabled { opacity: .45; }
+.wb-hud { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 900; margin-bottom: 6px; }
+.wb-meter { flex: 1; height: 16px; border-radius: 99px; position: relative; background: linear-gradient(90deg, #ef4444, #f59e0b 22%, #22c55e 40%, #22c55e 60%, #f59e0b 78%, #ef4444); }
+.wb-meter i { position: absolute; top: -6px; width: 10px; height: 28px; margin-left: -5px; border-radius: 6px; border: 3px solid #fff; box-shadow: 0 2px 6px #0004; }
+.wb-scene { position: relative; width: 100%; height: min(56vh, 68vw); min-height: 300px; border-radius: 26px; overflow: hidden; background: linear-gradient(var(--sky), #fff); touch-action: none; user-select: none; -webkit-user-select: none; }
+.wb-cloud { position: absolute; top: 6%; left: 10%; font-size: 54px; opacity: .9; animation: wb-drift 14s linear infinite alternate; }
+.wb-cloud.two { top: 16%; left: 62%; font-size: 40px; animation-duration: 19s; }
+@keyframes wb-drift { to { transform: translateX(60px); } }
+.wb-water { position: absolute; left: 0; right: 0; bottom: 0; height: 26%; background: var(--water); border-top: 6px solid color-mix(in srgb, var(--water) 70%, white); }
+.wb-water span { position: absolute; top: 18%; font-size: 34px; animation: wb-bob 2.4s ease-in-out infinite; }
+@keyframes wb-bob { 50% { transform: translateY(10px); } }
+.wb-post { position: absolute; left: 50%; top: 58%; bottom: 0; width: 26px; margin-left: -13px; background: linear-gradient(90deg, #78350f, #a16207, #78350f); border-radius: 8px 8px 0 0; }
+.wb-post::before { content: ''; position: absolute; top: -18px; left: -9px; border: 22px solid transparent; border-bottom: 22px solid #57534e; border-top: 0; }
+.wb-plank { position: absolute; top: 58%; width: 84%; height: 0; }
+.wb-board { position: absolute; left: 0; right: 0; top: -8px; height: 16px; border-radius: 6px; background: repeating-linear-gradient(90deg, #b45309 0 38px, #92400e 38px 41px); box-shadow: 0 4px 0 #78350f; }
+.wb-hero { position: absolute; bottom: 8px; width: clamp(64px, 12vh, 110px); height: clamp(92px, 18vh, 160px); display: grid; place-items: end center; transform-origin: 50% 100%; transition: opacity .3s; }
+.wb-hero svg { width: 100%; height: 100%; }
+.wb-hero .wb-emoji { font-size: clamp(56px, 11vh, 96px); }
+.wb-hero.falling { animation: wb-fall 1.3s ease-in forwards; }
+@keyframes wb-fall { 20% { translate: 0 -40px; } 100% { translate: 0 60vh; rotate: 200deg; opacity: 0; } }
+.wb-thing { position: absolute; bottom: 8px; font-size: clamp(34px, 6vh, 52px); line-height: 1; transform: translate(-50%, var(--drop, 0)); }
+.wb-thing.bird { font-size: clamp(30px, 5vh, 44px); }
+.wb-thing.fly { animation: wb-fly .7s ease-in forwards; }
+@keyframes wb-fly { to { translate: 0 -300px; opacity: 0; } }
+.wb-thing.drop { animation: wb-drop .6s ease-in forwards; }
+@keyframes wb-drop { to { translate: 0 400px; rotate: 120deg; opacity: 0; } }
+.wb-fish { position: absolute; bottom: -10px; font-size: 40px; animation: wb-jump .9s ease-out forwards; translate: -50% 0; }
+@keyframes wb-jump { 0% { transform: translateY(260px); } 45% { transform: translateY(-20px) rotate(-30deg); } 100% { transform: translateY(300px) rotate(-160deg); } }
+.wb-fx { position: absolute; inset: 0; pointer-events: none; }
+.wb-banner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: #fffffff0; border-radius: 99px; padding: 6px 18px; font-size: 22px; font-weight: 900; white-space: nowrap; box-shadow: 0 4px 14px #0002; }
+.wb-wind { position: absolute; top: 34%; font-size: 40px; white-space: nowrap; animation: wb-blow 3s linear forwards; }
+.wb-wind.right { left: -30%; }
+.wb-wind.left { right: -30%; transform: scaleX(-1); }
+@keyframes wb-blow { to { translate: 160% 0; } }
+.wb-wind.left { animation-name: wb-blow-left; }
+@keyframes wb-blow-left { to { translate: -160% 0; } }
+.wb-splash { position: absolute; left: 0; right: 0; bottom: 18%; text-align: center; font-size: 60px; animation: wb-splash 1.4s ease-out forwards; }
+@keyframes wb-splash { 0% { opacity: 0; transform: scale(.3); } 40% { opacity: 1; transform: scale(1.2); } 100% { opacity: 0; transform: scale(1); } }
+.wb-over { position: absolute; inset: 0; display: grid; place-items: center; background: #0003; }
+.wb-over p { font-size: 22px; font-weight: 800; margin: 0 0 10px; }
+.wb-controls { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.wb-walk { flex: 0 0 auto; width: 88px; height: 88px; border-radius: 24px; border: 0; background: var(--kid); font-size: 44px; box-shadow: 0 6px 0 color-mix(in srgb, var(--kid) 45%, black); touch-action: none; user-select: none; -webkit-user-select: none; }
+.wb-walk.on { transform: translateY(4px); box-shadow: 0 2px 0 color-mix(in srgb, var(--kid) 45%, black); }
+.wb-tray { flex: 1; display: flex; justify-content: center; gap: 10px; touch-action: none; }
+.wb-slot { width: 84px; height: 84px; border-radius: 22px; border: 3px dashed #cbd5e1; background: #fff; display: grid; place-items: center; font-size: 46px; line-height: 1; padding: 2px; touch-action: none; user-select: none; -webkit-user-select: none; }
+button.wb-slot { border-style: solid; border-color: #f59e0b; background: #fffbeb; }
+button.wb-slot.on { border-color: var(--kid); box-shadow: 0 0 0 4px color-mix(in srgb, var(--kid) 35%, white); }
+.wb-slot small { font-size: 9px; color: #b45309; letter-spacing: 1px; }
+.wb-ghost { position: fixed; z-index: 50; font-size: 56px; transform: translate(-50%, -70%); pointer-events: none; }
+.wb-thing.rolls { transform: translate(-50%, var(--drop, 0)) rotate(var(--spin, 0deg)); }

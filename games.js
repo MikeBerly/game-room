@@ -19,6 +19,8 @@ import { rollGame } from './roll.js';
 import { hopGame } from './hop.js';
 import { hockeyGame } from './hockey.js';
 import { gardenGame } from './garden.js';
+import { puzzleGames } from './puzzles.js';
+import { wobbleGame } from './wobble.js';
 import { trophyGames } from './trophies.js';
 import { device } from './store.js';
 import { FOUR_ICON } from './together3.js';
@@ -315,7 +317,7 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops']);
+  const NEW_GAMES = new Set(['game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
@@ -328,6 +330,7 @@ export function createGames(ctx) {
   ];
   const BIG = [
     ['garden', '🌷', 'Our garden'], ['monsters', '👾', 'Monster Maker'], ['hockey', '🏒', 'Air hockey'], ['island', '🏝️', 'Treasure Island'], ['tank', '🐠', 'My fish tank'],
+    ['wobble', '🌉', 'Wobble Bridge'], ['paths', '🔗', 'Color Paths'], ['pipes', '🚰', 'Pipe Spin'],
     ['hoops', '🏀', 'Hoops'], ['dressup', '👗', 'Dress up'], ['fishrace', '🐟', 'Fish race'], ['roll', '🟠', 'Roll Along'], ['fruithop', '🍎', 'Fruit Hop'],
   ];
   function menu(kid) {
@@ -575,6 +578,9 @@ export function createGames(ctx) {
     monsters: { name: 'Monster Maker', emoji: '👾', run: (kid) => TOGETHER.soloMonsters(kid) },
     hockey: { name: 'Air hockey', emoji: '🏒', run: (kid) => HOCKEY(kid) },
     hoops: { name: 'Hoops', emoji: '🏀', run: (kid) => TOGETHER.soloHoops(kid) },
+    wobble: { name: 'Wobble Bridge', emoji: '🌉', run: (kid) => WOBBLE(kid) },
+    paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => PUZZLES.colorPaths(kid) },
+    pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => PUZZLES.pipeSpin(kid) },
     garden: { name: 'Our garden', emoji: '🌷', run: (kid) => GARDEN(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
     trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => TROPHY.screen(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
     copy: { name: 'Copy my picture', emoji: '🎨', run: (kid) => TOGETHER.soloCopy(kid) },
@@ -1185,6 +1191,11 @@ export function createGames(ctx) {
     onCleanup: (fn) => cur?.cleanup.push(fn),
     soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
   });
+
+  // Wobble Bridge (wobble.js), Color Paths and Pipe Spin (puzzles.js): on this iPad only.
+  const soloShell = (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body);
+  const WOBBLE = wobbleGame({ app, esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell });
+  const PUZZLES = puzzleGames({ app, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell });
 
   const DRESSUP = dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body) });
 
