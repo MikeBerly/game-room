@@ -4,10 +4,11 @@
  *   🔗 Color Paths: join each pair of matching fruit dots with a path. Paths can't cross, and every square
  *      must be filled. Drag from a dot (or from the end of a path) to draw; drawing over another path cuts it.
  *   🚰 Pipe Spin: tap pipes to turn them until water from the tap reaches every pipe and every flower.
+ *      Three looks: 🌸 Garden, 🚂 Trains and 🏎️ Race Track (a train or race car drives the finished network).
  *
  * Levels are made here from a seed (pack and level number), so "level 7" is always the same puzzle and
  * there's never a level list to download. Progress is saved per player with device (store.js):
- *   paths.{kidId} / pipes.{kidId}   { done: { 'pack-level': 'star' | 'done' } }   star = solved without a hint
+ *   paths.{kidId} / pipes.{kidId}   { done: { 'pack-level': 'star' | 'done' }, theme }   star = solved without a hint
  */
 
 /* ---------- shared bits ---------- */
@@ -425,13 +426,47 @@ export function puzzleGames(k) {
     later0(() => say('Color Paths! Pick a level.'));
   }
 
-  /* 🚰 Pipe Spin */
+  /* 🚰 Pipe Spin, in three looks: 🌸 Garden (water to the flowers), 🚂 Trains (tracks to the stations) and
+     🏎️ Race Track (black and yellow roads to the finish flags). Same levels and progress for all three. */
+  const THEMES = {
+    garden: {
+      em: '🌸', name: 'Garden', start: '🚰', leaf: ['🌱', '🌸'], count: '🌸', thing: 'pipe',
+      intro: 'Tap a pipe to turn it. Get water from the tap 🚰 to every pipe and every flower!',
+      done: 'All the flowers have water!', party: '🌸',
+    },
+    trains: {
+      em: '🚂', name: 'Trains', start: '🚉', leaf: ['🏠', '🏠'], count: '🏠', thing: 'track', vehicle: '🚂', toot: [392, 330],
+      intro: 'Tap a track to turn it. Join every station 🏠 to the big station 🚉, then watch the train go!',
+      done: 'All aboard! The train can reach every station!', party: '🚂',
+    },
+    race: {
+      em: '🏎️', name: 'Race Track', start: '🚦', leaf: ['🏁', '🏁'], count: '🏁', thing: 'road', vehicle: '🏎️', toot: [880, 988],
+      intro: 'Tap a road to turn it. Join every finish flag 🏁 to the start 🚦, then watch the race car zoom!',
+      done: 'Vroom! The race car can reach every flag!', party: '🏁',
+    },
+  };
   function pipeSpin(kid) {
-    const prog = progressFor(device, `pipes.${kid.id}`);
-    const TITLE = '🚰 Pipe Spin';
+    const KEY = `pipes.${kid.id}`;
+    const prog = progressFor(device, KEY);
+    const theme = () => THEMES[prog.get().theme] || THEMES.garden;
+    const title = () => `${theme().em} Pipe Spin`;
 
     function picker() {
-      app.innerHTML = soloShell(kid, TITLE, pickerHTML(esc, PIPE_PACKS, prog.get(), 'Tap a pipe to turn it. Get water from the tap 🚰 to every pipe and every flower!'));
+      const T = theme();
+      app.innerHTML = soloShell(
+        kid,
+        title(),
+        `<div class="row pz-themes">${Object.entries(THEMES)
+          .map(([id, t]) => `<button class="btn${t === T ? '' : ' ghost'} small" data-theme="${id}">${t.em} ${t.name}</button>`)
+          .join('')}</div>` + pickerHTML(esc, PIPE_PACKS, prog.get(), T.intro)
+      );
+      app.querySelector('.pz-themes').onclick = (e) => {
+        const b = e.target.closest('[data-theme]');
+        if (!b) return;
+        device.set(KEY, { ...prog.get(), theme: b.dataset.theme });
+        chime([659.25]);
+        picker();
+      };
       app.querySelector('.pz-packs').onclick = (e) => {
         const b = e.target.closest('[data-lv]');
         if (b && !b.disabled) play(...b.dataset.lv.split('-').map(Number));
@@ -439,6 +474,8 @@ export function puzzleGames(k) {
     }
 
     function play(pack, level) {
+      const T = theme();
+      const look = Object.keys(THEMES).find((id) => THEMES[id] === T);
       const { n, mask, rot, src } = makePipeLevel(pack, level);
       const N = n * n;
       const turns = rot.slice(); // grows forever, so each tap spins the same way (the picture's angle)
@@ -446,10 +483,11 @@ export function puzzleGames(k) {
       let hints = 0;
       let won = false;
       const deg = (m) => [1, 2, 4, 8].filter((b) => m & b).length;
+      const isLeaf = (i) => i !== src && deg(mask[i]) === 1;
 
       app.innerHTML = soloShell(
         kid,
-        TITLE,
+        title(),
         `<div class="pz-top"><b>${PIPE_PACKS[pack].em} Level ${level + 1}</b><span class="pz-status" data-pzst></span></div>
         <div class="pz-board" data-board></div>
         <div class="row pz-tools">
@@ -466,23 +504,40 @@ export function puzzleGames(k) {
         [1, 2, 4, 8]
           .map((b, d) => (m & b ? `M0,0 L${DIRS[d][0] * 0.5},${DIRS[d][1] * 0.5}` : ''))
           .join(' ');
+      function tileArt(m) {
+        const d = pipePaths(m);
+        const cap = deg(m) === 1 ? 'round' : 'square';
+        if (look === 'trains')
+          // wooden sleepers, then two rails (a wide line with a gap down the middle)
+          return `<path class="pp-ties" d="${d}" stroke-width=".34" stroke-dasharray=".05 .07"/>
+            <path class="pp-rail" d="${d}" stroke-width=".22" stroke-linecap="${cap}"/>
+            <path class="pp-gap" d="${d}" stroke-width=".12" stroke-linecap="${cap}"/>`;
+        if (look === 'race')
+          // a black road with edges and a dashed middle line that turn yellow once joined up
+          return `<path class="pp-edge" d="${d}" stroke-width=".6" stroke-linecap="${cap}"/>
+            <path class="pp-road" d="${d}" stroke-width=".48" stroke-linecap="${cap}"/>
+            <path class="pp-line" d="${d}" stroke-width=".05" stroke-dasharray=".07 .07"/>`;
+        return `<path d="${d}" stroke="#0f172a" stroke-width=".3" stroke-linecap="${cap}"/>
+          <path class="pp-water" d="${d}" stroke-width=".18" stroke-linecap="${cap}"/>
+          <circle r="${deg(m) > 1 ? 0.09 : 0}" class="pp-joint"/>`;
+      }
       function build() {
-        let s = `<svg viewBox="0 0 ${n} ${n}" class="pz-svg pp-svg"><rect width="${n}" height="${n}" rx=".2" fill="#14532d"/>`;
+        const hazard = look === 'race'
+          ? `<defs><pattern id="pp-hazard" width=".5" height=".5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width=".25" height=".5" fill="#facc15"/><rect x=".25" width=".25" height=".5" fill="#111"/></pattern></defs>
+             <rect x="-.22" y="-.22" width="${n + 0.44}" height="${n + 0.44}" rx=".25" fill="url(#pp-hazard)"/>`
+          : '';
+        const pad = look === 'race' ? 0.22 : 0;
+        let s = `<svg viewBox="${-pad} ${-pad} ${n + 2 * pad} ${n + 2 * pad}" class="pz-svg pp-svg look-${look}">${hazard}<rect width="${n}" height="${n}" rx=".2" class="pp-bg"/>`;
         for (let i = 0; i < N; i++) {
           const x = i % n, y = Math.floor(i / n);
-          const leaf = i !== src && deg(mask[i]) === 1;
           s += `<g class="pp-cell" data-cell="${i}" transform="translate(${x + 0.5},${y + 0.5})">
-            <rect x="-.47" y="-.47" width=".94" height=".94" rx=".1" fill="#166534"/>
-            <g class="pp-turn" transform="rotate(${turns[i] * 90})">
-              <path d="${pipePaths(mask[i])}" stroke="#0f172a" stroke-width=".3" stroke-linecap="${deg(mask[i]) === 1 ? 'round' : 'square'}"/>
-              <path class="pp-water" d="${pipePaths(mask[i])}" stroke-width=".18" stroke-linecap="${deg(mask[i]) === 1 ? 'round' : 'square'}"/>
-              <circle r="${deg(mask[i]) > 1 ? 0.09 : 0}" class="pp-joint"/>
-            </g>
-            ${i === src ? `<circle r=".26" fill="#0ea5e9" stroke="#fff" stroke-width=".04"/><text y=".1" font-size=".3" text-anchor="middle">🚰</text>` : ''}
-            ${leaf ? `<text class="pp-plant" y=".13" font-size=".36" text-anchor="middle">🌱</text>` : ''}
+            <rect x="-.47" y="-.47" width=".94" height=".94" rx=".1" class="pp-tile"/>
+            <g class="pp-turn" transform="rotate(${turns[i] * 90})">${tileArt(mask[i])}</g>
+            ${i === src ? `<circle r=".27" class="pp-start" stroke="#fff" stroke-width=".04"/><text y=".1" font-size=".3" text-anchor="middle">${T.start}</text>` : ''}
+            ${isLeaf(i) ? `<text class="pp-plant" y=".13" font-size=".36" text-anchor="middle">${T.leaf[0]}</text>` : ''}
           </g>`;
         }
-        board.innerHTML = s + '</svg>';
+        board.innerHTML = s + `<text class="pp-car" font-size=".55" text-anchor="middle" visibility="hidden"></text></svg>`;
       }
       function paint() {
         const st = pipeState(n, mask, turns, src);
@@ -491,11 +546,11 @@ export function puzzleGames(k) {
           const wet = st.wet.has(i);
           g.classList.toggle('wet', wet);
           const plant = g.querySelector('.pp-plant');
-          if (plant) plant.textContent = wet ? '🌸' : '🌱';
+          if (plant) plant.textContent = T.leaf[wet ? 1 : 0];
         });
-        const flowers = mask.filter((m, i) => i !== src && deg(m) === 1);
-        const wetFlowers = mask.filter((m, i) => i !== src && deg(m) === 1 && st.wet.has(i)).length;
-        status.textContent = `🌸 ${wetFlowers}/${flowers.length} · ${moves} turns`;
+        let leaves = 0, reached = 0;
+        for (let i = 0; i < N; i++) if (isLeaf(i)) leaves++, st.wet.has(i) && reached++;
+        status.textContent = `${T.count} ${reached}/${leaves} · ${moves} turns`;
         return st;
       }
       function spin(i, by = 1) {
@@ -524,26 +579,80 @@ export function puzzleGames(k) {
         else chime([330]);
         if (st.solved) finish();
       });
+
+      // 🚂 / 🏎️ The finish: drive along every track from the start, out to each end and back.
+      function drive(done) {
+        const cur = pipeState(n, mask, turns, src).cur;
+        const route = [];
+        const seen = new Set([src]);
+        (function go(c) {
+          route.push(c);
+          DIRS.forEach(([dx, dy], d) => {
+            if (!(cur[c] & (1 << d))) return;
+            const b = c + dx + dy * n;
+            if (seen.has(b)) return;
+            seen.add(b);
+            go(b);
+            route.push(c);
+          });
+        })(src);
+        const car = board.querySelector('.pp-car');
+        const per = Math.max(70, Math.min(200, 7000 / route.length));
+        const at = (c) => [(c % n) + 0.5, Math.floor(c / n) + 0.5];
+        const t0 = performance.now();
+        let lastIdx = -1;
+        car.textContent = T.vehicle;
+        car.setAttribute('visibility', 'visible');
+        let face = 1;
+        const tick = (now) => {
+          if (!board.isConnected) return;
+          const p = (now - t0) / per;
+          const i = Math.min(route.length - 1, Math.floor(p));
+          const [x1, y1] = at(route[i]);
+          const [x2, y2] = at(route[Math.min(route.length - 1, i + 1)]);
+          const f = Math.min(1, p - i);
+          if (x2 !== x1) face = x2 > x1 ? -1 : 1; // the emoji faces left: flip it to go right
+          const x = x1 + (x2 - x1) * f, y = y1 + (y2 - y1) * f;
+          car.setAttribute('transform', `translate(${x},${y + 0.2}) scale(${face},1)`);
+          if (i !== lastIdx) {
+            lastIdx = i;
+            const c = route[i];
+            if (isLeaf(c)) {
+              chime(T.toot);
+              board.querySelector(`[data-cell="${c}"] .pp-plant`)?.classList.add('bounce');
+            }
+          }
+          if (p < route.length - 1) requestAnimationFrame(tick);
+          else {
+            car.setAttribute('visibility', 'hidden');
+            done();
+          }
+        };
+        requestAnimationFrame(tick);
+      }
       function finish() {
         won = true;
         prog.solved(pack, level, hints === 0);
-        later0(() => {
-          celebrate('🌸', 26);
-          chime();
-          say(hints ? 'All the flowers have water!' : 'Perfect! All the flowers have water!');
-        });
         const nx = nextLevel(prog.get(), PIPE_PACKS, pack, level);
-        const win = app.querySelector('[data-win]');
-        win.hidden = false;
-        later0(() => win.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-        win.innerHTML = `<div class="fun-star">${hints ? '✅' : '⭐'}</div><h2>Level ${level + 1} done!</h2>
-          <div class="row">${nx ? `<button class="btn go big" data-next>▶️ Next level</button>` : ''}<button class="btn ghost" data-levels>🔢 Levels</button></div>`;
-        win.querySelector('[data-next]')?.addEventListener('click', () => play(...nx));
+        const showWin = () => {
+          celebrate(T.party, 26);
+          chime();
+          say(hints ? T.done : `Perfect! ${T.done}`);
+          const win = app.querySelector('[data-win]');
+          if (!win) return;
+          win.hidden = false;
+          later0(() => win.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+          win.innerHTML = `<div class="fun-star">${hints ? '✅' : '⭐'}</div><h2>Level ${level + 1} done!</h2>
+            <div class="row">${nx ? `<button class="btn go big" data-next>▶️ Next level</button>` : ''}<button class="btn ghost" data-levels>🔢 Levels</button></div>`;
+          win.querySelector('[data-next]')?.addEventListener('click', () => play(...nx));
+        };
+        if (T.vehicle) later0(() => drive(showWin));
+        else later0(showWin);
       }
       app.querySelector('.pz-tools').parentElement.addEventListener('click', (e) => {
         if (e.target.closest('[data-levels]')) return picker();
         if (won || !e.target.closest('[data-hint]')) return;
-        // Turn one pipe that's pointing the wrong way, starting near the water.
+        // Turn one piece that's pointing the wrong way, starting near the start.
         const st = pipeState(n, mask, turns, src);
         const wrong = [];
         for (let i = 0; i < N; i++) if (st.cur[i] !== mask[i]) wrong.push(i);
@@ -563,7 +672,7 @@ export function puzzleGames(k) {
       });
       build();
       paint();
-      say(`Level ${level + 1}. Tap the pipes to turn them!`);
+      say(`Level ${level + 1}. Tap the ${T.thing}s to turn them!`);
     }
 
     picker();
