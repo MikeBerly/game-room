@@ -917,6 +917,18 @@ input[type='color'] { width: 64px; height: 48px; border: 2px solid var(--line); 
 .roll-medal { font-size: 24px; margin-right: 4px; vertical-align: -3px; }
 .roll-targets { color: #56608a; font-weight: 700; margin: 4px 0; }
 .roll-unlock { display: inline-block; background: #e6dcff; color: #3a1f80; border-radius: 999px; padding: 4px 16px; font-weight: 800; margin-top: 8px; }
+/* World 5 and 6: gems and treasure found on a track */
+.roll-finds { display: inline-flex; gap: 2px; font-size: 20px; white-space: nowrap; }
+.roll-finds i { font-style: normal; }
+.roll-best small { display: block; font-size: 13px; font-weight: 700; }
+.roll-best small .roll-medal { font-size: 15px; }
+.roll-dim { opacity: 0.25; filter: grayscale(1); }
+.roll-finds.big { gap: 14px; font-size: 56px; justify-content: center; }
+.roll-find { position: relative; display: inline-block; }
+.roll-find b { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); font-size: 13px; background: #ff5fa2; color: #fff; border-radius: 999px; padding: 1px 7px; }
+.roll-new { animation: roll-pop 0.6s ease-out; }
+@keyframes roll-pop { 0% { transform: scale(0.3); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.roll-locked { opacity: 0.8; border-style: dashed; }
 .roll-keys { background: #ffe9c7; }
 .roll-mine { display: flex; margin-left: auto !important; margin-right: auto !important; align-items: center; gap: 12px; border: 0; border-radius: 22px; padding: 8px 18px 8px 10px; margin: 0 0 14px; background: #fff4c7; color: #1d2142; font: inherit; text-align: left; box-shadow: 0 4px 0 #0002; min-height: 60px; }
 .roll-mine b { display: block; font-size: 20px; }

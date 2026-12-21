@@ -5,7 +5,9 @@
  *
  * Track things: stars, checkpoints, speed pads, moving islands, ice, mud, moving belts, crumbling tiles,
  * keys that build bridges, springs that jump gaps, bumpers, magic doors, buttons that switch bridges,
- * blinking tiles, wind and spinning platforms, and (World 4) hills, stairs, drops and ramp jumps.
+ * blinking tiles, wind and spinning platforms, (World 4) hills, stairs, drops and ramp jumps, (World 5) lifts and
+ * rising bridges, and (World 6) twisty climbing roads and sliding bridges. Worlds 5 and 6 hide 3 gems and a secret
+ * present on each track; gems open each world's bonus track.
  *
  * Each kid's best times, medals, star badges, ghost runs and ball choices are saved on this iPad, and
  * (when sync is on) backed up to Firebase so they come back if the iPad's storage is ever cleared.
@@ -35,6 +37,10 @@ export const STYLES = [
   { id: 'disco', name: 'Disco', em: '🪩', need: 28, by: 'pts', bg: '#b8c0cc' },
   { id: 'fire', name: 'Fire', em: '🔥', need: 36, by: 'pts', bg: '#ff7a1a' },
   { id: 'gold', name: 'Gold', em: '🥇', need: 48, by: 'pts', bg: '#f5b915' },
+  { id: 'crystal', name: 'Crystal', em: '💎', need: 3, by: 'gems', bg: '#7fd8ff' },
+  { id: 'treasure', name: 'Treasure', em: '🪙', need: 3, by: 'chests', bg: '#e8a91c' },
+  { id: 'ruby', name: 'Ruby', em: '❤️', need: 15, by: 'gems', bg: '#e0245e' },
+  { id: 'moon', name: 'Moon', em: '🌙', need: 30, by: 'gems', bg: '#c9cfe0' },
 ];
 export const HATS = [
   { id: '', name: 'No hat', em: '🚫' },
@@ -45,6 +51,10 @@ export const HATS = [
   { id: 'grad', name: 'Smart hat', em: '🎓', need: 12, by: 'stars' },
   { id: 'crown', name: 'Crown', em: '👑', need: 16, by: 'stars' },
   { id: 'para', name: 'Parachute', em: '🪂', need: 20, by: 'stars' },
+  { id: 'pirate', name: 'Pirate flag', em: '🏴‍☠️', need: 1, by: 'chests' },
+  { id: 'flower', name: 'Flower', em: '🌸', need: 9, by: 'gems' },
+  { id: 'gemcrown', name: 'Gem crown', em: '💍', need: 6, by: 'chests' },
+  { id: 'rocket', name: 'Rocket', em: '🚀', need: 24, by: 'gems' },
 ];
 export const TRAILS = [
   { id: '', name: 'No trail', em: '🚫' },
@@ -54,6 +64,10 @@ export const TRAILS = [
   { id: 'rainbow', name: 'Rainbow', em: '🌈', need: 32, by: 'pts' },
   { id: 'comet', name: 'Comet', em: '☄️', need: 44, by: 'pts' },
   { id: 'snow', name: 'Snowflakes', em: '❄️', need: 60, by: 'pts' },
+  { id: 'coins', name: 'Coins', em: '🪙', need: 2, by: 'chests' },
+  { id: 'gems', name: 'Gems', em: '💎', need: 6, by: 'gems' },
+  { id: 'notes', name: 'Music', em: '🎵', need: 20, by: 'gems' },
+  { id: 'flowers', name: 'Flowers', em: '🌼', need: 10, by: 'chests' },
 ];
 export const SKIES = [
   { id: '', name: 'Sunny sky', em: '☀️', top: '#5fb8ff', mid: '#cdeeff', low: '#8ec9f2', cloud: '#ffffff' },
@@ -63,8 +77,8 @@ export const SKIES = [
   { id: 'night', name: 'Night', em: '🌙', need: 10, by: 'dice', top: '#0d1640', mid: '#3a4f8f', low: '#1b2a5e', cloud: '#8fa0d8', stars: true },
   { id: 'space', name: 'Space', em: '🪐', need: 15, by: 'dice', top: '#05030f', mid: '#2a1450', low: '#0b0620', cloud: '#5b3fa0', stars: true, planets: true },
 ];
-const BY = { pts: '🏅', stars: '⭐', dice: '🎲' };
-const BY_WORDS = { pts: 'medal points', stars: 'star badges', dice: 'surprise tracks finished' };
+const BY = { pts: '🏅', stars: '⭐', dice: '🎲', gems: '💎', chests: '🎁' };
+const BY_WORDS = { pts: 'medal points', stars: 'star badges', dice: 'surprise tracks finished', gems: 'gems', chests: 'secret presents' };
 
 /* ---------- tuning ---------- */
 const R = 0.5; // ball radius
@@ -100,7 +114,15 @@ function ccw(pts) {
 }
 const asPiece = (p) => (Array.isArray(p) ? rect(...p) : p);
 // How high a piece's surface is at (x, y): flat pieces have z (0 when not set); ramps have a slope hz = [a, gx, gy].
-const zOf = (p, x, y) => (p.hz ? p.hz[0] + p.hz[1] * x + p.hz[2] * y : p.z || 0);
+// Lifts (World 5) add how far they have risen right now (oz).
+const zOf = (p, x, y) => (p.hz ? p.hz[0] + p.hz[1] * x + p.hz[2] * y : p.z || 0) + (p.oz || 0);
+const ease = (u) => u * u * (3 - 2 * u);
+// Where a lift that runs on its own is (0 bottom .. 1 top): it waits, rises, waits at the top, comes back.
+function liftU(clock, m) {
+  const f = (((clock / m.p + (m.ph || 0)) % 1) + 1) % 1;
+  return f < 0.3 ? 0 : f < 0.5 ? ease((f - 0.3) / 0.2) : f < 0.8 ? 1 : 1 - ease((f - 0.8) / 0.2);
+}
+export { liftU };
 // A piece's own corner -> where it is now (moving islands slide, platforms spin), and back.
 function wpt(p, q) {
   if (p.spin) {
@@ -126,6 +148,7 @@ function isSolid(run, p) {
   if (p.gate && !run.keys.has(p.gate)) return false;
   if (p.sw && !!run.sw[p.sw.id] !== p.sw.on) return false;
   if (p.blink && blinkLeft(run, p) < 0) return false;
+  if (p.m?.sw && p.u < 0.97) return false; // a bridge still rising up from below
   return true;
 }
 
@@ -136,11 +159,14 @@ export function buildTrack(def) {
     const p = asPiece(raw);
     pieces.push({ ...p, pts: ccw(p.pts) });
   }
-  for (const m of def.movers || []) pieces.push({ ...rect(...m.r), pts: ccw(rect(...m.r).pts), m, ...(m.z ? { z: m.z } : {}) });
+  for (const m of def.movers || []) {
+    const base = m.pts ? { pts: m.pts } : rect(...m.r);
+    pieces.push({ ...base, pts: ccw(base.pts), m, ...(m.z ? { z: m.z } : {}) });
+  }
   for (const p of pieces) {
     const xs = p.pts.map((q) => q[0]), ys = p.pts.map((q) => q[1]);
     p.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    p.ox = 0; p.oy = 0; p.dx = 0; p.dy = 0; p.ang = 0;
+    p.ox = 0; p.oy = 0; p.oz = 0; p.dx = 0; p.dy = 0; p.dz = 0; p.ang = 0; p.u = 0;
   }
   // Only draw a side wall where the edge isn't joined to another piece that's always there.
   const still = pieces.filter((p) => !p.m && !p.spin && !p.gate && !p.sw && !p.blink && p.kind !== 'crumble');
@@ -158,7 +184,7 @@ export function buildTrack(def) {
   }
   const boosts = (def.boosts || []).map((b) => (Array.isArray(b) ? { ...rect(...b), dir: [0, 1] } : b));
   // Tracks with hills: the height of the (still) ground anywhere, for drawing things on it.
-  const hilly = pieces.some((p) => p.z || p.hz);
+  const hilly = pieces.some((p) => p.z || p.hz || p.m?.az);
   const statics = pieces.filter((p) => !p.m);
   const gz = !hilly ? () => 0 : (x, y) => {
     let best = null;
@@ -179,6 +205,8 @@ export function buildTrack(def) {
   return {
     def, pieces, boosts, hilly, gz,
     starZ: def.stars.map((st) => st[2] ?? gz(st[0], st[1])),
+    gemZ: (def.gems || []).map((st) => st[2] ?? gz(st[0], st[1])),
+    chestZ: def.chest ? def.chest[2] ?? gz(def.chest[0], def.chest[1]) : 0,
     movers: pieces.filter((p) => p.m),
     spinners: pieces.filter((p) => p.spin),
     crumbles: pieces.filter((p) => p.kind === 'crumble'),
@@ -195,13 +223,14 @@ export function newRun(track) {
   const c = track.def.checks[0];
   const run = {
     track, clock: 0, time: 0, started: false, state: 'play', checkAt: 0, boostT: 0, zapT: 0, falls: 0,
-    got: track.def.stars.map(() => false), keys: new Set(), keyAt: {}, sw: {}, swAt: {},
+    got: track.def.stars.map(() => false), gems: (track.def.gems || []).map(() => false), chest: false, keys: new Set(), keyAt: {}, sw: {}, swAt: {},
     ball: { x: c[0], y: c[1], z: R, vx: 0, vy: 0, vz: 0, falling: false, air: false, fallT: 0, pop: 1, mx: 0, my: 0, gz: 0, gvz: 0 },
   };
   if (track.hilly) { const z = track.gz(c[0], c[1]); run.ball.z = z + R; run.ball.gz = z; }
   for (const p of track.crumbles) { p.touch = null; p.gone = null; }
   for (const p of track.spinners) p.ang = 0;
   for (const q of track.buttons) q.down = false;
+  for (const p of track.movers) { p.u = 0; p.oz = 0; p.ox = 0; p.oy = 0; p.offAt = 0; }
   return run;
 }
 function respawn(run) {
@@ -212,6 +241,7 @@ function respawn(run) {
   run.sw = { ...run.swAt };
   for (const p of run.track.crumbles) { p.touch = null; p.gone = null; }
   for (const q of run.track.buttons) q.down = false;
+  for (const p of run.track.movers) if (p.m.sw) p.u = run.sw[p.m.sw] ? 1 : 0; else if (p.m.ride) p.u = 0;
 }
 /** The piece under (x, y), or null. On hilly tracks: the highest one whose surface is no more than a small step
  *  above `top`, and run.sz is set to its height there. */
@@ -237,6 +267,14 @@ function collect(run, ev) {
     const h = b.z - run.track.starZ[i];
     if (!run.got[i] && Math.hypot(s[0] - b.x, s[1] - b.y) < 1.0 && h < 2.6 && h > -1.2) { run.got[i] = true; ev('star'); }
   });
+  (def.gems || []).forEach((s, i) => {
+    const h = b.z - run.track.gemZ[i];
+    if (!run.gems[i] && Math.hypot(s[0] - b.x, s[1] - b.y) < 1.1 && h < 2.6 && h > -1.2) { run.gems[i] = true; ev('gem'); }
+  });
+  if (def.chest && !run.chest) {
+    const s = def.chest, h = b.z - run.track.chestZ;
+    if (Math.hypot(s[0] - b.x, s[1] - b.y) < 1.3 && h < 2.6 && h > -1.2) { run.chest = true; ev('chest'); }
+  }
   for (const kk of def.keys || []) {
     if (!run.keys.has(kk.id) && Math.hypot(kk.x - b.x, kk.y - b.y) < 1.1) { run.keys.add(kk.id); run.keyAt[kk.id] = run.clock; ev('key'); }
   }
@@ -250,12 +288,26 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
   const ride = !b.falling && !b.air ? supportAt(run, b.x, b.y, b.gz) : null;
   const rideAt = ride && (ride.m || ride.spin) ? lpt(ride, b.x, b.y) : null;
   for (const p of track.movers) {
-    const s = Math.sin((2 * Math.PI * run.clock) / p.m.p + p.m.ph);
-    const nx = p.m.ax * s, ny = p.m.ay * s;
-    p.dx = nx - p.ox; p.dy = ny - p.oy; p.ox = nx; p.oy = ny;
+    const m = p.m;
+    let s;
+    if (m.sw) {
+      // a bridge that rises when its button is pressed (and sinks when pressed again)
+      const want = run.sw[m.sw] ? 1 : 0;
+      p.u += Math.max(-dt / m.p, Math.min(dt / m.p, want - p.u));
+      s = ease(p.u);
+    } else if (m.ride) {
+      // a lift that goes up while you ride it, and comes back down a moment after you get off
+      if (ride === p) p.offAt = run.clock;
+      const want = ride === p ? 1 : run.clock - p.offAt > 1.2 ? 0 : p.u;
+      p.u += Math.max(-dt / m.p, Math.min(dt / m.p, want - p.u));
+      s = ease(p.u);
+    } else s = m.lift ? liftU(run.clock, m) : Math.sin((2 * Math.PI * run.clock) / m.p + (m.ph || 0));
+    const nx = (m.ax || 0) * s, ny = (m.ay || 0) * s, nz = (m.az || 0) * s;
+    p.dx = nx - p.ox; p.dy = ny - p.oy; p.dz = nz - p.oz; p.ox = nx; p.oy = ny; p.oz = nz;
   }
   for (const p of track.spinners) p.ang += p.spin * dt;
   if (rideAt) [b.x, b.y] = wpt(ride, rideAt);
+  if (ride?.m && ride.dz) { b.z += ride.dz; b.gz += ride.dz; }
   for (const p of track.crumbles) if (p.touch != null && p.gone == null && run.clock - p.touch > 0.65) { p.gone = run.clock; ev('crumble'); }
   if (run.state !== 'play' && run.state !== 'won') return;
   if (run.started && run.state === 'play') run.time += dt;
@@ -434,6 +486,8 @@ export function rollGame(k) {
     saved.ghost = saved.ghost || {};
     saved.allStars = saved.allStars || {};
     saved.dice = saved.dice || 0;
+    saved.gems = saved.gems || {}; // { trackId: [index of each gem found] }
+    saved.chests = saved.chests || {}; // { trackId: true }
     // an iPad already in use keeps its own choices (only a fresh iPad takes them from the backup)
     if (saved.picked == null) saved.picked = !!saved.ball || Object.keys(saved.best).length > 0;
     const OLD_ORDER = ['sunny', 'zigzag', 'islands']; // best times were saved by position before there were more tracks
@@ -447,7 +501,12 @@ export function rollGame(k) {
       }
     };
     const points = () => TRACKS.reduce((n, t) => n + medalFor(t, saved.best[t.id]), 0);
-    const counts = () => ({ pts: points(), stars: Object.keys(saved.allStars).length, dice: saved.dice });
+    const gemsOn = (id) => saved.gems[id]?.length || 0;
+    const gemCount = (list = TRACKS) => list.reduce((n, t) => n + gemsOn(t.id), 0);
+    const counts = () => ({ pts: points(), stars: Object.keys(saved.allStars).length, dice: saved.dice, gems: gemCount(), chests: Object.keys(saved.chests).length });
+    // A bonus track opens once enough gems have been found in its world.
+    const worldGems = (n) => gemCount(TRACKS.filter((t) => t.world === n));
+    const trackOpen = (def) => !def.bonus || worldGems(def.world) >= def.need;
     const isOpen = (item) => !item.need || counts()[item.by] >= item.need;
     const styleOpen = (id) => id.startsWith('#') || isOpen(STYLES.find((s) => s.id === id) || { need: 999, by: 'pts' });
     if (!saved.ball || !styleOpen(saved.ball)) saved.ball = COLORS[0];
@@ -462,7 +521,7 @@ export function rollGame(k) {
     const BK = `roll-${kid.id}`;
     let heard = false, pending = false;
     const pack = () => ({
-      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null,
+      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests,
       picks: { ball: saved.ball, hat: saved.hat, trail: saved.trail, sky: saved.sky }, at: Date.now(),
     });
     function absorb(rec) {
@@ -471,6 +530,11 @@ export function rollGame(k) {
       for (const [id, t] of Object.entries(best)) if (typeof t === 'number' && (saved.best[id] == null || t < saved.best[id])) { saved.best[id] = t; changed = true; }
       for (const id of Object.keys(stars)) if (!saved.allStars[id]) { saved.allStars[id] = true; changed = true; }
       if ((rec.dice || 0) > saved.dice) { saved.dice = rec.dice; changed = true; }
+      for (const [id, list] of Object.entries(rec.gems || {})) {
+        if (!Array.isArray(list)) continue;
+        for (const g of list) if (typeof g === 'number' && !(saved.gems[id] || []).includes(g)) { (saved.gems[id] ||= []).push(g); changed = true; }
+      }
+      for (const id of Object.keys(rec.chests || {})) if (!saved.chests[id]) { saved.chests[id] = true; changed = true; }
       const d = rec.daily;
       if (d?.date && (!saved.daily || d.date > saved.daily.date || (d.date === saved.daily.date && d.best < saved.daily.best))) { saved.daily = d; changed = true; }
       if (rec.picks && !saved.picked) {
@@ -483,6 +547,8 @@ export function rollGame(k) {
       for (const [id, t] of Object.entries(saved.best)) if (!(best[id] <= t)) missing = true;
       for (const id of Object.keys(saved.allStars)) if (!stars[id]) missing = true;
       if (saved.dice > (rec.dice || 0)) missing = true;
+      for (const [id, list] of Object.entries(saved.gems)) if (list.some((g) => !(rec.gems?.[id] || []).includes(g))) missing = true;
+      for (const id of Object.keys(saved.chests)) if (!rec.chests?.[id]) missing = true;
       if (saved.daily && (saved.daily.date !== d?.date || saved.daily.best !== d?.best)) missing = true;
       return { changed, missing };
     }
@@ -611,6 +677,7 @@ export function rollGame(k) {
           <div class="roll-pill" data-r="time">⏱ 0:00.0</div>
           <div class="roll-pill" data-r="stars">⭐ 0/0</div>
           <div class="roll-pill roll-keys hidden" data-r="keys"></div>
+          <div class="roll-pill hidden" data-r="gems"></div>
           <div class="roll-grow"></div>
           <button class="roll-round" data-r="ghostBtn" aria-label="Race your best run">👻</button>
           <button class="roll-round" data-r="restart" aria-label="Start this track again">↺</button>
@@ -707,6 +774,8 @@ export function rollGame(k) {
       bump: () => tone(660, 0.12, 'square', 0.06, 990),
       zap: () => { tone(1200, 0.3, 'sine', 0.1, 300); tone(400, 0.3, 'triangle', 0.08, 1600, 0.05); },
       click: () => { tone(900, 0.06, 'square', 0.06); tone(1300, 0.1, 'triangle', 0.1, 0, 0.06); },
+      gem: () => [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 0.18, 'triangle', 0.11, 0, i * 0.06)),
+      chest: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.22, 'triangle', 0.13, 0, i * 0.08)),
     };
     onCleanup(() => { try { ac?.close(); } catch {} });
 
@@ -808,6 +877,7 @@ export function rollGame(k) {
       show(hud, true);
       watchGhosts();
       show($('keys'), !!(def.keys || []).length);
+      show($('gems'), !!def.gems);
       show(hintEl, true);
       hintEl.style.opacity = 1;
       hintShown = true;
@@ -815,10 +885,23 @@ export function rollGame(k) {
       input.x = input.y = 0;
       updateHud();
     }
+    // a little burst of sparkles from the ball (finding a gem or the present)
+    function sparkle(col) {
+      const b = run.ball, c = toCam(b.x, b.y, b.z);
+      if (c[2] < 0.5) return;
+      const [sx, sy] = scr(c), cols = [col, '#ffffff', '#ffd23f'];
+      for (let i = 0; i < 36; i++) {
+        const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 220;
+        confetti.push({ x: sx, y: sy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 200, g: 700, a: Math.random() * 6, va: (Math.random() - 0.5) * 10, col: cols[i % 3] });
+      }
+    }
+    let atStart = null; // what had been found before this run (to show what's new, and what it unlocks)
     function startTrack(i) {
+      if (!trackOpen(TRACKS[i])) return;
       ti = i;
       mode = 'track';
       const def = TRACKS[i];
+      atStart = { counts: counts(), gems: [...(saved.gems[def.id] || [])], chest: !!saved.chests[def.id] };
       begin(def);
       if (def.id === 'sunny' && !saved.best.sunny) say('Put your finger down and slide it the way you want to roll!');
       else if (def.tip && !saved.best[def.id]) say(`${def.name}. ${def.tip}`);
@@ -839,8 +922,21 @@ export function rollGame(k) {
     const onEvent = (name) => {
       sfx[name]?.();
       if (name === 'star' && pt.on) partyStar();
-      if (name === 'star' || name === 'key') updateHud();
+      if (name === 'star' || name === 'key' || name === 'gem' || name === 'chest') updateHud();
       if (name === 'key') say('The bridge is ready!');
+      if ((name === 'gem' || name === 'chest') && mode === 'track') {
+        const id = track.def.id;
+        run.gems.forEach((g, i) => { if (g && !(saved.gems[id] || []).includes(i)) (saved.gems[id] ||= []).push(i); });
+        if (run.chest) saved.chests[id] = true;
+        keep();
+        backup();
+      }
+      if (name === 'gem') {
+        const n = run.gems.filter(Boolean).length;
+        say(n === run.gems.length ? `You found all ${n} gems!` : `A gem! ${n} of ${run.gems.length}.`);
+        sparkle('#7fd8ff');
+      }
+      if (name === 'chest') { say('A secret present! Wow!'); sparkle('#ffd23f'); }
       if (name === 'finish') win();
     };
 
@@ -942,7 +1038,7 @@ export function rollGame(k) {
     function drawPieceTop(p, z, shake, near, far) {
       const pts = p.pts.map((q) => { const w = wpt(p, q); return [w[0] + shake, w[1]]; });
       const ramp = p.hz;
-      if (!ramp) z += p.z || 0;
+      if (!ramp) z += (p.z || 0) + (p.oz || 0);
       let [c1, c2] = lookOf(p);
       if (ramp) { const k = 1 + Math.max(-0.3, Math.min(0.25, ramp[2] * 0.8)); c1 = shade(c1, k); c2 = shade(c2, k); } // climbs lighter, drops darker
       const clock = run.clock;
@@ -960,7 +1056,18 @@ export function rollGame(k) {
         return;
       }
       if (p.m || p.sw) {
+        const rising = p.m?.sw && p.u < 0.97;
+        if (rising) ctx.globalAlpha = 0.35 + 0.5 * p.u;
         poly(pts.map((q) => [q[0], q[1], z]), c1);
+        ctx.globalAlpha = 1;
+        if (p.m?.ride) {
+          // an arrow: roll on to go up
+          const b = p.box, cx = (b[0] + b[2]) / 2 + p.ox, cy = (b[1] + b[3]) / 2 + p.oy, zz = z + 0.01, lit = p.u > 0.01 && p.u < 0.99 && Math.floor(clock * 6) % 2;
+          poly([[cx - 1, cy - 0.2, zz], [cx, cy + 1.1, zz], [cx + 1, cy - 0.2, zz], [cx + 0.4, cy - 0.2, zz], [cx + 0.4, cy - 1.1, zz], [cx - 0.4, cy - 1.1, zz], [cx - 0.4, cy - 0.2, zz]], lit ? '#ff8a3d' : '#ffffff');
+        } else if (p.m?.lift || p.m?.sw) {
+          const b = p.box, cx = (b[0] + b[2]) / 2 + p.ox, cy = (b[1] + b[3]) / 2 + p.oy;
+          poly(circle(cx, cy, 0.7, z + 0.01, 14), '#ffffffcc');
+        }
         return;
       }
       const y0 = Math.max(Math.min(...pts.map((q) => q[1])), near - 1), y1 = Math.min(Math.max(...pts.map((q) => q[1])), far);
@@ -996,6 +1103,15 @@ export function rollGame(k) {
           if (inPoly(p.pts, gx, gy)) poly(pts2, '#5a3a1c');
         }
       }
+    }
+    // Where a lift is going: a dotted outline at the other end of its trip.
+    function drawLiftEnd(p) {
+      const m = p.m, base = p.z || 0;
+      if (!m.az && !(m.lift && (m.ax || m.ay))) return;
+      const atTop = p.u > 0.5 || (m.lift && liftU(run.clock, m) > 0.5);
+      const ex = atTop ? 0 : m.ax || 0, ey = atTop ? 0 : m.ay || 0, ez = base + (atTop ? 0 : m.az || 0);
+      if (Math.abs(ez - (base + p.oz)) + Math.abs(ex - p.ox) + Math.abs(ey - p.oy) < 0.3) return;
+      poly(p.pts.map((q) => [q[0] + ex, q[1] + ey, ez]), '#ffffff18', '#ffffffaa');
     }
     function drawGhostPiece(p) {
       const c = p.sw ? swColor(p.sw.id) : '#ffffff';
@@ -1198,6 +1314,25 @@ export function rollGame(k) {
       ctx.fillText('🔑', 0, 0);
       ctx.restore();
     }
+    // A gem or secret present: bobbing, with a soft glow so it can be spotted from far away.
+    function drawEmoji(em, x, y, z, size, i, still) {
+      const c = toCam(x, y, z + Math.sin(run.clock * 3 + i) * 0.15);
+      if (c[2] < 0.6) return;
+      const [sx, sy] = scr(c), s = (size * F) / c[2];
+      ctx.save();
+      ctx.translate(sx, sy);
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.9);
+      glow.addColorStop(0, em === '💎' ? '#bff3ffcc' : '#fff3a0cc');
+      glow.addColorStop(1, '#ffffff00');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.9, 0, 7); ctx.fill();
+      if (!still) ctx.scale(Math.max(0.35, Math.abs(Math.cos(run.clock * 2 + i))), 1);
+      ctx.font = `${Math.round(s)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(em, 0, 0);
+      ctx.restore();
+    }
     const ring = (x, y, rad, fill) => poly(circle(x, y, rad, gz(x, y) + 0.01), fill);
     function ghostAt(ghost, t) {
       if (!ghost) return null;
@@ -1273,6 +1408,7 @@ export function rollGame(k) {
           const [z, shake] = zs.get(p);
           if (z === 'ghost') { drawGhostPiece(p); continue; }
           if (z === null || p.gone != null) continue;
+          if (p.m) drawLiftEnd(p);
           drawPieceSides(p, z, shake);
           drawPieceTop(p, z, shake, near, far);
         }
@@ -1322,6 +1458,8 @@ export function rollGame(k) {
       const air = new Set((def.air || []).map((a) => a.join()));
       def.stars.forEach((s, i) => { if (!run.got[i]) things.push({ y: s[1], draw: () => drawStar(s[0], s[1], i, track.starZ[i] + (air.has(s.join()) ? 1.6 : 0.75)) }); });
       (def.keys || []).forEach((kk, i) => { if (!run.keys.has(kk.id)) things.push({ y: kk.y, draw: () => drawKey(kk.x, kk.y, i) }); });
+      (def.gems || []).forEach((g, i) => { if (!run.gems[i]) things.push({ y: g[1], draw: () => drawEmoji('💎', g[0], g[1], track.gemZ[i] + 0.9, 1.1, i) }); });
+      if (def.chest && !run.chest) things.push({ y: def.chest[1], draw: () => drawEmoji('🎁', def.chest[0], def.chest[1], track.chestZ + 0.8, 1.5, 7, true) });
       if (run.started && state === 'play' && !pt.on) for (const gh of ghosts) {
         const gp = ghostAt(gh.g, run.time);
         if (!gp) continue;
@@ -1421,19 +1559,23 @@ export function rollGame(k) {
       $('stars').textContent = `⭐ ${run.got.filter(Boolean).length}/${run.got.length}`;
       const ks = track.def.keys || [];
       if (ks.length) $('keys').textContent = `🔑 ${run.keys.size}/${ks.length}`;
+      if (track.def.gems) $('gems').textContent = `💎 ${run.gems.filter(Boolean).length}/${run.gems.length}${track.def.chest ? (run.chest ? ' 🎁' : '') : ''}`;
     }
     const need = (it) => `${BY[it.by]}${it.need}`;
     function renderMenu() {
       const c = counts();
-      $('points').innerHTML = `🏅 <b>${c.pts}</b> <span>medal points</span> · ⭐ <b>${c.stars}</b> <span>star badges</span> · 🎲 <b>${c.dice}</b> <span>surprises</span>`;
+      $('points').innerHTML = `🏅 <b>${c.pts}</b> <span>medal points</span> · ⭐ <b>${c.stars}</b> <span>star badges</span> · 🎲 <b>${c.dice}</b> <span>surprises</span>` +
+        (c.gems || c.chests ? ` · 💎 <b>${c.gems}</b> <span>gems</span> · 🎁 <b>${c.chests}</b> <span>presents</span>` : '');
       const hat = HATS.find((h) => h.id && h.id === saved.hat);
       const sk = SKIES.find((s) => s.id && s.id === saved.sky);
       const tr = TRAILS.find((s) => s.id && s.id === saved.trail);
       const bg = saved.ball.startsWith('#') ? saved.ball : STYLES.find((s) => s.id === saved.ball)?.bg || COLORS[0];
       $('mine').innerHTML = `<span class="roll-mine-ball" style="background:${bg}">${hat ? `<i>${hat.em}</i>` : ''}</span><span><b>🎨 My Ball</b><small>${[tr?.em, sk?.em].filter(Boolean).join(' ') || 'Balls, hats, trails & skies'}</small></span>`;
       $('worlds').innerHTML = WORLDS.map((w) => {
-        const list = TRACKS.filter((t) => t.world === w.n), got = list.reduce((n, t) => n + medalFor(t, saved.best[t.id]), 0);
-        return `<button class="roll-world" aria-pressed="${w.n === world}" data-w="${w.n}">${w.em} ${w.name} <small>🏅 ${got}/${list.length * 3}</small></button>`;
+        const list = TRACKS.filter((t) => t.world === w.n && !t.bonus), got = list.reduce((n, t) => n + medalFor(t, saved.best[t.id]), 0);
+        const gems = list.reduce((n, t) => n + (t.gems?.length || 0), 0);
+        const tally = gems ? `💎 ${worldGems(w.n)}/${gems}` : `🏅 ${got}/${list.length * 3}`;
+        return `<button class="roll-world" aria-pressed="${w.n === world}" data-w="${w.n}">${w.em} ${w.name} <small>${tally}</small></button>`;
       }).join('') + `<button class="roll-world" aria-pressed="${world === 0}" data-w="0">🎲 Surprise</button>`;
       if (world === 0) {
         const today = dayKey(), mine = saved.daily?.date === today ? saved.daily.best : null;
@@ -1450,10 +1592,23 @@ export function rollGame(k) {
           <div class="roll-row"><button class="roll-big" data-go="1">🎲 Surprise me!</button></div>
           <p class="roll-sub roll-note">Finish surprise tracks to unlock new skies.</p>`;
       } else {
-        $('tracks').innerHTML = `<div class="roll-tracks">${TRACKS.map((t, i) => (t.world !== world ? '' : `<button class="roll-track" data-t="${i}">
+        const timeBit = (t) => (saved.best[t.id] ? `<span class="roll-medal">${saved.allStars[t.id] ? '⭐' : ''}${MEDAL[medalFor(t, saved.best[t.id])]}</span>${fmt(saved.best[t.id])}` : '');
+        // tracks with gems lead with what's been found: 💎💎💎 and 🎁 (faded until found), the time below
+        const finds = (t) => `<span class="roll-finds">${t.gems.map((_, g) => `<i class="${(saved.gems[t.id] || []).includes(g) ? '' : 'roll-dim'}">💎</i>`).join('')}${t.chest ? `<i class="${saved.chests[t.id] ? '' : 'roll-dim'}">🎁</i>` : ''}</span>`;
+        $('tracks').innerHTML = `<div class="roll-tracks">${TRACKS.map((t, i) => {
+          if (t.world !== world) return '';
+          if (!trackOpen(t)) {
+            const left = t.need - worldGems(t.world);
+            return `<button class="roll-track roll-locked" data-lock-track="${i}">
+              <span class="roll-em" style="background:#e9e9f2">🔒</span>
+              <span><b>Secret track</b><small>Find ${left} more 💎 in ${WORLDS.find((w) => w.n === t.world)?.name} to open it</small></span>
+              <span class="roll-best">💎 ${worldGems(t.world)}/${t.need}</span></button>`;
+          }
+          return `<button class="roll-track" data-t="${i}">
           <span class="roll-em" style="background:${t.tint}">${t.em}</span>
           <span><b>${t.name}</b><small>${t.about}</small>${boardLine(t.id)}</span>
-          <span class="roll-best">${saved.best[t.id] ? `<span class="roll-medal">${saved.allStars[t.id] ? '⭐' : ''}${MEDAL[medalFor(t, saved.best[t.id])]}</span>${fmt(saved.best[t.id])}` : ''}</span></button>`)).join('')}</div>`;
+          <span class="roll-best">${t.gems ? `${finds(t)}<small>${timeBit(t)}</small>` : timeBit(t)}</span></button>`;
+        }).join('')}</div>`;
       }
     }
     function renderDress() {
@@ -1465,12 +1620,12 @@ export function rollGame(k) {
           : `<button class="roll-opt locked" aria-label="${it.name}, locked" data-lock="${key}:${it.id}"><span>🔒</span><small>${need(it)}</small></button>`;
       };
       $('dress').innerHTML = `
-        <div class="roll-label">Ball <small>🏅 ${c.pts}</small></div>
+        <div class="roll-label">Ball <small>🏅 ${c.pts} · 💎 ${c.gems} · 🎁 ${c.chests}</small></div>
         <div class="roll-opts">${COLORS.map((col) => `<button class="roll-opt" style="background:${col}" aria-label="Ball colour" aria-pressed="${saved.ball === col}" data-k="ball" data-v="${col}"></button>`).join('')}
           ${STYLES.map((s) => item('ball', s, `<span>${s.em}</span>`, `background:${s.bg}`)).join('')}</div>
-        <div class="roll-label">Hat <small>⭐ ${c.stars} · get every star on a track for a ⭐ badge</small></div>
+        <div class="roll-label">Hat <small>⭐ ${c.stars} · 💎 ${c.gems} · 🎁 ${c.chests}</small></div>
         <div class="roll-opts">${HATS.map((h) => item('hat', h, `<span>${h.em}</span>`)).join('')}</div>
-        <div class="roll-label">Trail <small>🏅 ${c.pts}</small></div>
+        <div class="roll-label">Trail <small>🏅 ${c.pts} · 💎 ${c.gems} · 🎁 ${c.chests}</small></div>
         <div class="roll-opts">${TRAILS.map((h) => item('trail', h, `<span>${h.em}</span>`)).join('')}</div>
         <div class="roll-label">Sky <small>🎲 ${c.dice} · finish surprise tracks</small></div>
         <div class="roll-opts">${SKIES.map((h) => item('sky', h, `<span>${h.em}</span>`, `background:linear-gradient(${h.top},${h.mid})`)).join('')}</div>`;
@@ -1512,6 +1667,11 @@ export function rollGame(k) {
       audio();
       const b = e.target.closest('[data-t]');
       if (b) return startTrack(+b.dataset.t);
+      const lk = e.target.closest('[data-lock-track]');
+      if (lk) {
+        const t = TRACKS[+lk.dataset.lockTrack], left = t.need - worldGems(t.world);
+        return say(`A secret track! Find ${left} more ${left === 1 ? 'gem' : 'gems'} in ${WORLDS.find((w) => w.n === t.world)?.name} to open it.`);
+      }
       if (e.target.closest('[data-daily]')) return startDaily();
       const lv = e.target.closest('[data-level]');
       if (lv) { surpriseLevel = saved.level = +lv.dataset.level; keep(); renderMenu(); return; }
@@ -1530,7 +1690,8 @@ export function rollGame(k) {
     const again = () => { audio(); mode === 'track' ? startTrack(ti) : mode === 'daily' ? startDaily() : startSurprise(true); };
     $('restart').onclick = again;
     $('again').onclick = again;
-    $('next').onclick = () => { audio(); mode === 'track' ? startTrack((ti + 1) % TRACKS.length) : startSurprise(false); };
+    const nextTrack = (i) => { let j = (i + 1) % TRACKS.length; while (!trackOpen(TRACKS[j])) j = (j + 1) % TRACKS.length; return j; };
+    $('next').onclick = () => { audio(); mode === 'track' ? startTrack(nextTrack(ti)) : startSurprise(false); };
     $('ghostBtn').onclick = () => {
       const list = ghostChoices();
       if (!list.length) return;
@@ -1542,13 +1703,35 @@ export function rollGame(k) {
       say(saved.ghostPick === 'off' ? 'No ghosts' : saved.ghostPick === 'all' ? (list.length > 2 ? 'Everyone’s ghosts' : 'Ghost on') : one?.id === kid.id ? 'Your ghost' : `${one?.name}'s ghost`);
     };
 
+    // The end of a track with gems: which gems and present this run found (and which are new), and what's left.
+    function foundWords(def) {
+      const id = def.id, had = atStart || { gems: [], chest: false }, all = saved.gems[id] || [];
+      const cells = def.gems.map((_, g) => {
+        const now = run.gems[g], isNew = now && !had.gems.includes(g), ever = all.includes(g);
+        return `<span class="roll-find${ever ? '' : ' roll-dim'}${isNew ? ' roll-new' : ''}">💎${isNew ? '<b>New!</b>' : ''}</span>`;
+      });
+      if (def.chest) {
+        const isNew = run.chest && !had.chest;
+        cells.push(`<span class="roll-find${saved.chests[id] ? '' : ' roll-dim'}${isNew ? ' roll-new' : ''}">🎁${isNew ? '<b>New!</b>' : ''}</span>`);
+      }
+      const gotNow = run.gems.filter(Boolean).length, newGems = def.gems.filter((_, g) => run.gems[g] && !had.gems.includes(g)).length;
+      const left = def.gems.length - all.length, chestLeft = def.chest && !saved.chests[id];
+      const bits = [];
+      if (gotNow) bits.push(`You found ${gotNow === def.gems.length ? `all ${gotNow} gems` : `${gotNow} ${gotNow === 1 ? 'gem' : 'gems'}`}${newGems && newGems < gotNow ? ` (${newGems} new)` : ''}`);
+      if (run.chest) bits.push(had.chest ? 'the secret present' : 'the secret present!');
+      const say = bits.length ? bits.join(' and ') + (bits.length && !bits.at(-1).endsWith('!') ? '!' : '') : 'Can you find the hidden gems?';
+      const hint = left || chestLeft
+        ? `<div>Still hidden here: ${left ? `${left} 💎` : ''}${left && chestLeft ? ' and ' : ''}${chestLeft ? 'the 🎁' : ''}. Look off the path!</div>`
+        : '<div class="roll-unlock">🌟 You found everything on this track!</div>';
+      return { html: `<div class="roll-finds big">${cells.join('')}</div>`, say, hint };
+    }
     function win() {
       state = 'won';
       input.id = null;
       input.x = input.y = 0;
       const def = track.def, time = Math.round(run.time * 10) / 10;
       const n = run.got.filter(Boolean).length, all = n === run.got.length;
-      const before = counts();
+      const before = mode === 'track' && atStart ? atStart.counts : counts();
       let medal = 0, isBest = false, old = null, newBadge = false, words = '';
       if (mode === 'track') {
         old = saved.best[def.id];
@@ -1602,7 +1785,13 @@ export function rollGame(k) {
       if (pt.on) return partyFinish(time, n, unlocked, isBest && old != null);
       $('winTime').textContent = `${mode === 'track' ? MEDAL[medal] : mode === 'daily' ? '📅' : '🎲'} ${fmt(time)}`;
       $('winStars').textContent = `⭐ ${n} of ${run.got.length} stars`;
-      if (mode === 'track') {
+      const finds = mode === 'track' && def.gems ? foundWords(def) : null;
+      if (finds) {
+        // what she found comes first; the time and medal sit underneath
+        $('winTime').innerHTML = finds.html;
+        $('winStars').innerHTML = `⭐ ${n} of ${run.got.length} stars · ⏱ ${fmt(time)} ${MEDAL[medal]}`;
+        $('winTargets').innerHTML = finds.hint;
+      } else if (mode === 'track') {
         $('winTargets').innerHTML = (medal === 3 ? 'Gold medal! 🌟' : `Next medal: ${medal === 2 ? '🥇' : '🥈'} under ${fmt(def.medals[medal === 2 ? 0 : 1])}`) +
           (newBadge ? '<div class="roll-unlock">⭐ Star badge! You got every star.</div>' : saved.allStars[def.id] ? '' : '<div>Get every ⭐ for a star badge</div>');
       } else {
@@ -1612,7 +1801,7 @@ export function rollGame(k) {
       $('winBest').innerHTML += boardHTML;
       $('winUnlock').innerHTML = unlocked.map((s) => `<div class="roll-unlock">🎁 New unlocked: ${s.em} ${s.name}!</div>`).join('');
       $('next').textContent = mode === 'track' ? (ti === TRACKS.length - 1 ? 'First track ➜' : 'Next track ➜') : '🎲 New track';
-      let line = mode === 'track' ? (isBest && old != null ? `${words} New best time!` : `You made it! ${words}`) : isBest && old != null ? 'New best time!' : 'You made it!';
+      let line = finds ? `You made it! ${finds.say}` : mode === 'track' ? (isBest && old != null ? `${words} New best time!` : `You made it! ${words}`) : isBest && old != null ? 'New best time!' : 'You made it!';
       line += beatWords;
       if (newBadge) line += ' You got every star!';
       if (unlocked.length) line += ` You unlocked ${unlocked.map((s) => s.name).join(' and ')}!`;
@@ -1675,7 +1864,7 @@ export function rollGame(k) {
       return `<div class="roll-pick">
         <div class="roll-label">🤝 Together tracks <small>long ones, made for two or more</small></div>
         <div class="roll-tracks">${TOGETHER_TRACKS.map((t) => card({ k: 't', id: t.id }, t)).join('')}</div>
-        ${WORLDS.map((w) => `<div class="roll-label">${w.em} ${esc(w.name)}</div><div class="roll-tracks">${TRACKS.filter((t) => t.world === w.n).map((t) => card({ k: 'w', id: t.id }, t)).join('')}</div>`).join('')}
+        ${WORLDS.map((w) => `<div class="roll-label">${w.em} ${esc(w.name)}</div><div class="roll-tracks">${TRACKS.filter((t) => t.world === w.n && !t.bonus).map((t) => card({ k: 'w', id: t.id }, t)).join('')}</div>`).join('')}
         <div class="roll-label">🎲 Surprise</div>
         <div class="roll-row">${LEVELS.map((l) => `<button class="roll-level" ${enc({ k: 's', seed: 0, level: l.n })}>${l.em} ${l.name}</button>`).join('')}</div>
       </div>`;
@@ -1981,6 +2170,7 @@ export function rollGame(k) {
         follow(dt);
       }
       confetti = confetti.filter((c) => {
+        c.vy += (c.g || 0) * dt;
         c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt;
         return c.y < H + 30;
       });
