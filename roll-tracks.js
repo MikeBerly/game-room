@@ -1,5 +1,5 @@
 /*
- * roll-tracks.js — the tracks for Roll Along (roll.js): World 1, 2 and 3, plus the Surprise tracks
+ * roll-tracks.js — the tracks for Roll Along (roll.js): Worlds 1 to 6, plus the Surprise tracks
  * (made from random chunks) and the Track of the Day.
  */
 /* ---------- track pieces ---------- */
@@ -72,6 +72,49 @@ export function road(x, y, h, w, ops) {
   }
   return { pieces, marks, line, end: [+x.toFixed(2), +y.toFixed(2)] };
 }
+/**
+ * Like road(), but it can climb: each part may say { rise } (how much higher it ends), { kind } (ice, crumble)
+ * and { w }. Starts at height z. Also returns the turns (for little lookouts with a gem) and the height at the end.
+ */
+export function zroad(x, y, h, w, z, ops) {
+  const pieces = [], marks = [], line = [], turns = [];
+  const put = (pc, z0, z1, tx, ty, mx, my, len) => {
+    if (Math.abs(z1 - z0) < 1e-6) return z0 ? at(pc, +z0.toFixed(3)) : pc;
+    const g = (z1 - z0) / len, zm = (z0 + z1) / 2;
+    return { ...pc, hz: [+(zm - g * (mx * tx + my * ty)).toFixed(4), +(g * tx).toFixed(4), +(g * ty).toFixed(4)] };
+  };
+  for (const op of ops) {
+    if (op[0] === 's') {
+      const o = op[2] || {}, L = op[1], dz = o.rise || 0, tx = Math.cos(h), ty = Math.sin(h), nx = x + tx * L, ny = y + ty * L;
+      const n = o.kind === 'crumble' ? Math.ceil(L / 1.3) : 1; // crumbling roads are made of small tiles
+      for (let i = 0; i < n; i++) {
+        const s0 = (L * i) / n, s1 = (L * (i + 1)) / n, A = [x + tx * s0, y + ty * s0], B = [x + tx * s1, y + ty * s1];
+        pieces.push(put(strip(A, B, o.w || w, o.kind ? { kind: o.kind } : {}), z + (dz * i) / n, z + (dz * (i + 1)) / n, tx, ty, (A[0] + B[0]) / 2, (A[1] + B[1]) / 2, L / n));
+      }
+      marks.push([+((x + nx) / 2).toFixed(2), +((y + ny) / 2).toFixed(2), +(z + dz / 2).toFixed(2)]);
+      line.push([nx, ny]);
+      x = nx; y = ny; z += dz;
+    } else {
+      const o = op[3] || {}, dir = op[0] === 'l' ? 1 : -1, r = op[1], ang = (op[2] * PI) / 180, dz = o.rise || 0;
+      const cx = x + Math.cos(h + (dir * PI) / 2) * r, cy = y + Math.sin(h + (dir * PI) / 2) * r;
+      const a0 = Math.atan2(y - cy, x - cx), a1 = a0 + dir * ang;
+      const segs = arc(cx, cy, r, o.w || w, a0, a1, o.kind ? { kind: o.kind } : {}), n = segs.length;
+      segs.forEach((pc, i) => {
+        const am = a0 + ((a1 - a0) * (i + 0.5)) / n;
+        pieces.push(put(pc, z + (dz * i) / n, z + (dz * (i + 1)) / n, -dir * Math.sin(am), dir * Math.cos(am), cx + r * Math.cos(am), cy + r * Math.sin(am), (r * ang) / n));
+      });
+      marks.push([...mid(cx, cy, r, (a0 + a1) / 2), +(z + dz / 2).toFixed(2)]);
+      for (let i = 1; i <= 6; i++) line.push([cx + r * Math.cos(a0 + ((a1 - a0) * i) / 6), cy + r * Math.sin(a0 + ((a1 - a0) * i) / 6)]);
+      turns.push({ cx, cy, r, am: (a0 + a1) / 2, z: z + dz / 2, ang: op[2] });
+      x = cx + r * Math.cos(a1); y = cy + r * Math.sin(a1); h += dir * ang; z += dz;
+    }
+  }
+  return { pieces, marks, line, turns, end: [+x.toFixed(2), +y.toFixed(2)], z: +z.toFixed(3) };
+}
+// A rectangle between two x's (either way round), for chunks that can be mirrored.
+const box = (xa, xb, y, h, o) => rect(Math.min(xa, xb), y, Math.abs(xb - xa), h, o);
+const boxRamp = (xa, xb, y, h, z0, z1) => ramp(Math.min(xa, xb), y, Math.abs(xb - xa), h, z0, z1);
+
 const CURVY = road(0, 8, PI / 2, 3.6, [['s', 4], ['r', 6, 90], ['l', 6, 90], ['s', 6], ['l', 6, 90], ['r', 6, 90], ['s', 6]]);
 const SNAKE = road(0, 8, PI / 2, 3.4, [['s', 3], ['r', 5, 90], ['l', 4, 180], ['s', 4], ['r', 4, 180], ['s', 4, { kind: 'ice' }], ['l', 4, 180], ['s', 4, { kind: 'ice' }], ['r', 4, 90], ['s', 4]]);
 
@@ -383,9 +426,157 @@ export const CHUNKS = {
   },
 };
 
+/* --- World 5: lifts. Lifts are movers with az (how far up they go): `lift` ones go up and down on their own,
+   `ride` ones go up while the ball rides them, `sw` ones are bridges that rise when a button is pressed. --- */
+Object.assign(CHUNKS, {
+  // a lift that goes up (or down, with h < 0) by itself: wait for it at the bottom
+  lift(x, y, o, ctx) {
+    const h = o.h ?? 2.5, m = ctx.mover;
+    return {
+      pieces: [rect(x - 2, y, 4, 3), at(rect(x - 2.5, y + 7, 5, 4), h)],
+      movers: [{ r: [x - 2, y + 3, 4, 4], az: h, lift: true, p: o.per || 7, ph: o.ph || 0 }],
+      stars: [[x, y + 1.2], [x, y + 9, h]],
+      route: [P(x, y + 2.2, { s: 0.5, wait: { lift: m, at: 'start' } }), P(x, y + 5, { s: 0.45, wait: { lift: m, at: 'end' } }), P(x, y + 11)],
+      exit: [x, y + 11],
+      dz: h,
+    };
+  },
+  // a lift that takes you up when you roll onto it
+  ride(x, y, o, ctx) {
+    const h = o.h ?? 2.5, m = ctx.mover;
+    return {
+      pieces: [rect(x - 2, y, 4, 3), at(rect(x - 2.5, y + 7, 5, 4), h)],
+      movers: [{ r: [x - 2, y + 3, 4, 4], az: h, ride: true, p: o.per || 1.8 }],
+      stars: [[x, y + 1.5], [x, y + 9, h]],
+      route: [P(x, y + 5, { s: 0.45, wait: { lift: m, at: 'end' } }), P(x, y + 11)],
+      exit: [x, y + 11],
+      dz: h,
+    };
+  },
+  // a lift that slides across a gap by itself (and can go up too)
+  ferry(x, y, o, ctx) {
+    const d = o.dir || 1, dx = (o.dx || 6) * d, h = o.h || 0, m = ctx.mover;
+    return {
+      pieces: [rect(x - 2, y, 4, 3), at(rect(x + dx - 2.5, y + 7, 5, 4), h)],
+      movers: [{ r: [x - 2, y + 3, 4, 4], ax: dx, az: h, lift: true, p: o.per || 8, ph: o.ph || 0 }],
+      stars: [[x, y + 1.2], [x + dx / 2, y + 5, h / 2 + 0.6], [x + dx, y + 9, h]],
+      air: [[x + dx / 2, y + 5]],
+      route: [P(x, y + 2.2, { s: 0.5, wait: { lift: m, at: 'start' } }), P(x, y + 5, { s: 0.45, on: m, wait: { lift: m, at: 'end' } }), P(x + dx, y + 11)],
+      exit: [x + dx, y + 11],
+      dz: h,
+    };
+  },
+  // press the button to make a bridge rise up out of the clouds
+  raise(x, y, o, ctx) {
+    const side = o.side || 1, id = 's' + ctx.sw, m = ctx.mover;
+    return {
+      pieces: [rect(x - 3, y, 6, 4), rect(x - 2.5, y + 10, 5, 3)],
+      movers: [{ r: [x - 1.5, y + 4, 3, 6], z: -3, az: 3, sw: id, p: 1.2 }],
+      buttons: [{ x: x + 2 * side, y: y + 2, id }],
+      sw: 1,
+      stars: [[x, y + 7]],
+      route: [P(x + 2 * side, y + 2, { r: 0.4, s: 0.6 }), P(x, y + 3.2, { s: 0.5, wait: { lift: m, at: 'end' } }), P(x, y + 13)],
+      exit: [x, y + 13],
+    };
+  },
+  // a side path: a lift up to a high ledge with a gem (or a secret present), and a slope back down
+  secret(x, y, o, ctx) {
+    const s = o.side || 1, h = o.h ?? 2.5, m = ctx.mover, X = (a) => x + s * a, find = [X(10), y + 5, h];
+    return {
+      pieces: [rect(x - 1.8, y, 3.6, 3), rect(x - 1.8, y + 3, 3.6, 4), rect(x - 1.8, y + 7, 3.6, 5), rect(x - 1.8, y + 12, 3.6, 4),
+        box(X(1.8), X(4), y + 3, 4), at(box(X(8), X(12), y + 3, 4), h), boxRamp(X(8), X(12), y + 7, 5, h, 0), box(X(1.8), X(12), y + 12, 2.5)],
+      movers: [{ r: [Math.min(X(4), X(8)), y + 3, 4, 4], az: h, ride: true, p: 1.8 }],
+      ...(o.chest ? { chest: find } : { gems: [find] }),
+      stars: [[x, y + 4], [x, y + 11], [X(10), y + 9.5, h / 2]],
+      route: [P(x, y + 4), P(X(3), y + 5, { s: 0.6 }), P(X(6), y + 5, { s: 0.45, wait: { lift: m, at: 'end' } }), P(X(10), y + 5, { s: 0.6 }),
+        P(X(10), y + 9.5, { s: 0.6 }), P(X(10), y + 13.2, { s: 0.6 }), P(X(1), y + 13.2, { s: 0.7 }), P(x, y + 16)],
+      exit: [x, y + 16],
+    };
+  },
+  // a skinny path off to the side, to a gem on a little round island
+  spur(x, y, o) {
+    const s = o.side || 1, X = (a) => x + s * a;
+    return {
+      pieces: [rect(x - 1.8, y, 3.6, 5), rect(x - 1.8, y + 5, 3.6, 7), strip([X(1.4), y + 3], [X(6.4), y + 7.5], o.w || 1.2), disc(X(7.2), y + 8.2, 1.4)],
+      gems: [[X(7.2), y + 8.2]],
+      stars: [[x, y + 9], [X(4), y + 5.2]],
+      route: [P(x, y + 2.6), P(X(1.6), y + 3.2, { s: 0.4, r: 0.5 }), P(X(4), y + 5.2, { s: 0.35, r: 0.5 }), P(X(7.2), y + 8.2, { s: 0.35, r: 0.5 }),
+        P(X(4), y + 5.2, { s: 0.35, r: 0.5 }), P(X(1.4), y + 3.2, { s: 0.35, r: 0.5 }), P(x, y + 6), P(x, y + 12)],
+      exit: [x, y + 12],
+    };
+  },
+  // a lift that slides out to a present on an island, and back again
+  vault(x, y, o, ctx) {
+    const s = o.side || 1, m = ctx.mover, X = (a) => x + s * a, per = o.per || 8;
+    return {
+      pieces: [rect(x - 1.8, y, 3.6, 4), rect(x - 1.8, y + 4, 3.6, 4), rect(x - 1.8, y + 8, 3.6, 6), box(X(1.8), X(4.8), y + 2, 4), box(X(13.8), X(18.8), y + 1, 6)],
+      movers: [{ r: [Math.min(X(4.8), X(8.8)), y + 2, 4, 4], ax: 5 * s, lift: true, p: per, ph: o.ph || 0 }],
+      [o.gem ? 'gems' : 'chest']: o.gem ? [[X(16.3), y + 4]] : [X(16.3), y + 4, 0],
+      stars: [[x, y + 6], [x, y + 11], [X(16.3), y + 2]],
+      route: [P(x, y + 4), P(X(3.6), y + 4, { s: 0.5, wait: { lift: m, at: 'start' } }), P(X(6.8), y + 4, { s: 0.45, on: m, wait: { lift: m, at: 'end' } }),
+        P(X(16.3), y + 4, { s: 0.6 }), P(X(16.3), y + 2, { s: 0.5 }), P(X(15), y + 4, { s: 0.5, wait: { lift: m, at: 'end2' } }), P(X(6.8), y + 4, { s: 0.45, on: m, wait: { lift: m, at: 'home' } }),
+        P(X(3.3), y + 4, { s: 0.6 }), P(x, y + 6), P(x, y + 14)],
+      exit: [x, y + 14],
+    };
+  },
+  /* --- World 6: twisty roads --- */
+  // back-and-forth hairpin bends (n of them), each row maybe climbing; gem: a lookout off the last bend
+  hairpins(x, y, o) {
+    const d = o.dir || 1, r = o.r || 3, w = o.w || 2.8, L = o.len || 4, n = o.n || 2, rise = o.rise || 0, k = o.kind ? { kind: o.kind } : {};
+    const T = (right, deg, extra = {}) => [right ? 'r' : 'l', r, deg, { ...k, ...extra }];
+    const ops = [T(d > 0, 90), ['s', L, { rise, ...(o.skind ? { kind: o.skind } : {}) }]];
+    let head = d; // which way along x the row goes
+    for (let i = 0; i < n; i++) {
+      ops.push(T(head < 0, 180, { rise: o.trise || 0 }), ['s', L, { rise, ...(o.skind ? { kind: o.skind } : {}) }]);
+      head = -head;
+    }
+    ops.push(T(head < 0, 90));
+    const R = zroad(x, y, PI / 2, w, 0, ops), out = { pieces: R.pieces, stars: R.marks.filter((_, i) => i % 2), route: R.line.map(([a, b]) => P(a, b, { s: o.s || 0.55, r: 0.9 })), exit: R.end, dz: R.z };
+    if (o.gem) {
+      // a skinny path off the outside of a bend, to a little island with a gem
+      const t = R.turns[o.gemAt ?? n], ux = Math.cos(t.am), uy = Math.sin(t.am), a = [t.cx + ux * (t.r + w / 2 - 0.3), t.cy + uy * (t.r + w / 2 - 0.3)];
+      const b = [t.cx + ux * (t.r + w / 2 + 3), t.cy + uy * (t.r + w / 2 + 3)], c = [t.cx + ux * (t.r + w / 2 + 4), t.cy + uy * (t.r + w / 2 + 4)];
+      const Z = (pc) => (t.z ? at(pc, +t.z.toFixed(3)) : pc);
+      out.pieces.push(Z(strip(a, b, 1.3)), Z(disc(c[0], c[1], 1.4)));
+      out.gems = [[+c[0].toFixed(2), +c[1].toFixed(2), +t.z.toFixed(2)]];
+      // the route goes out and back at that bend
+      const m = [t.cx + ux * t.r, t.cy + uy * t.r];
+      let best = 0;
+      out.route.forEach((q, i) => { if (Math.hypot(q.x - m[0], q.y - m[1]) < Math.hypot(out.route[best].x - m[0], out.route[best].y - m[1])) best = i; });
+      out.route.splice(best + 1, 0, P(...a, { s: 0.35, r: 0.5 }), P(...c, { s: 0.35, r: 0.5 }), P(...a, { s: 0.35, r: 0.5 }), P(...m, { s: 0.4, r: 0.6 }));
+    }
+    return out;
+  },
+  // wiggle left and right while climbing
+  wiggle(x, y, o) {
+    const d = o.dir || 1, r = o.r || 4.5, rise = o.rise ?? 0.8, k = o.kind ? { kind: o.kind } : {}, A = d > 0 ? 'l' : 'r', B = d > 0 ? 'r' : 'l';
+    const R = zroad(x, y, PI / 2, o.w || 3, 0, [[A, r, 90, { rise, ...k }], [B, r, 90, { rise, ...k }], [B, r, 90, { rise, ...k }], [A, r, 90, { rise, ...k }]]);
+    return { pieces: R.pieces, stars: R.marks, route: R.line.map(([a, b]) => P(a, b, { s: o.s || 0.6, r: 0.9 })), exit: R.end, dz: R.z };
+  },
+  // a wide S-bend, maybe icy or crumbly
+  curve(x, y, o) {
+    const d = o.dir || 1, r = o.r || 6, deg = o.deg || 90, k = o.kind ? { kind: o.kind } : {}, rise = o.rise || 0;
+    const R = zroad(x, y, PI / 2, o.w || 3.6, 0, [['s', 2], [d > 0 ? 'r' : 'l', r, deg, { ...k, rise }], [d > 0 ? 'l' : 'r', r, deg, { ...k, rise }], ['s', 2]]);
+    return { pieces: R.pieces, stars: R.marks.slice(1, 3), route: R.line.map(([a, b]) => P(a, b, { s: o.s || 0.6, r: 1 })), exit: R.end, dz: R.z };
+  },
+  // a curvy bridge that slides from side to side
+  swing(x, y, o, ctx) {
+    const d = o.dir || 1, m = ctx.mover, amp = o.amp || 1.4, per = o.per || 5;
+    const R = road(x, y + 3, PI / 2, o.w || 2.6, d > 0 ? [['r', 5, 50], ['l', 5, 50]] : [['l', 5, 50], ['r', 5, 50]]);
+    const [ex, ey] = R.end;
+    return {
+      pieces: [rect(x - 3, y, 6, 3), rect(ex - 3, ey, 6, 3)],
+      movers: R.pieces.map((pc) => ({ pts: pc.pts, ax: amp, p: per, ph: 0 })),
+      stars: R.marks.map(([a, b]) => [a, b]),
+      route: [P(x, y + 2, { s: 0.5, wait: { near: m, d: 0.25 } }), ...R.line.slice(1).map(([a, b]) => P(a, b, { s: 0.55, r: 0.8, on: m })), P(ex, ey + 3)],
+      exit: [ex, ey + 3],
+    };
+  },
+});
+
 /** Joins chunks into one track, with a small rest pad and a checkpoint before each chunk. */
 export function chain(list) {
-  const out = { pieces: [rect(-3, 0, 6, 8)], stars: [], air: [], checks: [[0, 2.5]], springs: [], bumpers: [], portals: [], buttons: [], winds: [], boosts: [], movers: [], route: [] };
+  const out = { pieces: [rect(-3, 0, 6, 8)], stars: [], air: [], gems: [], checks: [[0, 2.5]], springs: [], bumpers: [], portals: [], buttons: [], winds: [], boosts: [], movers: [], route: [] };
   let x = 0, y = 8, z = 0, sw = 0;
   const up = (q) => (z || q.length > 2 ? [q[0], q[1], +((q[2] || 0) + z).toFixed(2)] : q);
   const lift = (c) => {
@@ -407,8 +598,10 @@ export function chain(list) {
     const c = lift(CHUNKS[name](x, y, o, { mover: out.movers.length, sw }));
     c.stars = c.stars.map(up);
     if (c.air) c.air = c.air.map(up);
+    if (c.gems) c.gems = c.gems.map((g) => up([...g.slice(0, 2), g[2] || 0]));
+    if (c.chest) out.chest = up([...c.chest.slice(0, 2), c.chest[2] || 0]);
     sw += c.sw || 0;
-    for (const k of ['pieces', 'stars', 'air', 'springs', 'bumpers', 'portals', 'buttons', 'winds', 'boosts', 'movers']) if (c[k]) out[k].push(...c[k]);
+    for (const k of ['pieces', 'stars', 'air', 'gems', 'springs', 'bumpers', 'portals', 'buttons', 'winds', 'boosts', 'movers']) if (c[k]) out[k].push(...c[k]);
     out.route.push(...c.route);
     [x, y] = c.exit;
     z = +(z + (c.dz || 0)).toFixed(2);
@@ -417,6 +610,7 @@ export function chain(list) {
   out.route.push(P(x, y + 8));
   out.finish = +(y + 5).toFixed(2);
   out.stars = out.stars.map(([a, b, ...h]) => [+a.toFixed(2), +b.toFixed(2), ...h]);
+  if (!out.gems.length) delete out.gems;
   return out;
 }
 
@@ -477,6 +671,86 @@ TRACKS.push(
     ...chain([['climb', { h: 2 }], ['switchback'], ['rampjump', { gap: 4 }], ['stairs', { n: 4 }], ['hill', { h: 2 }], ['ski', { h: 2, len: 10 }], ['spring', { gap: 4 }], ['coaster']]) },
 );
 WORLDS.push({ n: 4, name: 'World 4', em: '⛰️' });
+
+/* ---------- World 5: Sky Tower (lifts) and World 6: Twisty Turns (bendy roads) ---------- */
+// Long tracks, each with 3 hidden gems 💎 and a secret present 🎁 off the main path. Finding gems in a world opens
+// its bonus track (need: gems found in that world). medals are generous: in these worlds finding things matters more.
+TRACKS.push(
+  { id: 'goingup', world: 5, name: 'Going Up', em: '🛗', about: 'Ride the lifts up to the sky', tip: 'Roll onto a lift and it takes you up!',
+    top: '#8fd3ff', top2: '#a6dcff', side: '#4f97c9', tint: '#e0f3ff', medals: [125, 195],
+    ...chain([['straight', { len: 6 }], ['ride', { h: 1.5 }], ['sbend'], ['ride'], ['spur', { gem: 1 }], ['straight', { len: 6 }], ['ride', { h: 2 }], ['zigzag'], ['drop', { h: 2 }],
+      ['secret', { gem: 1, side: -1 }], ['sbend', { dir: -1 }], ['ride', { h: 3 }], ['straight'], ['climb', { h: 1.5 }], ['ride'], ['secret', { chest: 1 }], ['ski', { h: 3, len: 10 }],
+      ['spur', { gem: 1, side: -1 }], ['ride', { h: 2 }], ['straight', { len: 6 }]]) },
+  { id: 'liftoff', world: 5, name: 'Lift Off', em: '⏫', about: 'Lifts that go up and down by themselves', tip: 'This lift goes by itself. Wait for it at the bottom, then hop on!',
+    top: '#ffc46b', top2: '#ffd08a', side: '#c98b2e', tint: '#fff0d6', medals: [185, 280],
+    ...chain([['straight'], ['lift', { h: 1.5 }], ['sbend'], ['lift'], ['spur', { gem: 1, side: -1 }], ['ride'], ['lift', { h: -2.5 }], ['zigzag', { dir: -1 }], ['lift', { h: 3, per: 6 }],
+      ['secret', { gem: 1 }], ['stairs', { n: 4 }], ['lift', { h: 2 }], ['vault', { side: -1 }], ['lift', { h: -3 }],
+      ['spur', { gem: 1 }], ['lift', { h: 2, per: 6 }], ['straight']]) },
+  { id: 'updown', world: 5, name: 'Up and Down', em: '↕️', about: 'Lifts, drops and slides', tip: 'Some lifts go down! Ride them to the bottom.',
+    top: '#b8e986', top2: '#c7ef9d', side: '#76a94a', tint: '#ebf8dd', medals: [175, 265],
+    ...chain([['ride', { h: 3 }], ['drop', { h: 1.5 }], ['ride', { h: 3 }], ['ski', { h: 2, len: 10 }], ['secret', { gem: 1, h: 3 }], ['lift', { h: -2 }], ['bumpers', { v: 0 }], ['ride', { h: 3.5 }],
+      ['stairs', { n: 5, d: 0.6 }], ['spur', { gem: 1 }], ['lift', { h: 3 }], ['rampjump', { gap: 4, drop: 2 }], ['ride', { h: 2.5 }], ['coaster', { h: 2 }], ['vault'], ['lift', { h: -2.5 }],
+      ['secret', { gem: 1, side: -1, h: 3.5 }], ['ride', { h: 3 }], ['ski', { h: 3, len: 12 }], ['straight']]) },
+  { id: 'ferry', world: 5, name: 'Sky Ferry', em: '🚡', about: 'Lifts that slide across the sky', tip: 'This lift slides across. Ride it to the other side!',
+    top: '#c3b1ff', top2: '#d0c2ff', side: '#806ad1', tint: '#eee8ff', medals: [200, 305],
+    ...chain([['straight'], ['ferry', { dx: 5 }], ['sbend'], ['ferry', { dir: -1 }], ['spur', { gem: 1, side: -1 }], ['ride'], ['ferry', { h: 2 }], ['zigzag'], ['ferry', { dir: -1, h: -2 }],
+      ['secret', { gem: 1 }], ['ferry', { dx: 7, per: 9 }], ['vault', { side: -1, gem: 1 }], ['ferry', { dir: -1, h: 2.5 }],
+      ['secret', { chest: 1, side: -1 }], ['ferry'], ['straight']]) },
+  { id: 'rising', world: 5, name: 'Rising Bridges', em: '🔘', about: 'Buttons that raise bridges', tip: 'Roll over the button and a bridge rises up!',
+    top: '#ff9e9e', top2: '#ffb0b0', side: '#c95f5f', tint: '#ffe6e6', medals: [170, 260],
+    ...chain([['straight'], ['raise'], ['sbend'], ['raise', { side: -1 }], ['ride'], ['spur', { gem: 1 }], ['switch'], ['raise'], ['lift'], ['secret', { gem: 1, side: -1 }],
+      ['raise', { side: -1 }], ['ferry'], ['narrow'], ['raise'], ['vault'], ['switch', { side: -1 }], ['raise'], ['spur', { gem: 1, side: -1 }], ['ride', { h: 3 }],
+      ['raise', { side: -1 }], ['straight']]) },
+  { id: 'tippytop', world: 5, name: 'Tippy Top', em: '🗼', about: 'The tallest tower of all', tip: 'Up, up, up to the very top. Then whoosh!',
+    top: '#4fd1c5', top2: '#6ee0d5', side: '#2a9d93', tint: '#dcf7f4', pad: '#ffd23f', medals: [180, 275],
+    ...chain([['ride', { h: 3 }], ['lift', { h: 3 }], ['secret', { gem: 1, h: 3 }], ['ferry', { h: 2 }], ['raise'], ['ride', { h: 3 }], ['lift', { h: 3, per: 6 }],
+      ['spur', { gem: 1 }], ['ferry', { dir: -1, h: 2 }], ['ride', { h: 3 }], ['vault', { side: -1 }], ['raise', { side: -1 }], ['lift', { h: 3 }],
+      ['secret', { gem: 1, side: -1, h: 3 }], ['ride', { h: 3 }], ['rampjump', { gap: 4, drop: 4 }], ['ski', { h: 4, len: 14 }], ['drop', { h: 3 }], ['straight']]) },
+  { id: 'castle', world: 5, bonus: true, need: 12, name: 'Cloud Castle', em: '🏰', about: 'A secret castle in the clouds', tip: 'You found the secret castle!',
+    top: '#ffe08a', top2: '#ffe9a8', side: '#c9a54a', tint: '#fff6d6', pad: '#ff8fb1', medals: [170, 260],
+    ...chain([['ride', { h: 3 }], ['raise'], ['lift', { h: 3, per: 6 }], ['ferry', { dx: 7, h: 2 }], ['spring', { gap: 4 }], ['secret', { gem: 1, h: 4 }], ['bumpers', { v: 2 }],
+      ['ride', { h: 3 }], ['vault', { gem: 1 }], ['blink', { n: 5 }], ['lift', { h: -3 }], ['spur', { gem: 1, side: -1 }], ['raise', { side: -1 }], ['ferry', { dir: -1, h: 3 }],
+      ['secret', { chest: 1, side: -1, h: 3 }], ['spin', { speed: 0.6 }], ['ski', { h: 4, len: 14 }], ['straight']]) },
+);
+WORLDS.push({ n: 5, name: 'Sky Tower', em: '🗼' });
+TRACKS.push(
+  { id: 'hairpin', world: 6, name: 'Hairpin Hill', em: '➰', about: 'Back and forth round tight bends', tip: 'Steer round the bendy turns. Slow down on the corners!',
+    top: '#9be37a', top2: '#ade98f', side: '#5fa646', tint: '#e8f8df', medals: [165, 255],
+    ...chain([['straight'], ['hairpins', { w: 3.2, r: 3.2 }], ['straight', { len: 5 }], ['hairpins', { dir: -1, w: 3.2, r: 3.2, gem: 1 }], ['sbend'], ['curve'], ['spur', { gem: 1 }],
+      ['hairpins', { n: 3, w: 3 }], ['zigzag'], ['curve', { dir: -1 }], ['hairpins', { dir: -1, w: 3, rise: 0.5 }], ['secret', { chest: 1 }], ['wiggle'],
+      ['hairpins', { gem: 1, w: 3 }], ['straight']]) },
+  { id: 'twistyclimb', world: 6, name: 'Twisty Climb', em: '🌀', about: 'Bendy roads that climb up high', tip: 'Wiggle up the twisty road, then zoom down!',
+    top: '#ffb3d9', top2: '#ffc4e1', side: '#cc6f9c', tint: '#ffe8f3', medals: [170, 260],
+    ...chain([['wiggle', { rise: 0.6 }], ['hairpins', { rise: 0.7 }], ['curve', { rise: 1 }], ['spur', { gem: 1, side: -1 }], ['wiggle', { dir: -1, rise: 0.8 }], ['ski', { h: 3, len: 10 }],
+      ['hairpins', { dir: -1, n: 3, rise: 0.6, gem: 1 }], ['climb', { h: 2 }], ['vault'], ['wiggle', { rise: 0.8 }], ['curve', { dir: -1, rise: 1.2 }],
+      ['hairpins', { rise: 0.8, gem: 1 }], ['ski', { h: 5, len: 16 }], ['straight']]) },
+  { id: 'icybends', world: 6, name: 'Icy Bends', em: '⛸️', about: 'Slippy ice on the corners', tip: 'Ice is slippy! Steer early on the icy bends.',
+    top: '#d8f1ff', top2: '#c6e9ff', side: '#8cbedc', tint: '#eef8ff', medals: [160, 245],
+    ...chain([['straight'], ['curve', { kind: 'ice', w: 4.2 }], ['hairpins', { skind: 'ice', w: 3.2, r: 3.4 }], ['spur', { gem: 1 }], ['wiggle', { kind: 'ice', w: 3.6, r: 5 }], ['ice'],
+      ['curve', { kind: 'ice', dir: -1, w: 4 }], ['hairpins', { dir: -1, kind: 'ice', w: 3.4, r: 3.4, gem: 1 }], ['diagIce'], ['secret', { chest: 1, side: -1 }],
+      ['wiggle', { dir: -1, kind: 'ice', w: 3.4 }], ['hairpins', { n: 3, skind: 'ice', w: 3.2 }], ['spur', { gem: 1, side: -1 }], ['curve', { kind: 'ice', w: 3.6 }], ['straight']]) },
+  { id: 'crumbly', world: 6, name: 'Crumbly Curves', em: '🍪', about: 'Cookie corners that crumble away', tip: 'The cookie tiles crumble. Keep rolling!',
+    top: '#f2c38b', top2: '#f6cf9f', side: '#b88446', tint: '#fcefdc', medals: [155, 235],
+    ...chain([['straight'], ['curve', { kind: 'crumble', w: 3.4 }], ['crumble'], ['hairpins', { kind: 'crumble', w: 3 }], ['spur', { gem: 1, side: -1 }], ['wiggle', { kind: 'crumble' }],
+      ['curve', { kind: 'crumble', dir: -1, w: 3 }], ['secret', { gem: 1 }], ['hairpins', { dir: -1, n: 3, skind: 'crumble', gem: 1 }], ['crumble'],
+      ['wiggle', { dir: -1, kind: 'crumble', rise: 0.6 }], ['vault', { side: -1 }], ['curve', { kind: 'crumble', w: 2.8 }], ['straight']]) },
+  { id: 'wobbly', world: 6, name: 'Wobbly Bridges', em: '🌉', about: 'Curvy bridges that slide about', tip: 'The bridge slides side to side. Hop on when it lines up!',
+    top: '#ffd166', top2: '#ffdb85', side: '#c99a2e', tint: '#fff3d1', medals: [165, 250],
+    ...chain([['straight'], ['swing', { amp: 1 }], ['swing', { dir: -1 }], ['spur', { gem: 1 }], ['hairpins'], ['swing', { amp: 1.6, per: 4.5 }], ['curve'],
+      ['secret', { gem: 1, side: -1 }], ['swing', { dir: -1, amp: 1.6 }], ['wiggle'], ['swing', { per: 4 }], ['vault'], ['hairpins', { dir: -1, gem: 1 }],
+      ['swing', { dir: -1, amp: 1.8, per: 4 }], ['straight']]) },
+  { id: 'twisty', world: 6, name: 'Twisty Turns', em: '🐍', about: 'Every twisty trick together', tip: 'The twistiest track of all. Good luck!',
+    top: '#ff8a65', top2: '#ff9d7d', side: '#c4583a', tint: '#ffe5dc', pad: '#ffd23f', medals: [190, 290],
+    ...chain([['hairpins', { n: 3 }], ['swing'], ['curve', { kind: 'ice', w: 4 }], ['wiggle', { rise: 0.8 }], ['spur', { gem: 1 }], ['hairpins', { dir: -1, skind: 'crumble', rise: 0.6 }],
+      ['secret', { gem: 1, side: -1, h: 3 }], ['swing', { dir: -1, amp: 1.6 }], ['hairpins', { n: 4, w: 2.8, gem: 1 }],
+      ['wiggle', { dir: -1, kind: 'ice', w: 3.6 }], ['vault', { side: -1 }], ['curve', { rise: 1.5 }], ['ski', { h: 4, len: 14 }], ['straight']]) },
+  { id: 'swirl', world: 6, bonus: true, need: 12, name: 'Rainbow Swirl', em: '🍭', about: 'A secret swirly road', tip: 'You found the secret swirly road!',
+    top: '#b8a1ff', top2: '#ffb3d1', side: '#7d63d1', tint: '#f3e8ff', pad: '#ffd23f', medals: [145, 225],
+    ...chain([['wiggle', { rise: 0.8 }], ['hairpins', { n: 3, rise: 0.5, gem: 1 }], ['swing', { amp: 1.8 }], ['curve', { kind: 'ice', w: 3.6 }], ['spring', { gap: 4 }],
+      ['hairpins', { dir: -1, skind: 'crumble', gem: 1 }], ['portal', { dx: 3 }], ['wiggle', { dir: -1, kind: 'crumble' }], ['secret', { chest: 1, h: 3 }],
+      ['hairpins', { n: 4, w: 2.6, r: 2.8 }], ['spur', { gem: 1, side: -1 }], ['ski', { h: 4, len: 12 }], ['straight']]) },
+);
+WORLDS.push({ n: 6, name: 'Twisty Turns', em: '🌀' });
 
 /* ---------- Together tracks (Play together → Roll Along): long loops for racing or a team star hunt ---------- */
 // Not in TRACKS, so they don't count toward medals or unlocks. A checkpoint between every part, so a fall
