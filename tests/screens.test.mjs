@@ -15,7 +15,7 @@ try {
 }
 const games = [...readFileSync(new URL('../games.js', import.meta.url), 'utf8').match(/const GROUPS = \[([\s\S]*?)\n  \];/)[1].matchAll(/'([a-z]\w*)'/g)]
   .map((m) => m[1]).filter((g) => !['action', 'make', 'puzzles', 'learn'].includes(g));
-const together = ['', 'draw', 'four', 'island', 'monsters', 'memory', 'hoops', 'roll'];
+const together = ['', 'draw', 'four', 'island', 'monsters', 'memory', 'hoops', 'roll', 'rescue~ellis+shae'];
 const pages = ['', 'p/shae/play', ...new Set([...games, 'trophies'].map((g) => `p/shae/game/${g}`)), ...together.map((g) => `p/shae/together/${g}`)];
 const kid = (id, name, avatar, color) => ({ id, name, avatar, color, sticker: '⭐', jobs: [], prizes: [], wishes: [] });
 const board = { kids: [kid('shae', 'Shae', '🦄', '#ff5fa2'), kid('ellis', 'Ellis', '🦖', '#3fa7ff'), kid('g', 'Grandma Rosalind', '🌻', '#2ec27e')], events: [] };

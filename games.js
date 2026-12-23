@@ -131,7 +131,7 @@ export function createGames(ctx) {
    * "who's here" counts only those in the same group (each device's presence says game~group).
    */
   const ROOM_GAMES = {
-    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
+    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', rescue: 'rescueparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
     hide: 'hide', potato: 'potato', tower: 'tower', simon: 'simon', ispy: 'ispy', race: 'race',
   };
   const ROOM_RECORDS = new Set(Object.values(ROOM_GAMES));
@@ -235,6 +235,7 @@ export function createGames(ctx) {
         // Not one of this group's players (an old link on a shared iPad): pick again.
         if (!grp.members.includes(kid.id)) return (location.hash = kidHref(kid, `together/${grp.game}`));
         room = grp;
+        if (grp.game === 'rescue') return open(RESCUE, (g) => g(kid, { party: true }));
         if (grp.game === 'roll') {
           presence(kid, () => {}); // so the others see this group is busy in Roll Along (the lobby has its own)
           return open(ROLL, (g) => g(kid, { party: true, backHref: kidHref(kid, 'together') }));
@@ -291,13 +292,13 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
+  const NEW_GAMES = new Set(['game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
   // The menu's four groups: one is open at a time (remembered per player).
   const GROUPS = [
-    { id: 'action', emoji: '🚀', name: 'Action', rows: [['', ['roll', 'marble', 'fruithop', 'wobble', 'hoops', 'hockey', 'fishrace', 'tower', 'simon', 'potato', 'race']]] },
+    { id: 'action', emoji: '🚀', name: 'Action', rows: [['', ['roll', 'rescue', 'marble', 'fruithop', 'wobble', 'hoops', 'hockey', 'fishrace', 'tower', 'simon', 'potato', 'race']]] },
     { id: 'make', emoji: '🎨', name: 'Make & care', rows: [['', ['marble', 'garden', 'tank', 'dressup', 'monsters', 'copy']]] },
     { id: 'puzzles', emoji: '🧩', name: 'Puzzles', rows: [['', ['paths', 'pipes', 'island', 'draw', 'ispy', 'fishhunt', 'memory', 'spot', 'hide', 'four', 'ttt']]] },
     { id: 'learn', emoji: '🔢', name: 'Numbers & letters', rows: [['Numbers', ['count', 'fill', 'more', 'pop', 'add']], ['Letters', ['letter', 'sound', 'words']]] },
@@ -528,6 +529,7 @@ export function createGames(ctx) {
     hockey: { name: 'Air hockey', emoji: '🏒', run: (kid) => open(HOCKEY, (g) => g(kid)) },
     hoops: { name: 'Hoops', emoji: '🏀', run: (kid) => openTogether(kid, 'soloHoops') },
     wobble: { name: 'Wobble Bridge', emoji: '🌉', run: (kid) => open(WOBBLE, (g) => g(kid)) },
+    rescue: { name: 'Rescue Team', emoji: '🚒', run: (kid) => open(RESCUE, (g) => g(kid)) },
     marble: { name: 'Marble Run', emoji: '🔮', run: (kid) => open(MARBLE, (g) => g(kid)) },
     paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => open(PUZZLES, (g) => g.colorPaths(kid)) },
     pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => open(PUZZLES, (g) => g.pipeSpin(kid)) },
@@ -747,7 +749,7 @@ export function createGames(ctx) {
   }
   // Which together game is on screen ('island', 'draw', …), or 'menu' for the Play together menu.
   const TOGETHER_GAMES = {
-    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
+    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], rescue: ['🚒', 'Rescue Team'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
     island: ['🏝️', 'Treasure Island'], monsters: ['👾', 'Monster swap'], memory: ['🃏', 'Memory match'], spot: ['👀', 'Find the match'], pong: ['🏓', 'Pass the ball'], hockey: ['🏒', 'Air hockey'], shootout: ['⚽', 'Soccer shootout'], hoops: ['🏀', 'Hoops'],
     fill: ['🫙', 'Fill the jar'], ttt: ['#️⃣', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
     potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🐟', 'Fish race'],
@@ -939,6 +941,8 @@ export function createGames(ctx) {
       ${callRow(kid)}
       <a class="fun-tile together-tile" href="${kidHref(kid, 'together/roll')}"><span class="fun-emoji">🟠</span>
         <span><b>Roll Along together</b><small>Race on the same track, or hunt for stars as a team</small></span></a>
+      <a class="fun-tile together-tile${isNew(kid, 'together/rescue') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/rescue')}"><span class="fun-emoji">🚒</span>
+        <span><b>Rescue Team</b><small>One rolls the ball, one opens the way. Bring the lost friends home!</small></span></a>
       <div class="fun-tiles big">
         <a class="fun-tile${isNew(kid, 'together/draw') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/draw')}"><span class="fun-emoji">🖍️</span><span>Draw &amp; guess</span></a>
         <a class="fun-tile${isNew(kid, 'together/four') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/four')}"><span class="fun-emoji">${FOUR_ICON}</span><span>Four in a row<small class="turn-badge" data-badge="four"></small></span></a>
@@ -1144,6 +1148,11 @@ export function createGames(ctx) {
 
   // Wobble Bridge (wobble.js), Color Paths and Pipe Spin (puzzles.js): on this iPad only.
   const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  // Rescue Team: one rolls, the other opens the way (rescue.js, on Roll Along's screen).
+  const RESCUE = once(async () => {
+    const [roll, { rescueGame }] = await Promise.all([ROLL(), import('./rescue.js')]);
+    return rescueGame({ roll, live: roomLive, device, esc, say, chime, celebrate, others: roomOthers, onCleanup: (fn) => cur?.cleanup.push(fn), backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play') });
+  });
   const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
 
