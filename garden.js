@@ -64,7 +64,7 @@ export const thirsty = (p, now = Date.now()) => stageOf(p, now) < 3 && item(p?.t
 const hasFruit = (p, now = Date.now()) => item(p?.t)?.fruit && stageOf(p, now) === 3 && now - (p.picked || 0) >= FRUIT_MS;
 
 export function gardenGame(k) {
-  const { app, live, esc, say, chime, celebrate, later, every, listen, onCleanup, kidById } = k;
+  const { app, live, esc, say, chime, celebrate, later, every, listen, onCleanup, kidById, hero, kids } = k;
 
   return function garden(kid, shell) {
     app.innerHTML = shell(
@@ -73,7 +73,7 @@ export function gardenGame(k) {
       `<div class="gd-top"></div>
       <div class="gd-tools"></div>
       <div class="gd-picker"></div>
-      <div class="gd-wrap"><div class="gd-grid"></div><div class="gd-visitors"></div></div>
+      <div class="gd-wrap"><div class="gd-grid"></div><div class="gd-visitors"></div><div class="gd-folk"></div></div>
       <div class="gd-log"></div>`
     );
     let rec = {};
@@ -84,6 +84,18 @@ export function gardenGame(k) {
     const name = (p) => (p.id === kid.id ? 'You' : p.name);
     const stop = live.watch('garden', (r) => ((rec = r || {}), paint()), () => paint());
     onCleanup(stop);
+    // Everyone's characters visit; mine hops to whatever I tap.
+    const folk = app.querySelector('.gd-folk');
+    folk.innerHTML = [kid, ...kids().filter((p) => p.id !== kid.id && hero.of(p.id).kind !== 'emoji').slice(0, 4)]
+      .map((p, i) => `<span class="gd-hero${i ? '' : ' me'}" style="left:${i ? 97 - i * 11 : 7}%;top:100%"><i>${hero.svg(p.id)}</i></span>`).join('');
+    function walkTo(plot) {
+      const el = folk.querySelector('.me');
+      el.style.left = `${((plot.offsetLeft + plot.offsetWidth * 0.5) / folk.offsetWidth) * 100}%`;
+      el.style.top = `${((plot.offsetTop + plot.offsetHeight * 1.12) / folk.offsetHeight) * 100}%`;
+      el.classList.remove('hopping');
+      void el.offsetWidth;
+      el.classList.add('hopping');
+    }
     every(paint, 30000); // plants grow while you watch
 
     const TOOLS = [
@@ -263,6 +275,7 @@ export function gardenGame(k) {
         return say(item(deco).name);
       }
       const pl = e.target.closest('[data-plot]');
+      if (pl) walkTo(pl);
       if (pl) tap(pl.dataset.plot);
     });
   };

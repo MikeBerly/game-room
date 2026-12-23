@@ -189,6 +189,7 @@ export const FRUITS = [
   { em: '🥑', name: 'Avocado', need: 360 }, { em: '🍐', name: 'Pear', need: 450 }, { em: '🍅', name: 'Tomato', need: 550 },
 ];
 export const RUNNERS = [
+  { id: 'me', name: 'Me!', about: 'My character', pitch: 1.1 },
   { id: 'pip', name: 'Pip', about: 'Orchard kid', pitch: 1 },
   { id: 'kiwi', name: 'Captain Kiwi', about: 'Flying goggles', pitch: 1.25, need: 40 },
   { id: 'sprout', name: 'Sprout', about: 'A walking acorn', pitch: 1.12, need: 120 },
@@ -400,8 +401,11 @@ function rocky(g, o) {
   leg(la[1], false);
 }
 
-const DRAW = { pip, kiwi, sprout, bea, rocky };
-const HEAD = { pip: [3, -128], kiwi: [28, -100], sprout: [3, -104], bea: [20, -108], rocky: [17, -112] };
+// the player's own character (hero.js): it hops along, rocking from side to side
+let drawMe = null;
+const me = (g, o) => drawMe?.(g, 0, -Math.abs(Math.sin(o.ph || 0)) * (o.air ? 0 : 9), 128, o.air ? 0.12 : Math.sin(o.ph || 0) * 0.13);
+const DRAW = { me, pip, kiwi, sprout, bea, rocky };
+const HEAD = { me: [3, -118], pip: [3, -128], kiwi: [28, -100], sprout: [3, -104], bea: [20, -108], rocky: [17, -112] };
 /** Draws a runner with their feet at (x, y), `size` pixels tall. */
 export function drawRunner(g, id, x, y, size, o) {
   g.save();
@@ -425,12 +429,13 @@ function drawThumb(cv, id) {
 /* ---------- the game ---------- */
 const COIN = '<i class="hop-coin"></i>';
 export function hopGame(k) {
-  const { app, say, onCleanup, soloShell, playHref, live, device, others = () => [], esc = (s) => String(s) } = k;
+  const { app, say, onCleanup, soloShell, playHref, live, device, others = () => [], esc = (s) => String(s), hero = null } = k;
 
   return function hop(kid) {
     /* ---------- saved on this iPad (through store.js), backed up to Firebase ---------- */
     const KEY = `hop.${kid.id}`;
     // (berries = coins: the name stayed so saved progress carries over)
+    drawMe = hero && ((g, ...at) => hero.draw(g, kid.id, ...at));
     // { best: {easy, fast}, berries, far, runs, runner, basket: [emoji], ow: 'cartoon'|'mine', owData, mode, mute, picked }
     const saved = Object.assign({ best: {}, berries: 0, far: 0, runs: 0, runner: 'pip', ow: 'cartoon', owData: null, mode: 'easy', mute: false }, device.get(KEY) || {});
     if (saved.picked == null) saved.picked = saved.runs > 0;
@@ -1049,7 +1054,7 @@ export function hopGame(k) {
       $('berries').innerHTML = `${COIN} ${run.berries}`;
       $('mute').textContent = saved.mute ? '🔇' : '🔊';
     }
-    const runnerOf = (id) => RUNNERS.find((r) => r.id === id) || RUNNERS[0];
+    const runnerOf = (id) => RUNNERS.find((r) => r.id === id) || RUNNERS[1];
     function nextUnlock() {
       return [...RUNNERS, ...FRUITS].filter((it) => it.need && saved.berries < it.need).sort((a, b) => a.need - b.need)[0];
     }
@@ -1058,6 +1063,7 @@ export function hopGame(k) {
       const r = runnerOf(saved.runner);
       $('mine').innerHTML = `<canvas class="hop-thumb"></canvas><span><b>🎨 ${esc(r.name)}</b><small>${saved.basket.join('')} · ${saved.ow === 'mine' ? '🎤 My Ow!' : 'Runners, fruit & Ow!'}</small></span>`;
       drawThumb($('mine').querySelector('canvas'), r.id);
+      if (r.id === 'me') hero?.ready(kid.id).then(() => { const c = $('mine')?.querySelector('canvas'); if (c && saved.runner === 'me') drawThumb(c, 'me'); });
       $('modes').innerHTML = Object.values(MODES).map((m) => `<button class="roll-level" aria-pressed="${saved.mode === m.id}" data-mode="${m.id}">${m.em} ${m.name}</button>`).join('');
       const mine = saved.best[saved.mode];
       const sib = Object.values(sibs).filter((s) => s.best?.[saved.mode]).map((s) => `${esc(s.name)} ${s.best[saved.mode]} m`);
@@ -1084,6 +1090,7 @@ export function hopGame(k) {
         ? `<button class="hop-runner" aria-pressed="${saved.runner === r.id}" data-runner="${r.id}"><canvas class="hop-thumb"></canvas><b>${esc(r.name)}</b><small>${esc(r.about)}</small></button>`
         : `<button class="hop-runner locked" data-lock="${r.id}"><span class="hop-locked-thumb"><canvas class="hop-thumb"></canvas><i>🔒</i></span><b>${esc(r.name)}</b><small>${COIN} ${r.need}</small></button>`).join('');
       root.querySelectorAll('[data-runner], [data-lock]').forEach((b) => drawThumb(b.querySelector('canvas'), b.dataset.runner || b.dataset.lock));
+      hero?.ready(kid.id).then(() => { const c = root.querySelector('[data-runner="me"] canvas'); if (c) drawThumb(c, 'me'); });
       $('fruits').innerHTML = FRUITS.map((f) => isOpen(f)
         ? `<button class="roll-opt" aria-label="${f.name}" aria-pressed="${saved.basket.includes(f.em)}" data-fruit="${f.em}">${f.em}</button>`
         : `<button class="roll-opt locked" aria-label="${f.name}, locked" data-flock="${f.em}"><span class="hop-faded">${f.em}</span><small>${COIN}${f.need}</small></button>`).join('');

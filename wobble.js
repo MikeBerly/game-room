@@ -23,8 +23,6 @@
  *
  * Positions along the plank (u) go from 0 (left end) to 1 (right end); f is where the post is.
  */
-import { personSVG } from './dressup.js';
-import { monsterSVG } from './monsters.js';
 
 const THINGS = {
   basket: { em: '🧺', m: 1, name: 'basket' },
@@ -112,7 +110,7 @@ const between = ([a, b]) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function wobbleGame(k) {
-  const { app, esc, say, chime, celebrate, device, live, onCleanup, soloShell } = k;
+  const { app, esc, say, chime, celebrate, device, onCleanup, soloShell, hero } = k;
 
   return function wobble(kid) {
     const KEY = `wobble.${kid.id}`;
@@ -127,33 +125,16 @@ export function wobbleGame(k) {
     const after = (fn, ms) => timers.push(setTimeout(fn, ms));
 
     /* ---------- your character ---------- */
-    const dress = () => device.get(`dressup.${kid.id}`) || {};
-    function heroSVG(hero) {
-      if (hero?.kind === 'person') return personSVG({ ...hero.look, bg: 'none' }).replace('viewBox="0 0 300 400"', 'viewBox="55 10 190 372" preserveAspectRatio="xMidYMax meet"');
-      if (hero?.kind === 'monster') return monsterSVG(hero.look, 'idle').replace('viewBox="-10 -20 220 250"', 'viewBox="-10 -20 220 236" preserveAspectRatio="xMidYMax meet"');
-      return `<span class="wb-emoji">${esc(kid.avatar || '🙂')}</span>`;
-    }
-    const sameHero = (a, b) => JSON.stringify(a || { kind: 'emoji' }) === JSON.stringify(b || { kind: 'emoji' });
+    // (picked for every game at once: see hero.js)
+    const heroArt = () => hero.svg(kid.id);
 
     /* ---------- the menu ---------- */
-    let zoo = null;
     let customOpen = false; // hats, planks and places are tucked away until asked for
     function menu() {
       cancelAnimationFrame(raf);
       const s = saved();
-      const hero = s.hero || { kind: 'emoji' };
       const scene = SCENES[s.scene] ? s.scene : 'auto';
       const stars = starCount(s);
-      const d = dress();
-      const choices = [{ kind: 'emoji' }];
-      if (d.me) choices.push({ kind: 'person', look: d.me, label: 'Me!' });
-      (d.wardrobe || []).forEach((w) => choices.push({ kind: 'person', look: w }));
-      const mine = (m) => (m.by || []).includes(kid.id);
-      Object.values(zoo || {})
-        .filter((m) => m && m.p)
-        .sort((a, b) => mine(b) - mine(a) || (b.at || 0) - (a.at || 0))
-        .slice(0, 16)
-        .forEach((m) => choices.push({ kind: 'monster', look: m.p, label: m.n }));
       const opened = (i) => i === 0 || (s.stars[i - 1] || 0) > 0;
       const todo = LEVELS.findIndex((_, i) => !s.stars[i]); // the next level they haven't finished
       const upNext = todo < 0 ? LEVELS.length - 1 : todo;
@@ -167,15 +148,11 @@ export function wobbleGame(k) {
         TITLE,
 `<p class="dg-say">Keep the bridge level! Drag things onto the plank, or walk with ⬅️ ➡️.</p>
         <div class="start-row">
-          <button class="big-play" data-lv="${upNext}"><span class="wb-pick-art">${heroSVG(hero)}</span><span><b>▶️ Play</b><small>${LEVELS[upNext].em} ${upNext + 1}. ${LEVELS[upNext].name}</small></span></button>
+          <button class="big-play" data-lv="${upNext}"><span class="wb-pick-art">${heroArt()}</span><span><b>▶️ Play</b><small>${LEVELS[upNext].em} ${upNext + 1}. ${LEVELS[upNext].name}</small></span></button>
           <button class="btn ghost" data-custom>🎩 ${customOpen ? 'Close' : 'Change my look'}</button>
         </div>
         ${customOpen ? `<div class="panel-soft">
-        <h3>Who's on the bridge?</h3>
-        <div class="wb-heroes">${choices
-          .map((c, i) => `<button class="wb-pick${sameHero(c, hero) ? ' on' : ''}" data-hero="${i}"><span class="wb-pick-art">${heroSVG(c)}</span>${c.label ? `<small>${esc(c.label)}</small>` : ''}</button>`)
-          .join('')}</div>
-        ${d.me || d.wardrobe?.length ? '' : `<p class="dg-say small">Make yourself in 👗 Dress up, or a monster in 👾 Monster Maker, and they'll show up here!</p>`}
+        <a class="btn ghost" href="${k.heroHref(kid)}">🌟 Change my character</a>
         <h3>Hats and planks <small class="wb-total">⭐ ${stars} of ${MAX_STARS}</small></h3>
         <div class="wb-unlocks">${HATS.map(([id, em, need]) =>
           stars >= need
@@ -212,13 +189,6 @@ export function wobbleGame(k) {
           chime([587.33]);
           return menu();
         }
-        const h = e.target.closest('[data-hero]');
-        if (h) {
-          const c = choices[Number(h.dataset.hero)];
-          save({ hero: { kind: c.kind, look: c.look } });
-          chime([659.25]);
-          return menu();
-        }
         const hat = e.target.closest('[data-hat]');
         if (hat) {
           save({ hat: hat.dataset.hat });
@@ -240,23 +210,6 @@ export function wobbleGame(k) {
         if (lv && !lv.disabled) play(lv.dataset.lv === 'endless' ? 'endless' : Number(lv.dataset.lv));
       };
     }
-    // The Monster Zoo is shared in the Game Club: read it once (then stop listening).
-    if (live) {
-      let stop = null;
-      let first = true;
-      stop = live.watch(
-        'monsterzoo',
-        (r) => {
-          zoo = r || {};
-          if (first && Object.keys(zoo).length && app.querySelector('.start-row')) menu();
-          first = false;
-          if (stop) stop(), (stop = () => {});
-        },
-        () => {}
-      );
-      onCleanup(() => stop?.());
-    }
-
     /* ---------- the game ---------- */
     function play(lv) {
       cancelAnimationFrame(raf);
@@ -264,7 +217,6 @@ export function wobbleGame(k) {
       const s = saved();
       const world = endless ? 0 : Math.floor(lv / PER_WORLD);
       const scene = SCENES[s.scene] || SCENES[WORLDS[world].scene];
-      const hero = s.hero || { kind: 'emoji' };
       let L = endless ? LEVELS[RAMP[0]] : LEVELS[lv];
       const delivering = !endless && !!L.deliver;
       const postAt = (t) => clamp(0.5 + (L.off || 0) + (L.slide ? L.slide[0] * Math.sin((2 * Math.PI * t) / L.slide[1]) : 0), 0.3, 0.7);
@@ -279,7 +231,7 @@ export function wobbleGame(k) {
           <div class="wb-post"></div>
           <div class="wb-plank">
             <div class="wb-board plank-${esc(s.plank || 'wood')}"></div>
-            <div class="wb-hero kind-${hero.kind || 'emoji'}" data-hero>${heroSVG(hero)}${s.hat ? `<span class="wb-hat">${esc(s.hat)}</span>` : ''}<span class="wb-carry" data-carry hidden>🎁</span></div>
+            <div class="wb-hero kind-${hero.of(kid.id).kind}" data-hero>${heroArt()}${s.hat ? `<span class="wb-hat">${esc(s.hat)}</span>` : ''}<span class="wb-carry" data-carry hidden>🎁</span></div>
           </div>
           <div class="wb-fx" data-fx></div>
           <div class="wb-over" data-over hidden></div>

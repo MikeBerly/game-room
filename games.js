@@ -16,6 +16,7 @@ import { device } from './store.js';
 import { FOUR_ICON } from './icons.js';
 import { say, hush } from './speech.js';
 import { createProgress } from './progress.js';
+import { useDevice, heroOf, heroSVG, heroScreen, shareHero, heardHeroes, drawHero, heroReady } from './hero.js';
 
 const ROUND = 5; // questions per game
 const PRESENCE_MS = 35000; // a sibling counts as "here" if seen this recently (pings come every 10-20 s)
@@ -282,7 +283,12 @@ export function createGames(ctx) {
     { id: 'puzzles', emoji: '🧩', name: 'Puzzles', rows: [['', ['paths', 'pipes', 'island', 'draw', 'ispy', 'fishhunt', 'memory', 'spot', 'hide', 'four', 'ttt']]] },
     { id: 'learn', emoji: '🔢', name: 'Numbers & letters', rows: [['Numbers', ['count', 'next', 'fill', 'more', 'pop', 'add']], ['Letters', ['letter', 'sound', 'words', 'spell', 'read']]] },
   ];
+  // Each player's character (hero.js), for the games that draw it.
+  const hero = { of: heroOf, draw: (g, id, ...at) => drawHero(g, heroOf(id), kidById(id)?.avatar, ...at), svg: (id) => heroSVG(heroOf(id), esc(kidById(id)?.avatar || '🙂')), ready: (id) => heroReady(heroOf(id)) };
+  useDevice(device);
+  const heroPick = heroScreen({ app, esc, say, chime, celebrate, live, listen: (fn) => listen(fn), onCleanup: (fn) => cur?.cleanup.push(fn), soloShell, href: (kid, to) => kidHref(kid, to) });
   function menu(kid) {
+    shareHero(kid.id, live);
     const tile = (id) => `<a class="fun-tile${isNew(kid, `game/${id}`) ? ' new-tile' : ''}" href="${kidHref(kid, `game/${id}`)}"><span class="fun-emoji">${GAMES[id].emoji}</span><span>${GAMES[id].name}</span></a>`;
     const tiles = (ids) => `<div class="fun-tiles">${ids.map(tile).join('')}</div>`;
     let open = GROUPS.find((g) => g.id === device.get(`group.${kid.id}`)) || GROUPS[0];
@@ -297,7 +303,8 @@ export function createGames(ctx) {
       `${esc(kid.avatar)} ${esc(kid.name)}`,
       '#/',
       'Players',
-      `${mine.length ? `<h2 class="fun-h">💛 My favourites</h2><div class="faves">${tiles(mine)}</div>` : ''}
+      `<div class="me-row"><a class="me-card" href="${kidHref(kid, 'game/hero')}" aria-label="My character">${hero.svg(kid.id)}<small>Change me</small></a><div class="me-side">
+      ${mine.length ? `<h2 class="fun-h">💛 My favourites</h2><div class="faves">${tiles(mine)}</div>` : ''}
       ${
         canTogether(kid)
           ? `<a class="fun-tile together-tile" href="${kidHref(kid, 'together')}"><span class="fun-emoji">🤝</span>
@@ -306,6 +313,7 @@ export function createGames(ctx) {
               }</small></span></a>`
           : ''
       }
+      </div></div>
       <div class="menu-groups">${group()}</div>
       <a class="menu-more" href="${kidHref(kid, 'game/trophies')}">🏆 Weekly challenge and trophies</a>`
     );
@@ -387,6 +395,7 @@ export function createGames(ctx) {
     marble: { name: 'Marble Run', emoji: '🔮', run: (kid) => open(MARBLE, (g) => g(kid)) },
     paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => open(PUZZLES, (g) => g.colorPaths(kid)) },
     pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => open(PUZZLES, (g) => g.pipeSpin(kid)) },
+    hero: { name: 'My character', emoji: '🌟', run: (kid) => heroPick(kid) },
     garden: { name: 'Our garden', emoji: '🌷', run: (kid) => open(GARDEN, (g) => g(kid, soloShell)) },
     trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => open(TROPHY, (g) => g.screen(kid, soloShell)) },
     copy: { name: 'Copy my picture', emoji: '🎨', run: (kid) => openTogether(kid, 'soloCopy') },
@@ -773,11 +782,12 @@ export function createGames(ctx) {
   const report = (...a) => TROPHY().then((t) => t.report(...a)).catch(() => {});
 
   // Our garden: one garden for the whole Game Club (garden.js).
-  const GARDEN = once(async () => (await import('./garden.js')).gardenGame({ app, live, esc, say, chime, celebrate, later, every, listen, onCleanup: (fn) => cur?.cleanup.push(fn), kidById }));
+  const GARDEN = once(async () => (await import('./garden.js')).gardenGame({ app, live, esc, say, chime, celebrate, later, every, listen, onCleanup: (fn) => cur?.cleanup.push(fn), kidById, hero, kids: () => ctx.data().kids }));
 
   // Roll Along: roll a ball along a sky track without falling off (roll.js).
   const ROLL = once(async () => (await import('./roll.js')).rollGame({
     report,
+    hero,
     app,
     say,
     esc,
@@ -792,6 +802,7 @@ export function createGames(ctx) {
   // Fruit Hop: a runner who jumps over fruit (hop.js).
   const HOP = once(async () => (await import('./hop.js')).hopGame({
     report,
+    hero,
     app,
     say,
     esc,
@@ -817,7 +828,7 @@ export function createGames(ctx) {
   }));
 
   // Wobble Bridge (wobble.js), Color Paths and Pipe Spin (puzzles.js): on this iPad only.
-  const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, hero, heroHref: (kid) => kidHref(kid, 'game/hero'), esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   // Rescue Team: one rolls, the other opens the way (rescue.js, on Roll Along's screen).
   const RESCUE = once(async () => {
     const [roll, { rescueGame }] = await Promise.all([ROLL(), import('./rescue.js')]);
@@ -826,7 +837,7 @@ export function createGames(ctx) {
   const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
 
-  const DRESSUP = once(async () => (await import('./dressup.js')).dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell }));
+  const DRESSUP = once(async () => (await import('./dressup.js')).dressUpGame({ app, device, esc, say, chime, celebrate, listen, soloShell }));
 
   const TOGETHER = once(async () => (await import('./together.js')).togetherGames({
     report,
@@ -986,6 +997,7 @@ export function createGames(ctx) {
 
   function start() {
     if (!live) return;
+    live.watch('heroes', heardHeroes, () => {});
     watchTurns();
     live.watch(
       'invites',

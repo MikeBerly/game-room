@@ -67,6 +67,7 @@ const PARTS = {
   paths: { ...own('paths'), join: joinPuzzle, write: writePuzzle('paths') },
   pipes: { ...own('pipes'), join: joinPuzzle, write: writePuzzle('pipes') },
   rescue: { ...own('rescue'), join: each(max) },
+  hero: { ...own('hero'), join: newest }, // My character: the last one picked
   marble: {
     ...own('marble'), // puzzles (1 + stars) and saved machines
     join: (a, b) => ({ done: each(max)(a?.done, b?.done), builds: each(newest)(a?.builds, b?.builds), skin: first(a?.skin, b?.skin) ?? '' }),
