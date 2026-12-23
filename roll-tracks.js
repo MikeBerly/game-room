@@ -576,7 +576,7 @@ Object.assign(CHUNKS, {
 
 /** Joins chunks into one track, with a small rest pad and a checkpoint before each chunk. */
 export function chain(list) {
-  const out = { pieces: [rect(-3, 0, 6, 8)], stars: [], air: [], gems: [], checks: [[0, 2.5]], springs: [], bumpers: [], portals: [], buttons: [], winds: [], boosts: [], movers: [], route: [] };
+  const out = { pieces: [rect(-3, 0, 6, 8)], stars: [], air: [], gems: [], checks: [[0, 2.5]], springs: [], bumpers: [], portals: [], buttons: [], ctl: [], winds: [], boosts: [], movers: [], route: [] };
   let x = 0, y = 8, z = 0, sw = 0;
   const up = (q) => (z || q.length > 2 ? [q[0], q[1], +((q[2] || 0) + z).toFixed(2)] : q);
   const lift = (c) => {
@@ -601,7 +601,7 @@ export function chain(list) {
     if (c.gems) c.gems = c.gems.map((g) => up([...g.slice(0, 2), g[2] || 0]));
     if (c.chest) out.chest = up([...c.chest.slice(0, 2), c.chest[2] || 0]);
     sw += c.sw || 0;
-    for (const k of ['pieces', 'stars', 'air', 'gems', 'springs', 'bumpers', 'portals', 'buttons', 'winds', 'boosts', 'movers']) if (c[k]) out[k].push(...c[k]);
+    for (const k of ['pieces', 'stars', 'air', 'gems', 'springs', 'bumpers', 'portals', 'buttons', 'ctl', 'winds', 'boosts', 'movers']) if (c[k]) out[k].push(...c[k]);
     out.route.push(...c.route);
     [x, y] = c.exit;
     z = +(z + (c.dz || 0)).toFixed(2);
@@ -611,6 +611,7 @@ export function chain(list) {
   out.finish = +(y + 5).toFixed(2);
   out.stars = out.stars.map(([a, b, ...h]) => [+a.toFixed(2), +b.toFixed(2), ...h]);
   if (!out.gems.length) delete out.gems;
+  if (!out.ctl.length) delete out.ctl; // (what the helper can press, in Rescue Team)
   return out;
 }
 

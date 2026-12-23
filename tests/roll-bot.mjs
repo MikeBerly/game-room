@@ -28,6 +28,7 @@ export function play(def, { maxT = 600, verbose = false } = {}) {
     let tx = q.x, ty = q.y;
     if (q.on != null) { const p = tr.movers[q.on]; tx += p.ox; ty += p.oy; }
     const dx = tx - b.x, dy = ty - b.y, d = Math.hypot(dx, dy), rad = q.r ?? 0.7;
+    if (q.sw && d < rad) run.sw[q.sw[0]] = q.sw[1]; // Rescue Team: what the helper presses once the ball is there
     const ready = !q.wait || waitOk(run, tr, q.wait), before = Array.isArray(q.wait); // old-style waits: wait before setting off
     if (d < rad && (ready || before) && !b.air && !b.falling) { i++; continue; }
     let vx, vy;

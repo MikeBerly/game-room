@@ -149,7 +149,7 @@ function isSolid(run, p) {
   if (p.gate && !run.keys.has(p.gate)) return false;
   if (p.sw && !!run.sw[p.sw.id] !== p.sw.on) return false;
   if (p.blink && blinkLeft(run, p) < 0) return false;
-  if (p.m?.sw && p.u < 0.97) return false; // a bridge still rising up from below
+  if (p.m?.sw && !p.m.solid && p.u < 0.97) return false; // a bridge still rising up from below
   return true;
 }
 
@@ -231,7 +231,7 @@ export function newRun(track) {
   for (const p of track.crumbles) { p.touch = null; p.gone = null; }
   for (const p of track.spinners) p.ang = 0;
   for (const q of track.buttons) q.down = false;
-  for (const p of track.movers) { p.u = 0; p.oz = 0; p.ox = 0; p.oy = 0; p.offAt = 0; }
+  for (const p of track.movers) { p.u = p.m.flip ? 1 : 0; p.oz = p.m.flip ? p.m.az : 0; p.ox = 0; p.oy = 0; p.offAt = 0; }
   return run;
 }
 function respawn(run) {
@@ -242,7 +242,7 @@ function respawn(run) {
   run.sw = { ...run.swAt };
   for (const p of run.track.crumbles) { p.touch = null; p.gone = null; }
   for (const q of run.track.buttons) q.down = false;
-  for (const p of run.track.movers) if (p.m.sw) p.u = run.sw[p.m.sw] ? 1 : 0; else if (p.m.ride) p.u = 0;
+  for (const p of run.track.movers) if (p.m.sw) p.u = !!run.sw[p.m.sw] !== !!p.m.flip ? 1 : 0; else if (p.m.ride) p.u = 0;
 }
 /** The piece under (x, y), or null. On hilly tracks: the highest one whose surface is no more than a small step
  *  above `top`, and run.sz is set to its height there. */
@@ -293,7 +293,7 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
     let s;
     if (m.sw) {
       // a bridge that rises when its button is pressed (and sinks when pressed again)
-      const want = run.sw[m.sw] ? 1 : 0;
+      const want = !!run.sw[m.sw] !== !!m.flip ? 1 : 0; // (flip: up until it's pressed)
       p.u += Math.max(-dt / m.p, Math.min(dt / m.p, want - p.u));
       s = ease(p.u);
     } else if (m.ride) {
@@ -472,6 +472,7 @@ export function rollGame(k) {
   // opts.party: open "Roll together" (opts.backHref: where ‹ goes)
   return function roll(kid, opts = {}) {
     const backHref = opts.backHref || playHref(kid);
+    const RS = opts.rescue; // Rescue Team (rescue.js) rolls its own tracks on this screen
     const KEY = `stickerBoard.roll.${kid.id}`;
     const load = () => {
       try {
@@ -569,7 +570,7 @@ export function rollGame(k) {
     }
     // Friends' best times (from their backups), for the record boards.
     const sibs = {};
-    if (live?.shared) {
+    if (live?.shared && !RS) {
       for (const o of others(kid)) {
         const stop = live.watch(`roll-${o.id}`, (rec) => {
           sibs[o.id] = { name: o.name, daily: rec?.daily, best: rec?.best || {} };
@@ -919,6 +920,10 @@ export function rollGame(k) {
     }
     const onEvent = (name) => {
       sfx[name]?.();
+      if (RS) {
+        if (name === 'finish') { state = 'won'; input.id = null; input.x = input.y = 0; sfx.win(); }
+        return RS.event(name, run);
+      }
       if (name === 'star' && pt.on) partyStar();
       if (name === 'star' || name === 'key' || name === 'gem' || name === 'chest') updateHud();
       if (name === 'key') say('The bridge is ready!');
@@ -1005,6 +1010,7 @@ export function rollGame(k) {
     const swColor = (id) => SWITCH_COLORS[(+String(id).replace(/\D/g, '') || 0) % SWITCH_COLORS.length];
     function lookOf(p) {
       if (p.sw) { const c = swColor(p.sw.id); return [c, shade(c, 1.12), shade(c, 0.7)]; }
+      if (p.m?.sw && RS) { const c = swColor(p.m.sw); return [c, shade(c, 1.12), shade(c, 0.7)]; }
       if (p.m) return LOOK.mover;
       if (p.spin) return LOOK.spin;
       if (p.blink) return LOOK.blink;
@@ -1456,7 +1462,8 @@ export function rollGame(k) {
       const air = new Set((def.air || []).map((a) => a.join()));
       def.stars.forEach((s, i) => { if (!run.got[i]) things.push({ y: s[1], draw: () => drawStar(s[0], s[1], i, track.starZ[i] + (air.has(s.join()) ? 1.6 : 0.75)) }); });
       (def.keys || []).forEach((kk, i) => { if (!run.keys.has(kk.id)) things.push({ y: kk.y, draw: () => drawKey(kk.x, kk.y, i) }); });
-      (def.gems || []).forEach((g, i) => { if (!run.gems[i]) things.push({ y: g[1], draw: () => drawEmoji('💎', g[0], g[1], track.gemZ[i] + 0.9, 1.1, i) }); });
+      if (RS) things.push(...RS.things(run, drawEmoji));
+      else (def.gems || []).forEach((g, i) => { if (!run.gems[i]) things.push({ y: g[1], draw: () => drawEmoji('💎', g[0], g[1], track.gemZ[i] + 0.9, 1.1, i) }); });
       if (def.chest && !run.chest) things.push({ y: def.chest[1], draw: () => drawEmoji('🎁', def.chest[0], def.chest[1], track.chestZ + 0.8, 1.5, 7, true) });
       if (run.started && state === 'play' && !pt.on) for (const gh of ghosts) {
         const gp = ghostAt(gh.g, run.time);
@@ -1553,6 +1560,7 @@ export function rollGame(k) {
     /* ---------- screens ---------- */
     const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
     function updateHud() {
+      if (RS) return RS.hud($, run);
       $('time').textContent = '⏱ ' + fmt(run.time);
       $('stars').textContent = `⭐ ${run.got.filter(Boolean).length}/${run.got.length}`;
       const ks = track.def.keys || [];
@@ -1689,7 +1697,7 @@ export function rollGame(k) {
       renderMenu();
       show($('menuScreen'), true);
     }
-    $('menu').onclick = toMenu;
+    $('menu').onclick = RS ? () => { show(hud, false); show(hintEl, false); RS.toMenu(); } : toMenu;
     $('toMenu').onclick = toMenu;
     const again = () => { audio(); mode === 'track' ? startTrack(ti) : mode === 'daily' ? startDaily() : startSurprise(true); };
     $('restart').onclick = again;
@@ -2153,8 +2161,9 @@ export function rollGame(k) {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       menuClock += dt;
-      if (run && (state === 'play' || state === 'won')) {
+      if (run && (state === 'play' || state === 'won' || state === 'watch')) {
         keyInput();
+        RS?.tick(run);
         for (let i = 0; i < 3; i++) {
           stepRun(run, input.x, input.y, dt / 3, onEvent);
           rotateSpots(run.ball.mx, run.ball.my);
@@ -2178,7 +2187,7 @@ export function rollGame(k) {
         c.x += c.vx * dt; c.y += c.vy * dt; c.a += c.va * dt;
         return c.y < H + 30;
       });
-      if (state === 'play') updateHud();
+      if (state === 'play' || state === 'watch') updateHud();
       if (pt.on) partyTick();
       draw();
       raf = requestAnimationFrame(frame);
@@ -2188,10 +2197,24 @@ export function rollGame(k) {
     onCleanup(() => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', vis); });
 
     // a track behind the menu, just for looks
-    track = buildTrack(TRACKS.find((t) => t.world === (world || 1)) || TRACKS[0]);
+    track = buildTrack(RS ? RS.first : TRACKS.find((t) => t.world === (world || 1)) || TRACKS[0]);
     run = newRun(track);
     spots = fib(spotCount());
-    renderMenu();
+    if (RS) {
+      show($('menuScreen'), false);
+      state = 'lobby';
+      RS.mount({
+        audio, sparkle, setState: (s) => { state = s; if (s === 'lobby') { show(hud, false); show(hintEl, false); } },
+        // drives: this screen rolls the ball. Otherwise it watches (rescue.js puts the ball where it is).
+        begin(def, drives) {
+          mode = 'rescue';
+          begin(def);
+          for (const n of ['time', 'stars', 'restart', 'ghostBtn']) show($(n), false);
+          show(hintEl, drives);
+          if (!drives) { state = 'watch'; run.state = 'watch'; }
+        },
+      }, root);
+    } else renderMenu();
     raf = requestAnimationFrame(frame);
   };
 }
