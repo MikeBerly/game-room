@@ -1,5 +1,5 @@
 // Opens every game on iPad-sized screens: it must draw, fit the width, and throw no errors.
-// SHOTS=folder also saves a picture of each.
+// SHOTS=folder also saves a picture of each. The two shapes are separate test files, so they run side by side.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -24,7 +24,7 @@ let site, browser;
 before(async () => ((site = await serve()), (browser = await chromium.launch())));
 after(async () => (await browser?.close(), site?.close()));
 
-for (const [shape, width, height] of [['landscape', 1080, 810], ['portrait', 810, 1080]])
+export const screens = (shape, width, height) =>
   test(shape, { concurrency: 4 }, async (t) => {
     await Promise.all(pages.map((p) => t.test(p || 'players', async () => {
       const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true });

@@ -1467,3 +1467,52 @@ button.wb-slot.on { border-color: var(--kid); box-shadow: 0 0 0 4px color-mix(in
 @media (orientation: portrait) {
   .rs-bar { left: 0; right: 0; top: auto; bottom: calc(env(safe-area-inset-bottom) + 90px); transform: none; flex-direction: row; justify-content: center; align-items: center; }
 }
+
+/* ---------- Number and letter games (learn.js) ---------- */
+.q-level { position: absolute; left: 24px; top: 8px; background: #fff; border: 3px solid var(--line); border-radius: 999px; padding: 6px 16px; font-size: 20px; font-weight: 800; }
+.fun.quiz .q-choices.two .q-choice { min-height: min(300px, 34vh); }
+.q-num { white-space: nowrap; }
+.q-item.gone { opacity: 0.25; position: relative; }
+.q-item.gone::after { content: '✕'; position: absolute; inset: 0; display: grid; place-items: center; color: #dc2626; font-weight: 900; font-size: 0.9em; }
+.q-boxes { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; max-width: 960px; }
+.q-box { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; align-content: start; background: #fff; border: 4px solid color-mix(in srgb, var(--kid) 45%, white); border-radius: 16px; padding: 8px; font-size: 31px; min-width: 212px; min-height: 80px; }
+.by5 .q-box { min-height: 0; font-size: 44px; min-width: 300px; }
+.q-box i, .q-at i, .q-size i, .q-many i { font-style: normal; line-height: 1.15; text-align: center; }
+.q-line { display: flex; flex-wrap: nowrap; gap: 12px; justify-content: center; }
+.q-line span { width: min(120px, 12.5vw); height: min(120px, 12.5vw); display: grid; place-items: center; background: #fff; border-radius: 24px; font-size: min(60px, 6.6vw); font-weight: 900; box-shadow: 0 4px 0 #0001; }
+.q-line .hole { background: color-mix(in srgb, var(--kid) 14%, white); border: 4px dashed var(--kid); color: var(--kid); }
+.q-side { display: flex; align-items: center; justify-content: center; gap: 40px; flex-wrap: nowrap; }
+.fun.quiz .q-side .q-pic { font-size: 150px; }
+.fun.quiz .q-side .q-word { font-size: min(110px, 12vw); white-space: nowrap; }
+.q-word u { text-decoration-thickness: 8px; opacity: 0.6; }
+.q-math { white-space: nowrap; }
+.fun.quiz .q-math { font-size: min(130px, 14vw); }
+.fun.quiz .q-choice .q-w { font-size: min(60px, 6.6vw); }
+.q-read { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 14px; max-width: 940px; }
+.q-read button { border: 0; background: #fff; color: var(--ink); border-radius: 18px; padding: 8px 18px; font: inherit; font-size: min(60px, 7.4vw); font-weight: 800; box-shadow: 0 4px 0 #0001; }
+.q-read button.heard { background: color-mix(in srgb, var(--kid) 20%, white); }
+.q-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.q-choices.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fun.quiz .q-choices.read .q-choice { min-height: 240px; }
+.q-many { display: flex; flex-wrap: wrap; justify-content: center; font-size: 72px; max-width: 180px; }
+.q-size { display: flex; align-items: flex-end; gap: 6px; font-size: 48px; }
+.q-size .big { font-size: min(128px, 14vw); }
+.q-at { display: flex; align-items: center; justify-content: center; font-size: 74px; white-space: nowrap; }
+.q-at.on { flex-direction: column; }
+.q-at.under { flex-direction: column-reverse; }
+.q-at.on i, .q-at.under i { line-height: 1; }
+.q-at .o { font-size: 1.25em; }
+.q-at.by { font-size: 60px; }
+.q-yes { font-size: 90px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.fun.quiz .q-yes b { font-size: 64px; }
+.q-grow { font-size: 40px; margin: 0; font-weight: 800; }
+.sp-slots { display: flex; justify-content: center; gap: 12px; }
+.sp-slots span { width: min(110px, 14vw); height: min(120px, 15vw); border-radius: 22px; border: 5px dashed color-mix(in srgb, var(--kid) 45%, white); background: #ffffff99; display: grid; place-items: center; font-size: min(80px, 10vw); font-weight: 900; }
+.sp-slots .in { border-style: solid; background: #fff; color: var(--kid); }
+.sp-slots .now { border-color: var(--kid); background: #fff; }
+.sp-slots.done span { border-color: var(--good); background: #dcfce7; color: var(--ink); animation: boing 0.5s; }
+.sp-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.sp-tile { width: min(112px, 13vw); height: min(112px, 13vw); border-radius: 26px; border: 0; background: var(--kid); color: #fff; font: inherit; font-size: min(70px, 9vw); font-weight: 900; line-height: 1; box-shadow: 0 7px 0 color-mix(in srgb, var(--kid) 65%, black); text-shadow: 0 2px 4px #0005; }
+.sp-tile:disabled { opacity: 0.15; }
+.sp-tile.hint { animation: boing 0.6s infinite; outline: 6px solid var(--gold); }
+.sp-tile.shake { animation: shake 0.35s; }
