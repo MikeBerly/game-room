@@ -441,6 +441,8 @@ export function hopGame(k) {
     if (saved.picked == null) saved.picked = saved.runs > 0;
     const isOpen = (it) => !it.need || saved.berries >= it.need;
     const fixPicks = () => {
+      // the first time a player with a character comes here, they run as themselves (unless they'd chosen a special runner)
+      if (hero && !saved.metMe && hero.of(kid.id).kind !== 'emoji') { if (saved.runner === 'pip') saved.runner = 'me'; saved.metMe = true; }
       if (!isOpen(RUNNERS.find((r) => r.id === saved.runner) || { need: 1e9 })) saved.runner = 'pip';
       saved.basket = (saved.basket || []).filter((em) => FRUITS.some((f) => f.em === em && isOpen(f)));
       if (saved.basket.length < 2) saved.basket = FRUITS.filter((f) => !f.need).map((f) => f.em);
