@@ -1404,3 +1404,42 @@ button.wb-slot.on { border-color: var(--kid); box-shadow: 0 0 0 4px color-mix(in
 .roll-side .roll-together-link { padding: 16px 20px; border-radius: 22px; }
 .panel-soft { background: #fff; border-radius: 28px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
 .panel-soft h3 { margin: 6px 0 0; font-size: 21px; }
+
+/* ---------- Marble Run ---------- */
+.mr { align-items: center; gap: 12px; max-width: none; }
+.mr-em { font-size: 56px; line-height: 1; }
+.big-play.mr-build { background: #6d28d9; box-shadow: 0 7px 0 #4c1d95; }
+.mr-levels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.mr-lv { border: 0; border-radius: 20px; min-height: 76px; background: color-mix(in srgb, var(--kid) 10%, white); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 4px 0 color-mix(in srgb, var(--kid) 30%, white); }
+.mr-lv b { font-size: 26px; }
+.mr-lv small { font-size: 15px; min-height: 18px; }
+.mr-lv.done { background: #dcfce7; box-shadow: 0 4px 0 #86efac; }
+.mr-lv:disabled { opacity: 0.5; }
+.mr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.mr-card { border: 0; border-radius: 22px; padding: 10px; background: color-mix(in srgb, var(--kid) 8%, white); color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 180px; }
+.mr-card canvas { width: 100%; height: 120px; background: linear-gradient(#dbeafe, #fdf2f8); border-radius: 14px; }
+.mr-card b { font-size: 18px; }
+.mr-card.new { justify-content: center; border: 4px dashed color-mix(in srgb, var(--kid) 40%, white); }
+.mr-card.new span { font-size: 48px; }
+.mr-skins { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.mr-skin { border: 4px solid transparent; border-radius: 22px; width: 110px; padding: 10px; background: color-mix(in srgb, var(--kid) 8%, white); color: var(--ink); text-align: center; }
+.mr-skin.on { border-color: var(--kid); }
+.mr-skin.locked { opacity: 0.5; }
+.mr-skin > span { display: block; font-size: 46px; line-height: 58px; height: 58px; }
+.mr-skin i { display: inline-block; width: 44px; height: 44px; border-radius: 50%; box-shadow: inset -5px -6px 0 #0002; margin-top: 7px; }
+.mr-skin small { font-weight: 700; font-size: 15px; }
+.mr-stage { position: relative; line-height: 0; }
+.mr-canvas { border-radius: 24px; box-shadow: 0 0 0 5px #fff, 0 8px 24px #0002; touch-action: none; }
+.mr-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #fffffff5; border-radius: 26px; padding: 18px 26px; font-size: 22px; font-weight: 800; line-height: 1.3; text-align: center; box-shadow: 0 10px 34px #0004; width: max-content; max-width: 88%; }
+.mr-msg[hidden] { display: none; }
+.mr-msg:not(:has(button)) { top: 24px; transform: translateX(-50%); pointer-events: none; }
+.mr-msg h2 { margin: 0; }
+.mr-msg p { margin: 8px 0; }
+.mr-got { font-size: 44px; }
+.mr-got .off { filter: grayscale(1); opacity: 0.35; }
+.mr-tray { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 84px; }
+.mr-piece { border: 0; border-radius: 18px; background: #fff; color: var(--ink); width: 78px; padding: 6px 2px; touch-action: none; box-shadow: 0 4px 0 #0001; user-select: none; -webkit-user-select: none; }
+.mr-piece canvas { width: 66px; height: 46px; pointer-events: none; }
+.mr-piece small { display: block; font-size: 12px; font-weight: 700; line-height: 1.1; }
+.mr-piece:disabled { opacity: 0.35; }
+.mr-buttons { justify-content: center; }
