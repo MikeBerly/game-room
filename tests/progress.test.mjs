@@ -1,0 +1,69 @@
+// The progress backup never loses anything, whichever iPad is ahead.
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { createProgress, joinAll, readAll, changes } from '../progress.js';
+
+const merge = (a, b) => {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' ? merge(out[k], v) : v;
+  return out;
+};
+function cloud() {
+  const recs = {}, subs = {};
+  let writes = 0;
+  return {
+    recs, writes: () => writes,
+    live: {
+      watch(n, cb) { (subs[n] ||= new Set()).add(cb); cb(recs[n] || {}); return () => subs[n].delete(cb); },
+      async update(n, f) { if (++writes > 50) throw new Error('iPads are writing back and forth'); recs[n] = merge(recs[n] || {}, f); subs[n]?.forEach((cb) => cb(recs[n])); },
+    },
+  };
+}
+const ipad = (start = {}) => {
+  const d = structuredClone(start);
+  return { d, get: (k) => (d[k] === undefined ? null : structuredClone(d[k])), set: (k, v) => (d[k] = structuredClone(v)) };
+};
+const A = {
+  levels: { s: { count: 3, words: 1 } }, 'wobble.s': { stars: { 0: 3, 1: 1 }, hat: 'top', best: 20 }, 'paths.s': { done: { '0-0': 'star', '0-1': 'done' } },
+  hoops: { s: { 'world.easy': 9, 'race.easy': 12 } }, togetherBest: { s: { tower: 14 } }, jarRace: { s: { 20: 9000 } },
+  'dressup.s': { me: { skin: 1 }, wardrobe: [{ skin: 2 }, { skin: 3 }] },
+};
+const B = {
+  levels: { s: { count: 2, add: 4 } }, 'wobble.s': { stars: { 1: 3, 2: 2 }, plank: 'gold' }, 'paths.s': { done: { '0-1': 'star' } },
+  hoops: { s: { 'world.easy': 7, 'race.easy': 5 } }, 'dressup.s': { me: { skin: 5 }, meAt: 50, wardrobe: [{ skin: 3 }, { skin: 4, at: 9 }] },
+};
+
+test('a new iPad gets everything back', () => {
+  const c = cloud(), a = ipad(A), fresh = ipad();
+  createProgress({ live: c.live, device: a }).sync('s');
+  createProgress({ live: c.live, device: fresh }).sync('s');
+  assert.deepEqual(readAll(fresh, 's'), readAll(a, 's'));
+});
+test('two iPads end up with the best of both, and then stay quiet', () => {
+  const c = cloud(), a = ipad(A), b = ipad(B);
+  const pa = createProgress({ live: c.live, device: a }), pb = createProgress({ live: c.live, device: b });
+  pa.sync('s'); pb.sync('s'); pa.sync('s');
+  for (const d of [a, b]) {
+    assert.deepEqual(d.d['wobble.s'].stars, { 0: 3, 1: 3, 2: 2 });
+    assert.deepEqual(d.d['paths.s'].done, { '0-0': 'star', '0-1': 'star' });
+    assert.equal(d.d.hoops.s['world.easy'], 7);
+    assert.equal(d.d.hoops.s['race.easy'], 12);
+    assert.equal(d.d['dressup.s'].me.skin, 5, 'the newest "me" wins');
+    assert.equal(d.d['dressup.s'].wardrobe.length, 3);
+  }
+  assert.equal(a.d['wobble.s'].hat, 'top');
+  assert.equal(b.d.levels.s.count, 2, 'an iPad keeps its own level');
+  const n = c.writes();
+  pa.sync('s'); pb.sync('s'); pa.sync('s');
+  assert.equal(c.writes(), n);
+});
+test('a stale empty copy never wipes the shared record', () => {
+  const next = joinAll({}, readAll(ipad({ levels: { s: { count: 2 } } }), 's'));
+  assert.deepEqual(changes({}, next), { levels: { count: 2 } });
+});
+test('other players are left alone', () => {
+  const c = cloud(), a = ipad({ levels: { s: { count: 3 }, e: { pop: 2 } } });
+  createProgress({ live: c.live, device: a }).sync('s');
+  assert.deepEqual(a.d.levels.e, { pop: 2 });
+  assert.equal(c.recs['progress-e'], undefined);
+});

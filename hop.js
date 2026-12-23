@@ -8,6 +8,8 @@
  * The run itself (newRun / step / botPress) has no drawing in it, so it can be tested on its own.
  */
 
+import { getAudio, freshAudio, audioMode } from './sound.js';
+
 /* ---------- the run ---------- */
 export const G = 42, JV = 14.5, DJ = 12.5; // gravity, jump, second jump (units: metres, seconds)
 export const HW = 0.28, PH = 1.05; // half the runner's width, and their height, for bumping
@@ -542,13 +544,9 @@ export function hopGame(k) {
     /* ---------- sound ---------- */
     const REC_MS = 4000, OW_MAX = 3.5, OW_LEVEL = 0.28, OW_BOOST = 18;
     let ac = null, owBuf = null, owLoading = null;
-    // iPad: "playback" keeps the game's sounds at full volume through the speaker (after using the microphone,
-    // Safari otherwise drops web sound to the quiet phone-call mode until the page is reloaded).
-    const audioMode = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch {} };
     const audio = () => {
       try {
-        if (!ac) { audioMode('playback'); ac = new (window.AudioContext || window.webkitAudioContext)(); }
-        ac.resume?.();
+        ac = getAudio();
       } catch {}
     };
     function tone(f, d = 0.12, type = 'sine', v = 0.14, to = 0, at = 0) {
@@ -671,7 +669,7 @@ export function hopGame(k) {
       best: () => [784, 988, 1319].forEach((f, i) => tone(f, 0.18, 'square', 0.05, 0, i * 0.08)),
       over: () => [523, 440, 349, 262].forEach((f, i) => tone(f, 0.28, 'triangle', 0.12, 0, 0.5 + i * 0.16)),
     };
-    onCleanup(() => { try { ac?.close(); } catch {} });
+    onCleanup(() => audioMode('playback'));
 
     /* ---------- recording your own "Ow!" ---------- */
     // Up to REC_MS of recording (tap the red button to stop sooner); the timer starts once the microphone is
@@ -718,9 +716,7 @@ export function hopGame(k) {
       recording = false;
       // back to full-volume speaker sound: a fresh audio player in "playback" mode
       audioMode('playback');
-      try { await ac?.close(); } catch {}
-      ac = null;
-      audio();
+      ac = await freshAudio();
       const blob = new Blob(parts, { type: mr.mimeType || type || 'audio/mp4' });
       const url = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.onerror = () => r(null); f.readAsDataURL(blob); });
       let got = null;

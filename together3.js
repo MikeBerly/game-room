@@ -15,6 +15,7 @@
  */
 
 import { device } from './store.js';
+import { FOUR_ICON } from './icons.js';
 
 const ROBOT = { id: 'robot', name: 'Robot', avatar: '🤖', color: '#94a3b8' };
 const ROBOT2 = { id: 'robot2', name: 'Robbie', avatar: '👾', color: '#a3a3c2' };
@@ -23,7 +24,6 @@ const isRobot = (id) => ROBOTS.some((r) => r.id === id);
 
 // Things to draw (word, picture). Simple things a young kid can draw and recognize.
 // The Four in a row picture (no emoji looks like the board). HTML: use it where markup is allowed.
-export const FOUR_ICON = '<svg class="four-icon" viewBox="0 0 46 40" aria-hidden="true"><rect x="3" y="4" width="40" height="32" rx="6" fill="#2563eb"/><circle cx="9.5" cy="11" r="3.6" fill="#dbeafe"/><circle cx="18.5" cy="11" r="3.6" fill="#dbeafe"/><circle cx="27.5" cy="11" r="3.6" fill="#ef4444"/><circle cx="36.5" cy="11" r="3.6" fill="#dbeafe"/><circle cx="9.5" cy="20" r="3.6" fill="#dbeafe"/><circle cx="18.5" cy="20" r="3.6" fill="#ef4444"/><circle cx="27.5" cy="20" r="3.6" fill="#facc15"/><circle cx="36.5" cy="20" r="3.6" fill="#dbeafe"/><circle cx="9.5" cy="29" r="3.6" fill="#ef4444"/><circle cx="18.5" cy="29" r="3.6" fill="#facc15"/><circle cx="27.5" cy="29" r="3.6" fill="#ef4444"/><circle cx="36.5" cy="29" r="3.6" fill="#facc15"/><rect x="1" y="35" width="44" height="4" rx="2" fill="#1e40af"/></svg>';
 
 export const DG_WORDS = [
   ['cat', '🐱'], ['dog', '🐶'], ['fish', '🐟'], ['sun', '☀️'], ['moon', '🌙'], ['star', '⭐'], ['tree', '🌳'], ['house', '🏠'],

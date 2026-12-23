@@ -1,0 +1,164 @@
+/*
+ * progress.js — keeps each player's scores, levels and saved looks safe in Firebase, so a new or reset
+ * iPad gets them back, and both iPads show the same.
+ *
+ * The games go on saving with `device` (store.js) as before and don't know about this file. When a player's
+ * screen opens or closes, sync(playerId) compares this iPad with the player's shared record,
+ * `progress-{playerId}`, and keeps the better of each. Nothing is ever taken away: a score only gets better,
+ * a solved puzzle stays solved. (Roll Along, Fruit Hop and the fish tank have their own records.)
+ *
+ * To back up another game: add it to PARTS with where it's saved and how two copies are joined.
+ */
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+/* ---------- how two copies of one value are joined ---------- */
+const max = (a, b) => (a == null ? b : b == null ? a : Math.max(a, b));
+const min = (a, b) => (a == null ? b : b == null ? a : Math.min(a, b));
+const first = (a, b) => a ?? b; // the shared copy wins
+const star = (a, b) => (a === 'star' || b === 'star' ? 'star' : a ?? b);
+const newest = (a, b) => (a == null ? b : b == null ? a : (b.at || 0) > (a.at || 0) ? b : a);
+/** Joins two { key: value } lists with one of the rules above. */
+export const each = (rule) => (a, b) => {
+  const out = {};
+  for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) out[k] = rule(a?.[k], b?.[k], k);
+  return out;
+};
+
+/* ---------- what is kept ---------- */
+// A name for a look (or anything saved), so the same one saved twice counts once.
+export function nameOf(v) {
+  const { at, ...rest } = v;
+  let h = 5381;
+  for (const ch of JSON.stringify(Object.entries(rest).sort())) h = (Math.imul(h, 33) ^ ch.codePointAt(0)) >>> 0;
+  return 'x' + h.toString(36);
+}
+const inAll = (name) => ({
+  // saved as { [playerId]: … } under one name
+  read: (d, id) => d.get(name)?.[id],
+  write: (d, id, v) => d.set(name, { ...(d.get(name) || {}), [id]: v }),
+});
+const own = (name) => ({
+  read: (d, id) => d.get(`${name}.${id}`),
+  write: (d, id, v) => d.set(`${name}.${id}`, v),
+});
+const WARDROBE = 12;
+
+/*
+ * Each part: read(device, id) -> what this iPad has, in the shared shape (or null)
+ *            join(shared, mine) -> the best of both
+ *            write(device, id, joined) puts it back on this iPad
+ */
+const PARTS = {
+  levels: {
+    // The number and letter games. An iPad keeps its own level (it can go down again); a fresh one gets the highest.
+    read: inAll('levels').read,
+    join: each(max),
+    write: (d, id, v) => inAll('levels').write(d, id, { ...v, ...(inAll('levels').read(d, id) || {}) }),
+  },
+  best: { ...inAll('togetherBest'), join: each(max) },
+  best3: { ...inAll('togetherBest3'), join: each(max) },
+  jar: { ...inAll('jarRace'), join: each(min) },
+  hoops: { ...inAll('hoops'), join: each((a, b, k) => (k.startsWith('world') ? min : max)(a, b)) }, // fewest shots, most baskets
+  wobble: {
+    ...own('wobble'),
+    join: each((a, b, k) => (k === 'stars' ? each(max)(a, b) : k === 'best' ? max(a, b) : first(a, b))),
+    write: (d, id, v) => own('wobble').write(d, id, { ...v, ...picks(own('wobble').read(d, id), ['hero', 'hat', 'plank', 'scene']) }),
+  },
+  paths: { ...own('paths'), join: joinPuzzle, write: writePuzzle('paths') },
+  pipes: { ...own('pipes'), join: joinPuzzle, write: writePuzzle('pipes') },
+  dress: {
+    read(d, id) {
+      const v = d.get(`dressup.${id}`);
+      if (!v) return null;
+      const looks = {};
+      for (const w of v.wardrobe || []) looks[nameOf(w)] = { ...w, at: w.at || 0 };
+      return { ...(v.me ? { me: { look: v.me, at: v.meAt || 0 } } : {}), looks };
+    },
+    join: (a, b) => {
+      const me = newest(a?.me, b?.me);
+      return { ...(me ? { me } : {}), looks: each(newest)(a?.looks, b?.looks) };
+    },
+    write(d, id, v) {
+      const wardrobe = Object.values(v.looks || {}).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, WARDROBE);
+      d.set(`dressup.${id}`, { ...(v.me ? { me: v.me.look, meAt: v.me.at || 0 } : {}), wardrobe });
+    },
+  },
+};
+function picks(v, names) {
+  return Object.fromEntries(names.filter((n) => v?.[n] != null).map((n) => [n, v[n]]));
+}
+function joinPuzzle(a, b) {
+  const theme = first(a?.theme, b?.theme);
+  return { ...(theme ? { theme } : {}), done: each(star)(a?.done, b?.done) };
+}
+function writePuzzle(name) {
+  return (d, id, v) => own(name).write(d, id, { ...v, ...picks(own(name).read(d, id), ['theme']) });
+}
+
+/* ---------- joining and comparing ---------- */
+export const joinAll = (shared, mine) => {
+  const out = {};
+  for (const [id, part] of Object.entries(PARTS)) if (shared?.[id] || mine?.[id]) out[id] = part.join(shared?.[id], mine?.[id]);
+  return out;
+};
+export const readAll = (device, id) => {
+  const out = {};
+  for (const [name, part] of Object.entries(PARTS)) {
+    const v = part.read(device, id);
+    if (v) out[name] = v;
+  }
+  return out;
+};
+const same = (a, b) => {
+  if (a === b) return true;
+  if (!isObj(a) || !isObj(b)) return JSON.stringify(a) === JSON.stringify(b);
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => k in b && same(a[k], b[k]));
+};
+/** Only what's new or different in `next`, so other iPads' entries are never written over. */
+export function changes(before, next) {
+  const out = {};
+  for (const [k, v] of Object.entries(next)) {
+    if (v === undefined || same(before?.[k], v)) continue;
+    if (isObj(v) && isObj(before?.[k])) {
+      const inner = changes(before[k], v);
+      if (Object.keys(inner).length) out[k] = inner;
+    } else out[k] = v;
+  }
+  return out;
+}
+
+export function createProgress({ live, device }) {
+  let who = null; // the player being followed
+  let shared = null; // their record, once Firebase has sent it (nothing is written before that)
+  let stop = null;
+  function settle() {
+    if (!who || !shared) return;
+    const mine = readAll(device, who);
+    const joined = joinAll(shared, mine);
+    for (const [name, v] of Object.entries(joined)) if (!same(mine[name], v)) PARTS[name].write(device, who, v);
+    const news = changes(shared, joined);
+    if (!Object.keys(news).length) return;
+    shared = joined;
+    live.update(`progress-${who}`, JSON.parse(JSON.stringify(news))).catch((err) => console.warn('Could not back up progress', err));
+  }
+  return {
+    /** Call when a player's screen opens or closes. */
+    sync(id) {
+      if (!live) return;
+      if (id === who) return settle();
+      stop?.();
+      who = id;
+      shared = null;
+      stop = live.watch(
+        `progress-${id}`,
+        (rec) => {
+          if (who !== id) return;
+          shared = rec || {};
+          settle();
+        },
+        (err) => console.warn('Could not read the progress backup', err)
+      );
+    },
+  };
+}

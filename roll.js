@@ -22,6 +22,7 @@
  * can be run without a screen to check that every track can be finished.
  */
 
+import { getAudio } from './sound.js';
 import { TRACKS, WORLDS, TOGETHER_TRACKS, rect, surprise, dailyTrack, dayKey, LEVELS, SWITCH_COLORS } from './roll-tracks.js';
 export { TRACKS, WORLDS, surprise, dailyTrack };
 
@@ -700,10 +701,9 @@ export function rollGame(k) {
           <div class="roll-panel">
             <a class="roll-round roll-back" href="${backHref}" aria-label="Back">‹</a>
             <h2>Roll Along</h2>
-            <p class="roll-sub">Roll to the finish line without falling off!</p>
-            <div class="roll-points" data-r="points"></div>
-            <button class="roll-mine" data-r="mine"></button>
-            ${togetherHref(kid) ? `<a class="roll-together-link" href="${togetherHref(kid)}">🤝 Roll with friends <small>race or hunt stars together</small></a>` : ''}
+            <button class="roll-go" data-r="go"></button>
+            <div class="roll-side"><button class="roll-mine" data-r="mine"></button>
+            ${togetherHref(kid) ? `<a class="roll-together-link" href="${togetherHref(kid)}">🤝 Roll with friends </a>` : ''}</div>
             <div class="roll-worlds" data-r="worlds"></div>
             <div data-r="tracks"></div>
           </div>
@@ -742,8 +742,7 @@ export function rollGame(k) {
     let ac = null;
     const audio = () => {
       try {
-        ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-        ac.resume?.();
+        ac = getAudio();
       } catch {}
     };
     function tone(f, d = 0.12, type = 'sine', v = 0.14, to = 0, at = 0) {
@@ -777,7 +776,6 @@ export function rollGame(k) {
       gem: () => [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 0.18, 'triangle', 0.11, 0, i * 0.06)),
       chest: () => [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(f, 0.22, 'triangle', 0.13, 0, i * 0.08)),
     };
-    onCleanup(() => { try { ac?.close(); } catch {} });
 
     /* ---------- canvas & camera ---------- */
     const cv = root.querySelector('canvas'), ctx = cv.getContext('2d');
@@ -1562,10 +1560,15 @@ export function rollGame(k) {
       if (track.def.gems) $('gems').textContent = `💎 ${run.gems.filter(Boolean).length}/${run.gems.length}${track.def.chest ? (run.chest ? ' 🎁' : '') : ''}`;
     }
     const need = (it) => `${BY[it.by]}${it.need}`;
+    // The big Play button: the next track they haven't finished, starting from the world they were last in.
+    function upNext() {
+      const todo = (list) => list.find((i) => trackOpen(TRACKS[i]) && saved.best[TRACKS[i].id] == null);
+      const all = TRACKS.map((_, i) => i), here = all.filter((i) => TRACKS[i].world === (world || 1));
+      return todo(here) ?? todo(all) ?? here[0];
+    }
     function renderMenu() {
-      const c = counts();
-      $('points').innerHTML = `🏅 <b>${c.pts}</b> <span>medal points</span> · ⭐ <b>${c.stars}</b> <span>star badges</span> · 🎲 <b>${c.dice}</b> <span>surprises</span>` +
-        (c.gems || c.chests ? ` · 💎 <b>${c.gems}</b> <span>gems</span> · 🎁 <b>${c.chests}</b> <span>presents</span>` : '');
+      const up = TRACKS[upNext()];
+      $('go').innerHTML = `<span>${up.em}</span><span><b>▶ Play</b><small>${up.name}</small></span>`;
       const hat = HATS.find((h) => h.id && h.id === saved.hat);
       const sk = SKIES.find((s) => s.id && s.id === saved.sky);
       const tr = TRAILS.find((s) => s.id && s.id === saved.trail);
@@ -1663,6 +1666,7 @@ export function rollGame(k) {
       keep();
       renderMenu();
     });
+    $('go').onclick = () => { audio(); startTrack(upNext()); };
     $('tracks').addEventListener('click', (e) => {
       audio();
       const b = e.target.closest('[data-t]');
