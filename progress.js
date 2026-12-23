@@ -66,6 +66,11 @@ const PARTS = {
   },
   paths: { ...own('paths'), join: joinPuzzle, write: writePuzzle('paths') },
   pipes: { ...own('pipes'), join: joinPuzzle, write: writePuzzle('pipes') },
+  marble: {
+    ...own('marble'), // puzzles (1 + stars) and saved machines
+    join: (a, b) => ({ done: each(max)(a?.done, b?.done), builds: each(newest)(a?.builds, b?.builds), skin: first(a?.skin, b?.skin) ?? '' }),
+    write: (d, id, v) => own('marble').write(d, id, { ...v, ...picks(own('marble').read(d, id), ['skin']) }),
+  },
   dress: {
     read(d, id) {
       const v = d.get(`dressup.${id}`);

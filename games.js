@@ -291,14 +291,14 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
+  const NEW_GAMES = new Set(['game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
   // The menu's four groups: one is open at a time (remembered per player).
   const GROUPS = [
-    { id: 'action', emoji: '🚀', name: 'Action', rows: [['', ['roll', 'fruithop', 'wobble', 'hoops', 'hockey', 'fishrace', 'tower', 'simon', 'potato', 'race']]] },
-    { id: 'make', emoji: '🎨', name: 'Make & care', rows: [['', ['garden', 'tank', 'dressup', 'monsters', 'copy']]] },
+    { id: 'action', emoji: '🚀', name: 'Action', rows: [['', ['roll', 'marble', 'fruithop', 'wobble', 'hoops', 'hockey', 'fishrace', 'tower', 'simon', 'potato', 'race']]] },
+    { id: 'make', emoji: '🎨', name: 'Make & care', rows: [['', ['marble', 'garden', 'tank', 'dressup', 'monsters', 'copy']]] },
     { id: 'puzzles', emoji: '🧩', name: 'Puzzles', rows: [['', ['paths', 'pipes', 'island', 'draw', 'ispy', 'fishhunt', 'memory', 'spot', 'hide', 'four', 'ttt']]] },
     { id: 'learn', emoji: '🔢', name: 'Numbers & letters', rows: [['Numbers', ['count', 'fill', 'more', 'pop', 'add']], ['Letters', ['letter', 'sound', 'words']]] },
   ];
@@ -528,6 +528,7 @@ export function createGames(ctx) {
     hockey: { name: 'Air hockey', emoji: '🏒', run: (kid) => open(HOCKEY, (g) => g(kid)) },
     hoops: { name: 'Hoops', emoji: '🏀', run: (kid) => openTogether(kid, 'soloHoops') },
     wobble: { name: 'Wobble Bridge', emoji: '🌉', run: (kid) => open(WOBBLE, (g) => g(kid)) },
+    marble: { name: 'Marble Run', emoji: '🔮', run: (kid) => open(MARBLE, (g) => g(kid)) },
     paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => open(PUZZLES, (g) => g.colorPaths(kid)) },
     pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => open(PUZZLES, (g) => g.pipeSpin(kid)) },
     garden: { name: 'Our garden', emoji: '🌷', run: (kid) => open(GARDEN, (g) => g(kid, soloShell)) },
@@ -1143,6 +1144,7 @@ export function createGames(ctx) {
 
   // Wobble Bridge (wobble.js), Color Paths and Pipe Spin (puzzles.js): on this iPad only.
   const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
 
   const DRESSUP = once(async () => (await import('./dressup.js')).dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell }));
