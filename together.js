@@ -262,6 +262,7 @@ export function togetherGames(k) {
       if (isDone()) {
         if (cheered !== rec.id) {
           cheered = rec.id;
+          k.won?.();
           celebrate('🃏', 26);
           chime([523.25, 659.25, 783.99, 1046.5, 1318.5]);
           say(solo ? `You found them all in ${rec.tries || 0} tries! Great job, ${kid.name}!` : cheerScores(players(), rec.scores));
@@ -419,6 +420,7 @@ export function togetherGames(k) {
           draw();
           if (finished() && cheered !== rec.id) {
             cheered = rec.id;
+            k.won?.();
             celebrate('🏆', 26);
             chime([523.25, 659.25, 783.99, 1046.5, 1318.5]);
             const s = scores();

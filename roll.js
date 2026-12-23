@@ -1756,6 +1756,7 @@ export function rollGame(k) {
       const def = track.def, time = Math.round(run.time * 10) / 10;
       const n = run.got.filter(Boolean).length, all = n === run.got.length;
       const before = mode === 'track' && atStart ? atStart.counts : counts();
+      if (mode !== 'party') k.won?.();
       let medal = 0, isBest = false, old = null, newBadge = false, words = '';
       if (mode === 'track') {
         old = saved.best[def.id];

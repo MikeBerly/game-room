@@ -477,6 +477,7 @@ export function marbleGame(k) {
         }
         const s = saved(), v = 1 + run.got.size, before = starsOf(s);
         save({ done: { ...s.done, [game.lv]: Math.max(s.done[game.lv] || 0, v) } });
+        k.won?.();
         const after = starsOf(saved()), got = SKINS.find(([, , need]) => need > before && need <= after);
         celebrate(kid.sticker || '🔮', 24);
         chime([523.25, 659.25, 783.99, 1046.5]);

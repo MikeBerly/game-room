@@ -638,10 +638,12 @@ export function wobbleGame(k) {
           const best = Math.max(st.best || 0, secs);
           save({ best });
           line = `You lasted ${secs} seconds!${secs >= best && secs > 0 ? ' 🏅 Your best ever!' : ` Best: ${best} s`}`;
+          if (secs >= 10) k.won?.();
           celebrate('🌉', 20);
         } else if (win) {
           save({ stars: { ...st.stars, [lv]: Math.max(st.stars[lv] || 0, g.hearts) } });
           line = `${'⭐'.repeat(g.hearts)}${g.hearts === HEARTS ? ' Not a single splash!' : ''}`;
+          k.won?.();
           celebrate('⭐', 26);
           chime();
         } else line = 'Oh no, out of hearts! Try again?';

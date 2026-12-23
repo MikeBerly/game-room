@@ -13,6 +13,7 @@
  */
 
 import { device } from './store.js';
+import { adventureGame, afterWin, whereIs, LANDS } from './adventure.js';
 import { FOUR_ICON } from './icons.js';
 import { say, hush } from './speech.js';
 import { createProgress } from './progress.js';
@@ -262,7 +263,7 @@ export function createGames(ctx) {
   const recent = (kid) => (device.get(`recent.${kid.id}`) || []).filter((id) => GAMES[id]).slice(0, RECENT);
   const FAVES = 5;
   const plays = (kid) => device.get(`plays.${kid.id}`) || Object.fromEntries(recent(kid).map((id, i) => [id, 1 - i / 10]));
-  const faves = (kid) => Object.entries(plays(kid)).filter(([id]) => GAMES[id] && id !== 'trophies').sort((a, b) => b[1] - a[1]).slice(0, FAVES).map(([id]) => id);
+  const faves = (kid) => Object.entries(plays(kid)).filter(([id]) => GAMES[id] && !['trophies', 'adventure', 'hero'].includes(id)).sort((a, b) => b[1] - a[1]).slice(0, FAVES).map(([id]) => id);
   function played(kid, id) {
     const p = Object.fromEntries(Object.entries(plays(kid)).map(([k, n]) => [k, Math.round(n * 950) / 1000]).filter(([, n]) => n > 0.05));
     p[id] = (p[id] || 0) + 1;
@@ -287,6 +288,10 @@ export function createGames(ctx) {
   const hero = { of: heroOf, draw: (g, id, ...at) => drawHero(g, heroOf(id), kidById(id)?.avatar, ...at), svg: (id) => heroSVG(heroOf(id), esc(kidById(id)?.avatar || '🙂')), ready: (id) => heroReady(heroOf(id)) };
   useDevice(device);
   const heroPick = heroScreen({ app, esc, say, chime, celebrate, live, listen: (fn) => listen(fn), onCleanup: (fn) => cur?.cleanup.push(fn), soloShell, href: (kid, to) => kidHref(kid, to) });
+  const place = (kid) => {
+    const at = whereIs(device.get(`adventure.${kid.id}`)?.n || 0), land = LANDS[at.land];
+    return `${land.em} ${land.name}, stop ${at.stop + 1}`;
+  };
   function menu(kid) {
     shareHero(kid.id, live);
     const tile = (id) => `<a class="fun-tile${isNew(kid, `game/${id}`) ? ' new-tile' : ''}" href="${kidHref(kid, `game/${id}`)}"><span class="fun-emoji">${GAMES[id].emoji}</span><span>${GAMES[id].name}</span></a>`;
@@ -313,6 +318,8 @@ export function createGames(ctx) {
               }</small></span></a>`
           : ''
       }
+      <a class="fun-tile together-tile adv-tile" href="${kidHref(kid, 'game/adventure')}"><span class="fun-emoji">🗺️</span>
+        <span><b>My adventure</b><small>${place(kid)}</small></span></a>
       </div></div>
       <div class="menu-groups">${group()}</div>
       <a class="menu-more" href="${kidHref(kid, 'game/trophies')}">🏆 Weekly challenge and trophies</a>`
@@ -350,6 +357,7 @@ export function createGames(ctx) {
         </div>
       </div>`
     );
+    won();
     celebrate(kid.sticker, 24);
     chime([523.25, 659.25, 783.99, 1046.5, 1318.5]);
     say(`Great job, ${kid.name}!${grew ? ' You grew to a new level!' : ''}`);
@@ -395,6 +403,7 @@ export function createGames(ctx) {
     marble: { name: 'Marble Run', emoji: '🔮', run: (kid) => open(MARBLE, (g) => g(kid)) },
     paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => open(PUZZLES, (g) => g.colorPaths(kid)) },
     pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => open(PUZZLES, (g) => g.pipeSpin(kid)) },
+    adventure: { name: 'My adventure', emoji: '🗺️', run: (kid) => open(ADVENTURE, (g) => g(kid)) },
     hero: { name: 'My character', emoji: '🌟', run: (kid) => heroPick(kid) },
     garden: { name: 'Our garden', emoji: '🌷', run: (kid) => open(GARDEN, (g) => g(kid, soloShell)) },
     trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => open(TROPHY, (g) => g.screen(kid, soloShell)) },
@@ -779,6 +788,20 @@ export function createGames(ctx) {
     kidHref,
     kids: () => ctx.data().kids,
   }));
+  // My adventure: a path that strings the games together (adventure.js). A game calls won() when a round is finished;
+  // if it was the one picked at a stop on the map, a button back to the map comes up.
+  const ADVENTURE = once(async () => adventureGame({ app, esc, say, chime, celebrate, device, listen, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell, hero, games: GAMES, href: kidHref }));
+  function won() {
+    const [id, sub, game] = cur?.key.split('/') || [], next = sub === 'game' && afterWin(device.get(`adventure.${id}`), game);
+    if (!next) return;
+    device.set(`adventure.${id}`, next);
+    const a = document.createElement('a');
+    a.className = 'adv-back';
+    a.href = kidHref(kidById(id), 'game/adventure');
+    a.innerHTML = '<span>🎁</span> See your surprise!';
+    document.body.append(a);
+    cur.cleanup.push(() => a.remove());
+  }
   const report = (...a) => TROPHY().then((t) => t.report(...a)).catch(() => {});
 
   // Our garden: one garden for the whole Game Club (garden.js).
@@ -787,6 +810,7 @@ export function createGames(ctx) {
   // Roll Along: roll a ball along a sky track without falling off (roll.js).
   const ROLL = once(async () => (await import('./roll.js')).rollGame({
     report,
+    won,
     hero,
     app,
     say,
@@ -802,6 +826,7 @@ export function createGames(ctx) {
   // Fruit Hop: a runner who jumps over fruit (hop.js).
   const HOP = once(async () => (await import('./hop.js')).hopGame({
     report,
+    won,
     hero,
     app,
     say,
@@ -828,19 +853,20 @@ export function createGames(ctx) {
   }));
 
   // Wobble Bridge (wobble.js), Color Paths and Pipe Spin (puzzles.js): on this iPad only.
-  const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, hero, heroHref: (kid) => kidHref(kid, 'game/hero'), esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, won, hero, heroHref: (kid) => kidHref(kid, 'game/hero'), esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   // Rescue Team: one rolls, the other opens the way (rescue.js, on Roll Along's screen).
   const RESCUE = once(async () => {
     const [roll, { rescueGame }] = await Promise.all([ROLL(), import('./rescue.js')]);
-    return rescueGame({ roll, live: roomLive, device, esc, say, chime, celebrate, others: roomOthers, onCleanup: (fn) => cur?.cleanup.push(fn), backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play') });
+    return rescueGame({ roll, won, live: roomLive, device, esc, say, chime, celebrate, others: roomOthers, onCleanup: (fn) => cur?.cleanup.push(fn), backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play') });
   });
-  const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
-  const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, won, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, won, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
 
   const DRESSUP = once(async () => (await import('./dressup.js')).dressUpGame({ app, device, esc, say, chime, celebrate, listen, soloShell }));
 
   const TOGETHER = once(async () => (await import('./together.js')).togetherGames({
     report,
+    won,
     app,
     device,
     live: roomLive,
