@@ -467,7 +467,7 @@ const MEDAL = ['', '🥉', '🥈', '🥇'];
 
 /* ---------- the game on screen ---------- */
 export function rollGame(k) {
-  const { app, say, onCleanup, soloShell, playHref, live, others = () => [], esc = (s) => String(s), togetherHref = () => null } = k;
+  const { app, say, onCleanup, soloShell, playHref, live, others = () => [], esc = (s) => String(s), togetherHref = () => null, hero = null } = k;
 
   // opts.party: open "Roll together" (opts.backHref: where ‹ goes)
   return function roll(kid, opts = {}) {
@@ -1193,6 +1193,8 @@ export function rollGame(k) {
       const s = STYLES.find((q) => q.id === style);
       return s?.bg.startsWith('#') ? s.bg : '#ff5f5f';
     }
+    // My character rides on the ball: on unless switched off in My Ball (a plain player picture is off to start with).
+    const riding = (id) => !!hero && (id === kid.id ? saved.rider ?? hero.of(id).kind !== 'emoji' : hero.of(id).kind !== 'emoji');
     function drawBall(x, y, z, o = {}) {
       const c = toCam(x, y, z);
       if (c[2] < 0.5) return;
@@ -1276,7 +1278,13 @@ export function rollGame(k) {
       ctx.fillStyle = '#ffffff88';
       ctx.beginPath(); ctx.ellipse(sx - rp * 0.38, sy - rp * 0.45, rp * 0.22, rp * 0.13, -0.6, 0, 7); ctx.fill();
       // the hat stays on top while the ball rolls underneath
-      const hat = HATS.find((h) => h.id && h.id === ('hat' in o ? o.hat : saved.hat));
+      const rider = 'rider' in o ? o.rider : kid.id;
+      if (rider && riding(rider)) {
+        // the player's character balances on top, leaning into the turns
+        const me = rider === kid.id && run?.ball, sp = me ? Math.hypot(run.ball.vx, run.ball.vy) : 3;
+        hero.draw(ctx, rider, sx, sy - rp * 0.86 - Math.abs(Math.sin(clock * 9)) * rp * 0.03 * sp, rp * 2.5, (me ? run.ball.vx * 0.045 : 0) + Math.sin(clock * 7) * 0.012 * sp);
+      }
+      const hat = !(rider && riding(rider)) && HATS.find((h) => h.id && h.id === ('hat' in o ? o.hat : saved.hat));
       if (hat) {
         ctx.font = `${Math.round(rp * 1.6)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
@@ -1469,14 +1477,14 @@ export function rollGame(k) {
         const gp = ghostAt(gh.g, run.time);
         if (!gp) continue;
         const low = gp.z < gz(gp.x, gp.y);
-        if (gh.id === kid.id) things.push({ y: gp.y, draw: () => drawBall(gp.x, gp.y, gp.z, { ghost: true, alpha: low ? 0.15 : 0.45 }) });
-        else things.push({ y: gp.y, draw: () => { drawBall(gp.x, gp.y, gp.z, { style: gh.ball, hat: gh.hat, alpha: low ? 0.15 : 0.42 }); drawLabel(gp, gh.p, low ? 0.25 : 0.75, '👻 '); } });
+        if (gh.id === kid.id) things.push({ y: gp.y, draw: () => drawBall(gp.x, gp.y, gp.z, { ghost: true, rider: null, alpha: low ? 0.15 : 0.45 }) });
+        else things.push({ y: gp.y, draw: () => { drawBall(gp.x, gp.y, gp.z, { style: gh.ball, hat: gh.hat, rider: null, alpha: low ? 0.15 : 0.42 }); drawLabel(gp, gh.p, low ? 0.25 : 0.75, '👻 '); } });
       }
       if (pt.on && pt.phase !== 'lobby') for (const id of Object.keys(pt.samples)) {
         const q = otherAt(id);
         if (q) things.push({ y: q.y, draw: () => drawOther(id, q) });
       }
-      if (!b.falling) things.push({ y: b.y, draw: () => drawBall(b.x, b.y, b.z, { shadow: true, pop: b.pop }) });
+      if (!b.falling) things.push({ y: b.y, draw: () => drawBall(b.x, b.y, b.z, { shadow: true, pop: b.pop, ...(RS?.driver ? { rider: RS.driver() } : {}) }) });
       things.sort((p, q) => q.y - p.y);
       for (const t of things) t.draw();
       if (input.id !== null && state === 'play') {
@@ -1634,6 +1642,8 @@ export function rollGame(k) {
         <div class="roll-label">Ball <small>🏅 ${c.pts} · 💎 ${c.gems} · 🎁 ${c.chests}</small></div>
         <div class="roll-opts">${COLORS.map((col) => `<button class="roll-opt" style="background:${col}" aria-label="Ball colour" aria-pressed="${saved.ball === col}" data-k="ball" data-v="${col}"></button>`).join('')}
           ${STYLES.map((s) => item('ball', s, `<span>${s.em}</span>`, `background:${s.bg}`)).join('')}</div>
+        ${hero ? `<div class="roll-label">On top <small>your character, or a hat</small></div>
+        <div class="roll-opts"><button class="roll-opt roll-rider" aria-label="My character" aria-pressed="${riding(kid.id)}" data-rider="1">${hero.svg(kid.id)}</button><button class="roll-opt" aria-label="Nobody" aria-pressed="${!riding(kid.id)}" data-rider="0"><span>🚫</span></button></div>` : ''}
         <div class="roll-label">Hat <small>⭐ ${c.stars} · 💎 ${c.gems} · 🎁 ${c.chests}</small></div>
         <div class="roll-opts">${HATS.map((h) => item('hat', h, `<span>${h.em}</span>`)).join('')}</div>
         <div class="roll-label">Trail <small>🏅 ${c.pts} · 💎 ${c.gems} · 🎁 ${c.chests}</small></div>
@@ -1644,6 +1654,8 @@ export function rollGame(k) {
     const LISTS = { ball: STYLES, hat: HATS, trail: TRAILS, sky: SKIES };
     $('dress').addEventListener('click', (e) => {
       audio();
+      const rd = e.target.closest('[data-rider]');
+      if (rd) { saved.rider = rd.dataset.rider === '1'; keep(); renderDress(); say(saved.rider ? 'Hop on!' : 'Just the ball.'); return; }
       const lock = e.target.closest('[data-lock]');
       if (lock) {
         const [key, id] = lock.dataset.lock.split(':'), it = LISTS[key].find((q) => q.id === id);
@@ -1984,7 +1996,7 @@ export function rollGame(k) {
     }
     function drawOther(id, q) {
       const look = pt.looks[id] || {}, p = person(id);
-      drawBall(q.x, q.y, q.z, { style: look.ball, hat: look.hat, alpha: q.f ? 0.3 : 0.9 });
+      drawBall(q.x, q.y, q.z, { style: look.ball, hat: look.hat, rider: id, alpha: q.f ? 0.3 : 0.9 });
       drawLabel(q, p, q.f ? 0.4 : 0.92);
     }
     // A name tag floating above a ball: someone rolling with you, or a friend's ghost.

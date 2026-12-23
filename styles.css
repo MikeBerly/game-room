@@ -1516,3 +1516,39 @@ button.wb-slot.on { border-color: var(--kid); box-shadow: 0 0 0 4px color-mix(in
 .sp-tile:disabled { opacity: 0.15; }
 .sp-tile.hint { animation: boing 0.6s infinite; outline: 6px solid var(--gold); }
 .sp-tile.shake { animation: shake 0.35s; }
+
+/* ---------- My character (hero.js) ---------- */
+.hero-emoji { font-size: 5em; line-height: 1; display: grid; place-items: end center; }
+.me-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 18px; align-items: stretch; }
+.me-side { display: flex; flex-direction: column; gap: 14px; justify-content: center; min-width: 0; }
+.me-card { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; background: linear-gradient(#ffffff, color-mix(in srgb, var(--kid) 20%, white)); border-radius: 28px; padding: 12px 8px; text-decoration: none; color: var(--ink); min-height: 200px; box-shadow: 0 5px 0 #0001; }
+.me-card svg { width: 100%; height: 170px; animation: hero-bob 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+.me-card small { font-weight: 800; font-size: 15px; }
+@keyframes hero-bob { 50% { transform: scale(1.03, 0.97); } }
+.hero-screen { display: grid; grid-template-columns: minmax(200px, 0.8fr) 1.6fr; gap: 20px; align-items: center; }
+.hero-big { height: min(62vh, 560px); display: grid; place-items: end center; background: radial-gradient(ellipse 40% 6% at 50% 96%, #0002, #0000); }
+.hero-big svg { width: 100%; height: 100%; }
+.hero-big .hero-emoji { font-size: 180px; }
+.hero-big.jump { animation: hero-jump 0.7s ease-out; }
+@keyframes hero-jump { 35% { transform: translateY(-40px) rotate(-4deg); } 60% { transform: translateY(0) scale(1.05, 0.93); } }
+.hero-side { display: flex; flex-direction: column; gap: 14px; }
+.hero-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; max-height: 54vh; overflow-y: auto; padding: 4px; }
+.hero-pick { border: 4px solid var(--line); border-radius: 22px; background: #fff; padding: 6px; font: inherit; color: var(--ink); display: grid; justify-items: center; }
+.hero-pick.on { border-color: var(--kid); background: color-mix(in srgb, var(--kid) 14%, white); }
+.hero-pick > span { height: 108px; width: 100%; display: grid; place-items: end center; font-size: 15px; }
+.hero-pick .hero-emoji { font-size: 76px; }
+.hero-pick svg { width: 100%; height: 108px; }
+.hero-pick small { font-weight: 800; font-size: 14px; min-height: 18px; }
+.roll-rider svg { width: 44px; height: 52px; }
+.roll-rider .hero-emoji { font-size: 34px; }
+.wb-hero .hero-emoji { font-size: clamp(56px, 11vh, 96px); }
+.wb-pick-art .hero-emoji { font-size: 60px; }
+.gd-folk { position: absolute; inset: 0; pointer-events: none; }
+.gd-hero { position: absolute; width: 62px; height: 84px; margin: -84px 0 0 -31px; transition: left 0.6s, top 0.6s; filter: drop-shadow(0 3px 3px #0004); }
+.gd-hero i { display: grid; place-items: end center; width: 100%; height: 100%; font-style: normal; animation: hero-bob 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
+.gd-hero.hopping i { animation: hero-hops 0.6s ease-out; }
+@keyframes hero-hops { 25%, 75% { transform: translateY(-16px); } 50% { transform: none; } }
+.gd-hero svg { width: 100%; height: 100%; }
+.gd-hero .hero-emoji { font-size: 44px; }
+@media (max-width: 700px) { .hero-screen { grid-template-columns: 1fr; } .hero-big { height: 34vh; } .me-row { grid-template-columns: 110px minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .me-card svg, .gd-hero i { animation: none; } }

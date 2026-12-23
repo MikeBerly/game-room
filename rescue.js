@@ -246,6 +246,6 @@ export function rescueGame(k) {
       if (!driving() && rec.over != null) finished([...rec.over].map((c) => c === '1'));
     }
     const hud = ($, run) => { $('gems').textContent = def ? def.friends.map(([em], i) => (run.gems[i] ? em : '❔')).join(' ') : ''; };
-    roll(kid, { rescue: { first: RESCUES[0], mount, tick, event, things, hud, toMenu }, backHref: backHref(kid, party) });
+    roll(kid, { rescue: { driver: () => (party ? rec.driver || kid.id : kid.id), first: RESCUES[0], mount, tick, event, things, hud, toMenu }, backHref: backHref(kid, party) });
   };
 }

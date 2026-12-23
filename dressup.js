@@ -296,10 +296,9 @@ export function personSVG(o, id = 'p') {
   </svg>`;
 }
 
-import { device } from './store.js';
 
 export function dressUpGame(k) {
-  const { app, esc, say, chime, celebrate, listen } = k;
+  const { app, device, esc, say, chime, celebrate, listen } = k;
   return function dressUp(kid) {
     const KEY = `dressup.${kid.id}`;
     const store = (v) => device.set(KEY, v);
