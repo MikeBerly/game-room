@@ -14,14 +14,6 @@
  * one. With nobody around, each game also works alone.
  */
 
-import { moreGames } from './together2.js';
-import { airHockeyGames } from './airhockey.js';
-import { soccerGames } from './soccer.js';
-import { hoopsGames } from './hoops.js';
-import { ispyGames } from './ispy.js';
-import { raceGames } from './race.js';
-import { bigGames } from './together3.js';
-import { monsterGames } from './monsters.js';
 
 const PICS = [
   '🐶', '🐱', '🦊', '🐸', '🐵', '🦁', '🐯', '🐷', '🐰', '🐻', '🐼', '🦄', '🐙', '🦋', '🐞', '🐢',
@@ -1000,21 +992,31 @@ export function togetherGames(k) {
     });
   }
 
-  return {
-    ...moreGames(k, { frame, partnerOf, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }),
-    ...ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchingHTML, busySay, soloLive }),
-    ...bigGames(k, { frame, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }), // Draw & guess, Four in a row, Treasure Island
-    ...monsterGames(k, { frame, partnersOf, soloLive }), // Monster Maker, the Monster Zoo and Monster swap
-    ...soccerGames(k, { frame, partnersOf }), // Soccer shootout: take turns shooting and in goal
-    ...hoopsGames(k, { frame, partnersOf, soloLive }), // Hoops: Around the World and the 60-second race
-    ...airHockeyGames(k, { frame, partnersOf }), // Air hockey on a split table (each iPad is one end)
-    ...raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLive }), // Fish race (together) and against the robot fish (alone) // I spy (together), I Spy list and Find the fish (alone) // Tic-tac-toe, Copy my picture, Hide and seek, Hot potato, Build a tower, Simon says
-    memory,
-    spot,
-    pong,
-    fill,
+  // Each game's file is downloaded the first time it's opened: get('soloHoops') -> Promise<(kid) => …>
+  const shared = { frame, partnerOf, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive };
+  const FILES = [
+    ['more', () => import('./together2.js').then((m) => m.moreGames), 'ttt copy hide potato tower simon soloTtt soloCopy soloHide soloPotato soloTower soloSimon'],
+    ['ispy', () => import('./ispy.js').then((m) => m.ispyGames), 'ispy soloIspy soloFishHunt'],
+    ['big', () => import('./together3.js').then((m) => m.bigGames), 'draw four island soloDraw soloFour soloIsland leaveIsland'],
+    ['monsters', () => import('./monsters.js').then((m) => m.monsterGames), 'monsters soloMonsters leaveMonsters'],
+    ['soccer', () => import('./soccer.js').then((m) => m.soccerGames), 'shootout'],
+    ['hoops', () => import('./hoops.js').then((m) => m.hoopsGames), 'hoops soloHoops'],
+    ['hockey', () => import('./airhockey.js').then((m) => m.airHockeyGames), 'hockey'],
+    ['race', () => import('./race.js').then((m) => m.raceGames), 'race soloRace'],
+  ];
+  const here = {
+    memory, spot, pong, fill,
     soloMemory: (kid) => memory(kid, true),
     soloSpot: (kid) => spot(kid, true),
     soloFill: (kid) => fill(kid, true),
+  };
+  const made = {};
+  return {
+    async get(name) {
+      if (here[name]) return here[name];
+      const [id, load] = FILES.find(([, , names]) => names.split(' ').includes(name));
+      made[id] ||= (await load())(k, shared);
+      return made[id][name];
+    },
   };
 }

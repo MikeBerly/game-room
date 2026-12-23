@@ -12,18 +12,10 @@
  * Spoken instructions can be turned off per device in Settings. Game levels are saved per player on each device.
  */
 
-import { togetherGames } from './together.js';
-import { tankGame } from './tank.js';
-import { dressUpGame } from './dressup.js';
-import { rollGame } from './roll.js';
-import { hopGame } from './hop.js';
-import { hockeyGame } from './hockey.js';
-import { gardenGame } from './garden.js';
-import { puzzleGames } from './puzzles.js';
-import { wobbleGame } from './wobble.js';
-import { trophyGames } from './trophies.js';
 import { device } from './store.js';
-import { FOUR_ICON } from './together3.js';
+import { FOUR_ICON } from './icons.js';
+import { say, hush } from './speech.js';
+import { createProgress } from './progress.js';
 
 const ROUND = 5; // questions per game
 const PRESENCE_MS = 35000; // a sibling counts as "here" if seen this recently (pings come every 10-20 s)
@@ -73,70 +65,12 @@ const WORDS = [
 const SHORT_WORDS = WORDS.filter(([w]) => /^[a-z]{3}$/.test(w));
 const FOUR_WORDS = WORDS.filter(([w]) => /^[a-z]{4}$/.test(w));
 
-/* ---------- speech (per iPad) ---------- */
-const SPEAK_KEY = 'stickerBoard.speak'; // shared with the Sticker Board on purpose
-export function speechOn() {
-  try {
-    return localStorage.getItem(SPEAK_KEY) !== 'off';
-  } catch {
-    return true;
-  }
-}
-export function setSpeech(on) {
-  try {
-    localStorage.setItem(SPEAK_KEY, on ? 'on' : 'off');
-  } catch {
-    // private mode: speech stays on
-  }
-}
-let voice = null;
-function findVoice() {
-  const voices = window.speechSynthesis?.getVoices?.() || [];
-  voice =
-    voices.find((v) => /^en[-_]CA/i.test(v.lang)) ||
-    voices.find((v) => /^en[-_]US/i.test(v.lang) && /samantha|ava|allison|karen/i.test(v.name)) ||
-    voices.find((v) => /^en/i.test(v.lang)) ||
-    null;
-}
-if (window.speechSynthesis) {
-  findVoice();
-  window.speechSynthesis.addEventListener?.('voiceschanged', findVoice);
-}
-export function say(text) {
-  if (!text || !speechOn() || !window.speechSynthesis) return;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
-    u.lang = voice?.lang || 'en-US';
-    u.rate = 0.92;
-    u.pitch = 1.08;
-    window.speechSynthesis.speak(u);
-  } catch {
-    // no voice on this device
-  }
-}
-const hush = () => {
-  try {
-    window.speechSynthesis?.cancel();
-  } catch {}
-};
-
 /* ---------- game levels (per kid, saved on this iPad) ---------- */
-const LEVEL_KEY = 'stickerBoard.levels';
-function loadLevel(kidId, game) {
-  try {
-    return JSON.parse(localStorage.getItem(LEVEL_KEY) || '{}')[kidId]?.[game] || 1;
-  } catch {
-    return 1;
-  }
-}
+const loadLevel = (kidId, game) => device.get('levels')?.[kidId]?.[game] || 1;
 function saveLevel(kidId, game, level) {
-  try {
-    const all = JSON.parse(localStorage.getItem(LEVEL_KEY) || '{}');
-    (all[kidId] ||= {})[game] = level;
-    localStorage.setItem(LEVEL_KEY, JSON.stringify(all));
-  } catch {}
+  const all = device.get('levels') || {};
+  (all[kidId] ||= {})[game] = level;
+  device.set('levels', all);
 }
 // Three right in a row (first try) moves up a level; two misses in a row moves down.
 function tracker(kidId, game, max) {
@@ -172,11 +106,21 @@ function tracker(kidId, game, max) {
   };
 }
 
+// Runs an async job once and keeps its answer (a failed one is tried again next time).
+const once = (job) => {
+  let p = null;
+  return () => (p ||= job().catch((err) => {
+    p = null;
+    throw err;
+  }));
+};
+
 /* ---------- the module ---------- */
 export function createGames(ctx) {
   const { app, store, esc, kidById, kidHref, topbar, back, celebrate, chime, uid } = ctx;
   const live = store.live;
   let cur = null; // the mounted Play screen: { key, cleanup: [] }
+  const progress = createProgress({ live, device }); // scores and levels, kept safe in Firebase (progress.js)
 
   /*
    * Playing together in groups. Opening one of ROOM_GAMES from the Together menu first asks "Who's playing?";
@@ -239,6 +183,7 @@ export function createGames(ctx) {
   }
   function leave() {
     clean();
+    if (cur) progress.sync(cur.key.split('/')[0]);
     cur = null;
     room = null;
     hush();
@@ -249,6 +194,25 @@ export function createGames(ctx) {
   let quiz = false;
   const shell = (kid, title, backHref, backLabel, body) =>
     topbar(back(backHref, backLabel), title) + `<main class="fun${quiz ? ' quiz' : ''}" data-fun style="--kid:${kid.color}">${body}</main>`;
+  const soloShell = (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body);
+  /*
+   * Each game's file is downloaded the first time it's opened, so the app itself starts quickly. (The offline
+   * copy, sw.js, holds every file.) open(GAME, run) fetches it, then runs it if this is still the screen.
+   */
+  function open(load, run) {
+    const mine = cur;
+    const kid = kidById(mine.key.split('/')[0]);
+    const slow = setTimeout(() => cur === mine && (app.innerHTML = soloShell(kid, 'Getting it ready…', '<p class="game-loading">🎈</p>')), 250);
+    return load()
+      .then((g) => cur === mine && run(g))
+      .catch((err) => {
+        console.error(err);
+        if (cur !== mine) return;
+        app.innerHTML = soloShell(kid, 'Oops!', `<div class="game-loading"><p>🙈</p><button class="btn go" onclick="location.reload()">🔁 Try again</button></div>`);
+      })
+      .finally(() => clearTimeout(slow));
+  }
+  const openTogether = (kid, name) => open(() => TOGETHER().then((t) => t.get(name)), (g) => g(kid));
   const others = (kid) => ctx.data().kids.filter((k) => k.id !== kid.id);
   // In a group's game: the group's other players. Otherwise: everyone else.
   const roomOthers = (kid) => (room ? room.members.filter((id) => id !== kid.id).map(kidById).filter(Boolean) : others(kid));
@@ -260,6 +224,7 @@ export function createGames(ctx) {
     if (cur && cur.key === key && app.querySelector('[data-fun]')) return;
     leave();
     cur = { key, cleanup: [] };
+    progress.sync(kid.id);
     quiz = r.sub === 'game' && QUIZ.has(r.arg);
     if (r.sub !== 'play') seeGame(kid, `${r.sub}/${String(r.arg || '').split('~')[0]}`);
     if (r.sub === 'play') return menu(kid);
@@ -272,12 +237,12 @@ export function createGames(ctx) {
         room = grp;
         if (grp.game === 'roll') {
           presence(kid, () => {}); // so the others see this group is busy in Roll Along (the lobby has its own)
-          return ROLL(kid, { party: true, backHref: kidHref(kid, 'together') });
+          return open(ROLL, (g) => g(kid, { party: true, backHref: kidHref(kid, 'together') }));
         }
-        return TOGETHER[grp.game](kid);
+        return openTogether(kid, grp.game);
       }
       if (ROOM_GAMES[r.arg]) return whoIsPlaying(kid, r.arg);
-      if (TOGETHER[r.arg]) return TOGETHER[r.arg](kid);
+      if (r.arg !== 'menu' && TOGETHER_GAMES[r.arg]) return openTogether(kid, r.arg);
       return together(kid);
     }
     if (r.sub === 'game' && GAMES[r.arg]) {
@@ -310,10 +275,19 @@ export function createGames(ctx) {
   });
 
   /* ---------- the games menu ---------- */
-  // The last few games each player opened on this device, for "Play again".
+  // The games each player opens most on this device, for "My favourites". Each play counts a little less
+  // every time another game is opened, so new favourites take over.
   const RECENT = 4;
   const recent = (kid) => (device.get(`recent.${kid.id}`) || []).filter((id) => GAMES[id]).slice(0, RECENT);
-  const played = (kid, id) => device.set(`recent.${kid.id}`, [id, ...recent(kid).filter((x) => x !== id)].slice(0, RECENT));
+  const FAVES = 5;
+  const plays = (kid) => device.get(`plays.${kid.id}`) || Object.fromEntries(recent(kid).map((id, i) => [id, 1 - i / 10]));
+  const faves = (kid) => Object.entries(plays(kid)).filter(([id]) => GAMES[id] && id !== 'trophies').sort((a, b) => b[1] - a[1]).slice(0, FAVES).map(([id]) => id);
+  function played(kid, id) {
+    const p = Object.fromEntries(Object.entries(plays(kid)).map(([k, n]) => [k, Math.round(n * 950) / 1000]).filter(([, n]) => n > 0.05));
+    p[id] = (p[id] || 0) + 1;
+    device.set(`plays.${kid.id}`, p);
+    device.set(`recent.${kid.id}`, [id, ...recent(kid).filter((x) => x !== id)].slice(0, RECENT));
+  }
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
@@ -321,34 +295,29 @@ export function createGames(ctx) {
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
-  // The smaller games, in folders: tap a folder to open it (one open at a time, remembered per player).
-  const FOLDERS = [
-    { id: 'numbers', emoji: '🔢', name: 'Numbers', games: ['count', 'fill', 'more', 'pop', 'add'] },
-    { id: 'letters', emoji: '🔤', name: 'Letters', games: ['letter', 'sound', 'words'] },
-    { id: 'puzzles', emoji: '🧩', name: 'Puzzles', games: ['draw', 'ispy', 'fishhunt', 'memory', 'spot', 'race', 'tower', 'simon'] },
-    { id: 'robot', emoji: '🤖', name: 'Play the robot', games: ['four', 'ttt', 'copy', 'hide', 'potato'] },
-  ];
-  const BIG = [
-    ['garden', '🌷', 'Our garden'], ['monsters', '👾', 'Monster Maker'], ['hockey', '🏒', 'Air hockey'], ['island', '🏝️', 'Treasure Island'], ['tank', '🐠', 'My fish tank'],
-    ['wobble', '🌉', 'Wobble Bridge'], ['paths', '🔗', 'Color Paths'], ['pipes', '🚰', 'Pipe Spin'],
-    ['hoops', '🏀', 'Hoops'], ['dressup', '👗', 'Dress up'], ['fishrace', '🐟', 'Fish race'], ['roll', '🟠', 'Roll Along'], ['fruithop', '🍎', 'Fruit Hop'],
+  // The menu's four groups: one is open at a time (remembered per player).
+  const GROUPS = [
+    { id: 'action', emoji: '🚀', name: 'Action', rows: [['', ['roll', 'fruithop', 'wobble', 'hoops', 'hockey', 'fishrace', 'tower', 'simon', 'potato', 'race']]] },
+    { id: 'make', emoji: '🎨', name: 'Make & care', rows: [['', ['garden', 'tank', 'dressup', 'monsters', 'copy']]] },
+    { id: 'puzzles', emoji: '🧩', name: 'Puzzles', rows: [['', ['paths', 'pipes', 'island', 'draw', 'ispy', 'fishhunt', 'memory', 'spot', 'hide', 'four', 'ttt']]] },
+    { id: 'learn', emoji: '🔢', name: 'Numbers & letters', rows: [['Numbers', ['count', 'fill', 'more', 'pop', 'add']], ['Letters', ['letter', 'sound', 'words']]] },
   ];
   function menu(kid) {
-    const tile = (key, emoji, name) =>
-      `<a class="fun-tile${isNew(kid, key) ? ' new-tile' : ''}" href="${kidHref(kid, key)}"><span class="fun-emoji">${emoji}</span><span>${name}</span></a>`;
-    const games = (ids) => ids.map((id) => tile(`game/${id}`, GAMES[id].emoji, GAMES[id].name)).join('');
-    let open = device.get(`folder.${kid.id}`) || null;
-    const folders = () =>
-      `<div class="folder-row">${FOLDERS.map(
-        (f) => `<button class="folder${open === f.id ? ' open' : ''}" data-folder="${f.id}"><span class="fun-emoji">${f.emoji}</span><b>${f.name}</b><small>${f.games.length} games</small></button>`
+    const tile = (id) => `<a class="fun-tile${isNew(kid, `game/${id}`) ? ' new-tile' : ''}" href="${kidHref(kid, `game/${id}`)}"><span class="fun-emoji">${GAMES[id].emoji}</span><span>${GAMES[id].name}</span></a>`;
+    const tiles = (ids) => `<div class="fun-tiles">${ids.map(tile).join('')}</div>`;
+    let open = GROUPS.find((g) => g.id === device.get(`group.${kid.id}`)) || GROUPS[0];
+    const group = () =>
+      `<div class="menu-tabs" role="tablist">${GROUPS.map(
+        (g) => `<button class="menu-tab${g === open ? ' on' : ''}" role="tab" aria-selected="${g === open}" data-group="${g.id}"><span>${g.emoji}</span><b>${g.name}</b></button>`
       ).join('')}</div>
-      ${open ? `<div class="fun-tiles folder-games">${games(FOLDERS.find((f) => f.id === open)?.games || [])}</div>` : ''}`;
+      <div class="menu-group">${open.rows.map(([title, ids]) => (title ? `<h3>${title}</h3>` : '') + tiles(ids)).join('')}</div>`;
+    const mine = faves(kid);
     app.innerHTML = shell(
       kid,
       `${esc(kid.avatar)} ${esc(kid.name)}`,
       '#/',
       'Players',
-      `${recent(kid).length ? `<h2 class="fun-h">🕹️ Play again</h2><div class="fun-tiles">${games(recent(kid))}</div>` : ''}
+      `${mine.length ? `<h2 class="fun-h">💛 My favourites</h2><div class="faves">${tiles(mine)}</div>` : ''}
       ${
         canTogether(kid)
           ? `<a class="fun-tile together-tile" href="${kidHref(kid, 'together')}"><span class="fun-emoji">🤝</span>
@@ -357,38 +326,18 @@ export function createGames(ctx) {
               }</small></span></a>`
           : ''
       }
-      <a class="fun-tile together-tile trophy-tile" href="${kidHref(kid, 'game/trophies')}"><span class="fun-emoji">🏆</span>
-        <span><b>This week's challenge</b><small>${esc(TROPHY.challenge().goal)}</small><small class="trophy-lead"></small></span></a>
-      <h2 class="fun-h">🌟 Big games</h2>
-      <div class="fun-tiles big">${BIG.map(([id, e, n]) => tile(`game/${id}`, e, n)).join('')}</div>
-      <h2 class="fun-h">🎈 More games</h2>
-      <div class="folders">${folders()}</div>`
+      <div class="menu-groups">${group()}</div>
+      <a class="menu-more" href="${kidHref(kid, 'game/trophies')}">🏆 Weekly challenge and trophies</a>`
     );
     listen((e) => {
-      const b = e.target.closest('[data-folder]');
+      const b = e.target.closest('[data-group]');
       if (!b) return;
-      open = open === b.dataset.folder ? null : b.dataset.folder;
-      device.set(`folder.${kid.id}`, open);
-      app.querySelector('.folders').innerHTML = folders();
+      open = GROUPS.find((g) => g.id === b.dataset.group);
+      device.set(`group.${kid.id}`, open.id);
+      app.querySelector('.menu-groups').innerHTML = group();
       chime([523.25, 659.25]);
-      if (open) app.querySelector('.folder-games')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      say(open.name);
     });
-    // Who's in front this week
-    if (live) {
-      const ch = TROPHY.challenge();
-      const stop = live.watch(
-        `week-${ch.week}`,
-        (rec) => {
-          const rows = Object.entries(rec || {}).filter(([id, v]) => typeof v === 'number' && kidById(id)).sort((a, b) => (ch.high ? b[1] - a[1] : a[1] - b[1]));
-          const el = app.querySelector('.trophy-lead');
-          if (!el || !rows.length) return;
-          const [id, v] = rows[0];
-          el.textContent = `🥇 ${id === kid.id ? 'You lead' : `${kidById(id).name} leads`} with ${ch.unit ? ch.unit(v) : v}`;
-        },
-        () => {}
-      );
-      cur.cleanup.push(stop);
-    }
   }
 
   /* ---------- shared bits for games ---------- */
@@ -559,33 +508,33 @@ export function createGames(ctx) {
     },
 
     fill: { name: 'Fill the jar', emoji: '🫙', run: (kid) => fillGame(kid) },
-    memory: { name: 'Memory match', emoji: '🃏', run: (kid) => TOGETHER.soloMemory(kid) },
-    spot: { name: 'Find the match', emoji: '👀', run: (kid) => TOGETHER.soloSpot(kid) },
-    race: { name: 'Jar race', emoji: '⏱️', run: (kid) => TOGETHER.soloFill(kid) },
-    tank: { name: 'My fish tank', emoji: '🐠', run: (kid) => TANK(kid) },
-    dressup: { name: 'Dress up', emoji: '👗', run: (kid) => DRESSUP(kid) },
-    fishrace: { name: 'Fish race', emoji: '🐟', run: (kid) => TOGETHER.soloRace(kid) },
-    roll: { name: 'Roll Along', emoji: '🟠', run: (kid) => ROLL(kid) },
-    fruithop: { name: 'Fruit Hop', emoji: '🍎', run: (kid) => HOP(kid) },
-    ispy: { name: 'I Spy', emoji: '🔍', run: (kid) => TOGETHER.soloIspy(kid) },
-    fishhunt: { name: 'Find the fish', emoji: '🤿', run: (kid) => TOGETHER.soloFishHunt(kid) },
-    tower: { name: 'Build a tower', emoji: '🧱', run: (kid) => TOGETHER.soloTower(kid) },
-    simon: { name: 'Simon says', emoji: '🚦', run: (kid) => TOGETHER.soloSimon(kid) },
-    ttt: { name: 'Tic-tac-toe', emoji: '#️⃣', run: (kid) => TOGETHER.soloTtt(kid) },
-    four: { name: 'Four in a row', emoji: FOUR_ICON, run: (kid) => TOGETHER.soloFour(kid) },
-    draw: { name: 'Peekaboo pictures', emoji: '🙈', run: (kid) => TOGETHER.soloDraw(kid) },
-    island: { name: 'Treasure Island', emoji: '🏝️', run: (kid) => TOGETHER.soloIsland(kid) },
-    monsters: { name: 'Monster Maker', emoji: '👾', run: (kid) => TOGETHER.soloMonsters(kid) },
-    hockey: { name: 'Air hockey', emoji: '🏒', run: (kid) => HOCKEY(kid) },
-    hoops: { name: 'Hoops', emoji: '🏀', run: (kid) => TOGETHER.soloHoops(kid) },
-    wobble: { name: 'Wobble Bridge', emoji: '🌉', run: (kid) => WOBBLE(kid) },
-    paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => PUZZLES.colorPaths(kid) },
-    pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => PUZZLES.pipeSpin(kid) },
-    garden: { name: 'Our garden', emoji: '🌷', run: (kid) => GARDEN(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
-    trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => TROPHY.screen(kid, (k2, title, body) => shell(k2, title, kidHref(k2, 'play'), 'Games', body)) },
-    copy: { name: 'Copy my picture', emoji: '🎨', run: (kid) => TOGETHER.soloCopy(kid) },
-    hide: { name: 'Hide and seek', emoji: '🌳', run: (kid) => TOGETHER.soloHide(kid) },
-    potato: { name: 'Hot potato', emoji: '🥔', run: (kid) => TOGETHER.soloPotato(kid) },
+    memory: { name: 'Memory match', emoji: '🃏', run: (kid) => openTogether(kid, 'soloMemory') },
+    spot: { name: 'Find the match', emoji: '👀', run: (kid) => openTogether(kid, 'soloSpot') },
+    race: { name: 'Jar race', emoji: '⏱️', run: (kid) => openTogether(kid, 'soloFill') },
+    tank: { name: 'My fish tank', emoji: '🐠', run: (kid) => open(TANK, (g) => g(kid)) },
+    dressup: { name: 'Dress up', emoji: '👗', run: (kid) => open(DRESSUP, (g) => g(kid)) },
+    fishrace: { name: 'Fish race', emoji: '🐟', run: (kid) => openTogether(kid, 'soloRace') },
+    roll: { name: 'Roll Along', emoji: '🟠', run: (kid) => open(ROLL, (g) => g(kid)) },
+    fruithop: { name: 'Fruit Hop', emoji: '🍎', run: (kid) => open(HOP, (g) => g(kid)) },
+    ispy: { name: 'I Spy', emoji: '🔍', run: (kid) => openTogether(kid, 'soloIspy') },
+    fishhunt: { name: 'Find the fish', emoji: '🤿', run: (kid) => openTogether(kid, 'soloFishHunt') },
+    tower: { name: 'Build a tower', emoji: '🧱', run: (kid) => openTogether(kid, 'soloTower') },
+    simon: { name: 'Simon says', emoji: '🚦', run: (kid) => openTogether(kid, 'soloSimon') },
+    ttt: { name: 'Tic-tac-toe', emoji: '#️⃣', run: (kid) => openTogether(kid, 'soloTtt') },
+    four: { name: 'Four in a row', emoji: FOUR_ICON, run: (kid) => openTogether(kid, 'soloFour') },
+    draw: { name: 'Peekaboo pictures', emoji: '🙈', run: (kid) => openTogether(kid, 'soloDraw') },
+    island: { name: 'Treasure Island', emoji: '🏝️', run: (kid) => openTogether(kid, 'soloIsland') },
+    monsters: { name: 'Monster Maker', emoji: '👾', run: (kid) => openTogether(kid, 'soloMonsters') },
+    hockey: { name: 'Air hockey', emoji: '🏒', run: (kid) => open(HOCKEY, (g) => g(kid)) },
+    hoops: { name: 'Hoops', emoji: '🏀', run: (kid) => openTogether(kid, 'soloHoops') },
+    wobble: { name: 'Wobble Bridge', emoji: '🌉', run: (kid) => open(WOBBLE, (g) => g(kid)) },
+    paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => open(PUZZLES, (g) => g.colorPaths(kid)) },
+    pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => open(PUZZLES, (g) => g.pipeSpin(kid)) },
+    garden: { name: 'Our garden', emoji: '🌷', run: (kid) => open(GARDEN, (g) => g(kid, soloShell)) },
+    trophies: { name: 'Club trophies', emoji: '🏆', run: (kid) => open(TROPHY, (g) => g.screen(kid, soloShell)) },
+    copy: { name: 'Copy my picture', emoji: '🎨', run: (kid) => openTogether(kid, 'soloCopy') },
+    hide: { name: 'Hide and seek', emoji: '🌳', run: (kid) => openTogether(kid, 'soloHide') },
+    potato: { name: 'Hot potato', emoji: '🥔', run: (kid) => openTogether(kid, 'soloPotato') },
     pop: { name: 'Pop the bubbles', emoji: '🫧', run: (kid) => popGame(kid) },
 
     letter: {
@@ -1116,7 +1065,7 @@ export function createGames(ctx) {
 
   // Memory match, Find the match and Pass the ball live in together.js.
   // My fish tank: decorate it and look after the fish (tank.js).
-  const TANK = tankGame({
+  const TANK = once(async () => (await import('./tank.js')).tankGame({
     app,
     live,
     esc,
@@ -1128,11 +1077,11 @@ export function createGames(ctx) {
     every,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     kids: () => ctx.data().kids,
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
-  });
+    soloShell,
+  }));
 
   // Club trophies: this week's challenge (trophies.js). Games report scores with report().
-  const TROPHY = trophyGames({
+  const TROPHY = once(async () => (await import('./trophies.js')).trophyGames({
     app,
     live,
     esc,
@@ -1145,14 +1094,14 @@ export function createGames(ctx) {
     onCleanup: (fn) => cur?.cleanup.push(fn),
     kidHref,
     kids: () => ctx.data().kids,
-  });
-  const report = (...a) => TROPHY.report(...a);
+  }));
+  const report = (...a) => TROPHY().then((t) => t.report(...a)).catch(() => {});
 
   // Our garden: one garden for the whole Game Club (garden.js).
-  const GARDEN = gardenGame({ app, live, esc, say, chime, celebrate, later, every, listen, onCleanup: (fn) => cur?.cleanup.push(fn), kidById });
+  const GARDEN = once(async () => (await import('./garden.js')).gardenGame({ app, live, esc, say, chime, celebrate, later, every, listen, onCleanup: (fn) => cur?.cleanup.push(fn), kidById }));
 
   // Roll Along: roll a ball along a sky track without falling off (roll.js).
-  const ROLL = rollGame({
+  const ROLL = once(async () => (await import('./roll.js')).rollGame({
     report,
     app,
     say,
@@ -1162,11 +1111,11 @@ export function createGames(ctx) {
     onCleanup: (fn) => cur?.cleanup.push(fn),
     playHref: (kid) => kidHref(kid, 'play'),
     togetherHref: (kid) => (canTogether(kid) ? kidHref(kid, 'together/roll') : null),
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
-  });
+    soloShell,
+  }));
 
   // Fruit Hop: a runner who jumps over fruit (hop.js).
-  const HOP = hopGame({
+  const HOP = once(async () => (await import('./hop.js')).hopGame({
     report,
     app,
     say,
@@ -1176,11 +1125,11 @@ export function createGames(ctx) {
     device,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     playHref: (kid) => kidHref(kid, 'play'),
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
-  });
+    soloShell,
+  }));
 
   // Air hockey: up to four players around one iPad (hockey.js).
-  const HOCKEY = hockeyGame({
+  const HOCKEY = once(async () => (await import('./hockey.js')).hockeyGame({
     app,
     say,
     chime,
@@ -1189,17 +1138,16 @@ export function createGames(ctx) {
     device,
     kids: () => ctx.data().kids,
     onCleanup: (fn) => cur?.cleanup.push(fn),
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
-  });
+    soloShell,
+  }));
 
   // Wobble Bridge (wobble.js), Color Paths and Pipe Spin (puzzles.js): on this iPad only.
-  const soloShell = (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body);
-  const WOBBLE = wobbleGame({ app, esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell });
-  const PUZZLES = puzzleGames({ app, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell });
+  const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
 
-  const DRESSUP = dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body) });
+  const DRESSUP = once(async () => (await import('./dressup.js')).dressUpGame({ app, esc, say, chime, celebrate, listen, soloShell }));
 
-  const TOGETHER = togetherGames({
+  const TOGETHER = once(async () => (await import('./together.js')).togetherGames({
     report,
     app,
     device,
@@ -1221,7 +1169,7 @@ export function createGames(ctx) {
     PRESENCE_MS,
     onCleanup: (fn) => cur?.cleanup.push(fn),
     shell: (kid, title, body) => shell(kid, title, kidHref(kid, 'together'), 'Together', body),
-    soloShell: (kid, title, body) => shell(kid, title, kidHref(kid, 'play'), 'Games', body),
+    soloShell,
     freshHere,
     inUse,
     invite,
@@ -1240,7 +1188,7 @@ export function createGames(ctx) {
     failFor: (kid) => (err) => {
       showSetup(kid, err);
     },
-  });
+  }));
 
   /* ---------- stickers sent by a sibling: pop up on any of the kid's screens ---------- */
   const seen = new Set();
@@ -1302,8 +1250,8 @@ export function createGames(ctx) {
         const target = groupHref(kid, inv.game);
         if (location.hash === target) window.dispatchEvent(new CustomEvent('join-game'));
         else location.hash = target;
-      } else if (inv.game === 'island' && inv.gid) TOGETHER.leaveIsland?.(kid, inv.gid);
-      else if (inv.game === 'monsters' && inv.gid) TOGETHER.leaveMonsters?.(kid, inv.gid);
+      } else if (inv.game === 'island' && inv.gid) TOGETHER().then((t) => t.get('leaveIsland')).then((f) => f(kid, inv.gid)).catch(() => {});
+      else if (inv.game === 'monsters' && inv.gid) TOGETHER().then((t) => t.get('leaveMonsters')).then((f) => f(kid, inv.gid)).catch(() => {});
     };
     el.querySelector('[data-inv="yes"]').onclick = () => answer(true);
     el.querySelector('[data-inv="no"]').onclick = () => answer(false);

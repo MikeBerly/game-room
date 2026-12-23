@@ -137,6 +137,7 @@ export function wobbleGame(k) {
 
     /* ---------- the menu ---------- */
     let zoo = null;
+    let customOpen = false; // hats, planks and places are tucked away until asked for
     function menu() {
       cancelAnimationFrame(raf);
       const s = saved();
@@ -154,6 +155,8 @@ export function wobbleGame(k) {
         .slice(0, 16)
         .forEach((m) => choices.push({ kind: 'monster', look: m.p, label: m.n }));
       const opened = (i) => i === 0 || (s.stars[i - 1] || 0) > 0;
+      const todo = LEVELS.findIndex((_, i) => !s.stars[i]); // the next level they haven't finished
+      const upNext = todo < 0 ? LEVELS.length - 1 : todo;
       const lvButton = (l, i) =>
         `<button class="wb-lv" data-lv="${i}" ${opened(i) ? '' : 'disabled'}><span class="fun-emoji">${opened(i) ? l.em : '🔒'}</span><b>${i + 1}. ${l.name}</b><small>${
           '⭐'.repeat(s.stars[i] || 0) || (opened(i) ? (l.deliver ? `Deliver ${l.deliver} 🎁` : `${l.time} seconds`) : '')
@@ -162,13 +165,18 @@ export function wobbleGame(k) {
       app.innerHTML = soloShell(
         kid,
         TITLE,
-        `<p class="dg-say">Keep the bridge level so you don't fall in! Drag things onto the plank, or walk with ⬅️ ➡️.</p>
-        <h2 class="fun-h">Who's on the bridge?</h2>
+`<p class="dg-say">Keep the bridge level! Drag things onto the plank, or walk with ⬅️ ➡️.</p>
+        <div class="start-row">
+          <button class="big-play" data-lv="${upNext}"><span class="wb-pick-art">${heroSVG(hero)}</span><span><b>▶️ Play</b><small>${LEVELS[upNext].em} ${upNext + 1}. ${LEVELS[upNext].name}</small></span></button>
+          <button class="btn ghost" data-custom>🎩 ${customOpen ? 'Close' : 'Change my look'}</button>
+        </div>
+        ${customOpen ? `<div class="panel-soft">
+        <h3>Who's on the bridge?</h3>
         <div class="wb-heroes">${choices
           .map((c, i) => `<button class="wb-pick${sameHero(c, hero) ? ' on' : ''}" data-hero="${i}"><span class="wb-pick-art">${heroSVG(c)}</span>${c.label ? `<small>${esc(c.label)}</small>` : ''}</button>`)
           .join('')}</div>
         ${d.me || d.wardrobe?.length ? '' : `<p class="dg-say small">Make yourself in 👗 Dress up, or a monster in 👾 Monster Maker, and they'll show up here!</p>`}
-        <h2 class="fun-h">Hats and planks <small class="wb-total">⭐ ${stars} of ${MAX_STARS}</small></h2>
+        <h3>Hats and planks <small class="wb-total">⭐ ${stars} of ${MAX_STARS}</small></h3>
         <div class="wb-unlocks">${HATS.map(([id, em, need]) =>
           stars >= need
             ? `<button class="wb-unlock${(s.hat || '') === id ? ' on' : ''}" data-hat="${id}" aria-label="${id ? 'Hat' : 'No hat'}">${em}</button>`
@@ -179,12 +187,12 @@ export function wobbleGame(k) {
             ? `<button class="wb-unlock wide${(s.plank || 'wood') === id ? ' on' : ''}" data-plank="${id}">${em}<small>${name}</small></button>`
             : `<span class="wb-unlock wide locked">${em}<small>🔒${need}⭐</small></span>`
         ).join('')}</div>
-        <h2 class="fun-h">Where?</h2>
+        <h3>Where?</h3>
         <div class="row">
           <button class="btn${scene === 'auto' ? '' : ' ghost'} small" data-scene="auto">🗺️ Each world's own</button>
           ${Object.entries(SCENES)
             .map(([id, sc]) => `<button class="btn${id === scene ? '' : ' ghost'} small" data-scene="${id}">${sc.em} ${sc.name}</button>`)
-            .join('')}</div>
+            .join('')}</div></div>` : ''}
         ${WORLDS.map((w, wi) => {
           const first = wi * PER_WORLD;
           const open = opened(first);
@@ -197,8 +205,13 @@ export function wobbleGame(k) {
           s.best ? `Best: ${s.best} s` : opened(3) ? 'How long can you last?' : 'Finish level 3'
         }</small></button></div>`
       );
-      const box = app.querySelector('.wb-heroes').parentElement;
+      const box = app.querySelector('.start-row').parentElement;
       box.onclick = (e) => {
+        if (e.target.closest('[data-custom]')) {
+          customOpen = !customOpen;
+          chime([587.33]);
+          return menu();
+        }
         const h = e.target.closest('[data-hero]');
         if (h) {
           const c = choices[Number(h.dataset.hero)];
@@ -235,7 +248,7 @@ export function wobbleGame(k) {
         'monsterzoo',
         (r) => {
           zoo = r || {};
-          if (first && Object.keys(zoo).length && app.querySelector('.wb-heroes')) menu();
+          if (first && Object.keys(zoo).length && app.querySelector('.start-row')) menu();
           first = false;
           if (stop) stop(), (stop = () => {});
         },

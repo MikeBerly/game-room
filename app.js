@@ -18,7 +18,9 @@
  * All saving goes through store.js.
  */
 import store, { device, pendingJoin } from './store.js';
-import { createGames, speechOn, setSpeech } from './games.js';
+import { createGames } from './games.js';
+import { getAudio } from './sound.js';
+import { speechOn, setSpeech } from './speech.js';
 
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal');
@@ -76,18 +78,6 @@ function celebrate(emoji, count = 18) {
   document.body.append(layer);
   setTimeout(() => layer.remove(), 3000);
 }
-
-let audioCtx;
-function getAudio() {
-  try {
-    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-  } catch {
-    audioCtx = null;
-  }
-  return audioCtx;
-}
-document.addEventListener('pointerdown', getAudio, { passive: true }); // iPad only allows sound after a tap
 
 function chime(notes = [523.25, 659.25, 783.99, 1046.5]) {
   if (!soundOn()) return;

@@ -296,23 +296,14 @@ export function personSVG(o, id = 'p') {
   </svg>`;
 }
 
+import { device } from './store.js';
+
 export function dressUpGame(k) {
   const { app, esc, say, chime, celebrate, listen } = k;
   return function dressUp(kid) {
-    const KEY = `stickerBoard.dressup.${kid.id}`;
-    const load = () => {
-      try {
-        return JSON.parse(localStorage.getItem(KEY) || '{}');
-      } catch {
-        return {};
-      }
-    };
-    const store = (v) => {
-      try {
-        localStorage.setItem(KEY, JSON.stringify(v));
-      } catch {}
-    };
-    let saved = load(); // { me, wardrobe: [] }
+    const KEY = `dressup.${kid.id}`;
+    const store = (v) => device.set(KEY, v);
+    let saved = device.get(KEY) || {}; // { me, meAt: when it last changed, wardrobe: [look, with at: when it was saved] }
     let look = null;
     let who = null; // 'me' or 'friend'
     let tab = 0;
@@ -371,6 +362,7 @@ export function dressUpGame(k) {
     function remember() {
       if (who === 'me') {
         saved.me = look;
+        saved.meAt = Date.now();
         store(saved);
       }
     }
@@ -425,7 +417,7 @@ export function dressUpGame(k) {
         return draw();
       }
       if (e.target.closest('[data-save]')) {
-        saved.wardrobe = [{ ...look }, ...(saved.wardrobe || [])].slice(0, 12);
+        saved.wardrobe = [{ ...look, at: Date.now() }, ...(saved.wardrobe || [])].slice(0, 12);
         store(saved);
         celebrate('📸', 16);
         say('Saved to your wardrobe!');
