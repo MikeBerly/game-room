@@ -380,6 +380,7 @@ export function puzzleGames(k) {
         if (!full) return say('Every path is joined! Now fill in the empty squares too.');
         won = true;
         prog.solved(pack, level, hints === 0);
+        k.won?.();
         celebrate(hints ? '✅' : '⭐', 26);
         chime();
         say(hints ? 'You did it!' : 'Perfect! You did it all by yourself!');
@@ -635,6 +636,7 @@ export function puzzleGames(k) {
         prog.solved(pack, level, hints === 0);
         const nx = nextLevel(prog.get(), PIPE_PACKS, pack, level);
         const showWin = () => {
+          k.won?.();
           celebrate(T.party, 26);
           chime();
           say(hints ? T.done : `Perfect! ${T.done}`);

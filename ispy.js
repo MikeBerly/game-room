@@ -239,6 +239,7 @@ export function ispyGames(k, { frame, partnerOf, partnersOf, othersNames, watchi
         const left = game.scene.filter((q, j) => q.target && !game.found.has(j)).length;
         draw();
         if (!left) {
+          k.won?.();
           celebrate(reef ? '🐠' : '🔍', 30);
           chime([523.25, 659.25, 783.99, 1046.5, 1318.5]);
           say(`You found them all, ${kid.name}! Great spying!`);

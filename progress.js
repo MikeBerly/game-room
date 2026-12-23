@@ -67,6 +67,11 @@ const PARTS = {
   paths: { ...own('paths'), join: joinPuzzle, write: writePuzzle('paths') },
   pipes: { ...own('pipes'), join: joinPuzzle, write: writePuzzle('pipes') },
   rescue: { ...own('rescue'), join: each(max) },
+  adventure: {
+    read: (d, id) => (d.get(`adventure.${id}`)?.n ? { n: d.get(`adventure.${id}`).n } : null),
+    join: each(max),
+    write: (d, id, v) => own('adventure').write(d, id, { ...(own('adventure').read(d, id) || {}), ...v }),
+  },
   hero: { ...own('hero'), join: newest }, // My character: the last one picked
   marble: {
     ...own('marble'), // puzzles (1 + stars) and saved machines

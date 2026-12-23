@@ -106,6 +106,7 @@ export function rescueGame(k) {
     }
     function finished(found) {
       const n = found.filter(Boolean).length;
+      k.won?.();
       device.set(KEY, { ...got(), [def.id]: Math.max(got()[def.id] || 0, 1 + n) });
       celebrate(def.em, 30);
       say(n === 3 ? 'Home safe! You rescued everyone!' : 'Home safe! Great team!');
