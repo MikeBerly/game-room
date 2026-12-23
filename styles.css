@@ -1587,7 +1587,7 @@ button.wb-slot.on { border-color: var(--kid); box-shadow: 0 0 0 4px color-mix(in
 .adv-picks .fun-tile { font: inherit; font-weight: 800; font-size: 18px; min-height: 130px; padding: 10px 6px; }
 .adv-foot { justify-content: center; align-items: center; }
 .adv-pals { font-weight: 700; font-size: 18px; }
-.adv-back { position: fixed; z-index: 90; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; white-space: nowrap; background: #ffcf33; color: #3b2a00; font-weight: 900; font-size: 24px; padding: 10px 26px; border-radius: 99px; border: 4px solid #fff; box-shadow: 0 8px 24px #0005; text-decoration: none; animation: adv-in 0.5s ease-out, adv-nudge 1.6s ease-in-out 0.5s infinite; }
+.adv-back { position: fixed; z-index: 110; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; white-space: nowrap; background: #ffcf33; color: #3b2a00; font-weight: 900; font-size: 24px; padding: 10px 26px; border-radius: 99px; border: 4px solid #fff; box-shadow: 0 8px 24px #0005; text-decoration: none; animation: adv-in 0.5s ease-out, adv-nudge 1.6s ease-in-out 0.5s infinite; }
 .adv-back span { font-size: 34px; }
 @keyframes adv-in { 0% { transform: translate(-50%, -90px); } }
 @keyframes adv-nudge { 50% { transform: translateX(-50%) scale(1.06); } }
