@@ -55,3 +55,7 @@ test('after the last land the path goes round again', () => {
   assert.deepEqual(whereIs(STOPS * LANDS.length + 2), { land: 0, stop: 2 });
 });
 test('two iPads keep the farthest place', () => assert.equal(joinAll({ adventure: { n: 9 } }, { adventure: { n: 4 } }).adventure.n, 9));
+test('the way back to the map sits on top of the full-screen games', () => {
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8'), z = (c) => Number(css.match(new RegExp(`^\\.${c} \\{[^}]*z-index: (\\d+)`, 'm'))[1]);
+  assert.ok(z('adv-back') > z('roll'));
+});
