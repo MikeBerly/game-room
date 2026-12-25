@@ -14,6 +14,8 @@
 
 import { device } from './store.js';
 import { adventureGame, afterWin, whereIs, LANDS } from './adventure.js';
+import { dinoSVG } from './dino-art.js';
+import { getAudio } from './sound.js';
 import { FOUR_ICON } from './icons.js';
 import { say, hush } from './speech.js';
 import { createProgress } from './progress.js';
@@ -98,7 +100,7 @@ const once = (job) => {
 
 /* ---------- the module ---------- */
 export function createGames(ctx) {
-  const { app, store, esc, kidById, kidHref, topbar, back, celebrate, chime, uid } = ctx;
+  const { app, store, esc, kidById, kidHref, topbar, back, celebrate, chime, soundOn, uid } = ctx;
   const live = store.live;
   let cur = null; // the mounted Play screen: { key, cleanup: [] }
   const progress = createProgress({ live, device }); // scores and levels, kept safe in Firebase (progress.js)
@@ -273,7 +275,7 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
+  const NEW_GAMES = new Set(['game/dinohatch', 'game/dinofind', 'game/dinodig', 'game/dinofeed', 'game/dinoshadow', 'game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
@@ -283,6 +285,7 @@ export function createGames(ctx) {
     { id: 'make', emoji: '🎨', name: 'Make & care', rows: [['', ['marble', 'garden', 'tank', 'dressup', 'monsters', 'copy']]] },
     { id: 'puzzles', emoji: '🧩', name: 'Puzzles', rows: [['', ['paths', 'pipes', 'island', 'draw', 'ispy', 'fishhunt', 'memory', 'spot', 'hide', 'four', 'ttt']]] },
     { id: 'learn', emoji: '🔢', name: 'Numbers & letters', rows: [['Numbers', ['count', 'next', 'fill', 'more', 'pop', 'add']], ['Letters', ['letter', 'sound', 'words', 'spell', 'read']]] },
+    { id: 'dino', emoji: '🦕', name: 'Dinosaurs', rows: [['', ['dinohatch', 'dinofind', 'dinodig', 'dinofeed', 'dinoshadow']]] },
   ];
   // Each player's character (hero.js), for the games that draw it.
   const hero = { of: heroOf, draw: (g, id, ...at) => drawHero(g, heroOf(id), kidById(id)?.avatar, ...at), svg: (id) => heroSVG(heroOf(id), esc(kidById(id)?.avatar || '🙂')), ready: (id) => heroReady(heroOf(id)) };
@@ -377,7 +380,17 @@ export function createGames(ctx) {
   const LEARN = once(async () => (await import('./learn.js')).learnGames({
     app, esc, tracker, finish, listen, later, say, chime, dots, ROUND, page: (kid, id, body) => soloShell(kid, `${GAMES[id].emoji} ${GAMES[id].name}`, body),
   }));
+  // Dinosaurs: five games for the youngest players (dino.js).
+  const DINO_GAMES = {
+    dinohatch: ['🥚', 'Hatch the eggs'], dinofind: [dinoSVG('triceratops'), 'Find the dinosaur'], dinodig: [dinoSVG('stegosaurus'), 'Dino dig'],
+    dinofeed: [dinoSVG('trex'), 'Feed the dinosaurs'], dinoshadow: [dinoSVG('brachiosaurus', 'dark'), 'Dino shadows'],
+  };
+  const DINO = once(async () => (await import('./dino.js')).dinoGames({
+    app, esc, tracker, finish, listen, later, say, chime, celebrate, dots, ROUND, device, getAudio, soundOn, onCleanup: (fn) => cur?.cleanup.push(fn),
+    page: (kid, id, body) => soloShell(kid, `${GAMES[id].emoji} ${GAMES[id].name}`, `<div class="dn">${body}</div>`),
+  }));
   const GAMES = {
+    ...Object.fromEntries(Object.entries(DINO_GAMES).map(([id, [emoji, name]]) => [id, { name, emoji, run: (kid) => open(DINO, (g) => g[id](kid)) }])),
     ...Object.fromEntries(Object.entries(LEARN_GAMES).map(([id, [emoji, name]]) => [id, { name, emoji, run: (kid) => open(LEARN, (g) => g[id](kid)) }])),
     memory: { name: 'Memory match', emoji: '🃏', run: (kid) => openTogether(kid, 'soloMemory') },
     spot: { name: 'Find the match', emoji: '👀', run: (kid) => openTogether(kid, 'soloSpot') },
