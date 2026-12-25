@@ -502,6 +502,7 @@ const games = createGames({
   topbar,
   back,
   celebrate,
+  soundOn,
   chime,
   // home: the players who play on this iPad (not friends' players), for "two players on this iPad".
   data: () => ({ kids: players, home: homePlayers(), settings: {} }),

@@ -72,6 +72,7 @@ const PARTS = {
     join: each(max),
     write: (d, id, v) => own('adventure').write(d, id, { ...(own('adventure').read(d, id) || {}), ...v }),
   },
+  dinos: { ...own('dinos'), join: each(max) }, // My dinosaurs: how often each has hatched
   hero: { ...own('hero'), join: newest }, // My character: the last one picked
   marble: {
     ...own('marble'), // puzzles (1 + stars) and saved machines

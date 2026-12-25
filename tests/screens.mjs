@@ -14,7 +14,7 @@ try {
   ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/x.js')('playwright'));
 }
 const games = [...readFileSync(new URL('../games.js', import.meta.url), 'utf8').match(/const GROUPS = \[([\s\S]*?)\n  \];/)[1].matchAll(/'([a-z]\w*)'/g)]
-  .map((m) => m[1]).filter((g) => !['action', 'make', 'puzzles', 'learn'].includes(g));
+  .map((m) => m[1]).filter((g) => !['action', 'make', 'puzzles', 'learn', 'dino'].includes(g));
 const together = ['', 'draw', 'four', 'island', 'monsters', 'memory', 'hoops', 'roll', 'rescue~ellis+shae'];
 const pages = ['', 'p/shae/play', ...new Set([...games, 'trophies', 'hero', 'adventure'].map((g) => `p/shae/game/${g}`)), ...together.map((g) => `p/shae/together/${g}`)];
 const kid = (id, name, avatar, color) => ({ id, name, avatar, color, sticker: '⭐', jobs: [], prizes: [], wishes: [] });

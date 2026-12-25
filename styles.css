@@ -1147,7 +1147,7 @@ button.isl-die { animation: isl-wiggle 1.2s infinite; }
 @media (min-width: 640px) { .fun-tiles.big { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fun-tiles.big .fun-tile { min-height: 150px; font-size: 20px; } }
 .faves .fun-tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 .menu-groups { display: flex; flex-direction: column; gap: 0; }
-.menu-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 14px; }
+.menu-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 0 14px; }
 .menu-tab {
   display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 60px; padding: 8px; border: 0; border-radius: 22px 22px 0 0; color: var(--ink);
   background: color-mix(in srgb, var(--kid) 14%, white); opacity: 0.8; line-height: 1.1;
@@ -1593,3 +1593,61 @@ button.wb-slot.on { border-color: var(--kid); box-shadow: 0 0 0 4px color-mix(in
 @keyframes adv-nudge { 50% { transform: translateX(-50%) scale(1.06); } }
 .me-side .together-tile { padding-top: 14px; padding-bottom: 14px; }
 @media (prefers-reduced-motion: reduce) { .adv-stop.next, .adv-hero > span, .adv-hero > i, .adv-back { animation: none; } }
+
+/* ---------- Dinosaurs (dino.js) ---------- */
+.dino { display: block; overflow: visible; }
+.dino.dark, .dn-book .dark .dino, .dn-shadow .dino { filter: brightness(0) opacity(0.75); }
+.fun-emoji .dino { height: 1.15em; margin: -0.08em auto 0; }
+h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
+.hero-pick small.long { font-size: 10px; letter-spacing: -0.2px; line-height: 18px; }
+.dn { display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: 16px; min-height: calc(100dvh - 130px); -webkit-user-select: none; user-select: none; }
+.dn button { font: inherit; color: var(--ink); touch-action: manipulation; }
+.dn .dino { width: 100%; height: 100%; }
+.dn .dn-jump { animation: dn-hop 0.7s ease-out; }
+.dn .shake { animation: dn-shake 0.4s; }
+.dn .dino.no { animation: dn-shake 0.5s; }
+.dn .dino .d-head { transform-box: fill-box; transform-origin: 10% 80%; }
+.dn .dino.chomp .d-head { animation: dn-chomp 0.4s 2; }
+@keyframes dn-hop { 30% { transform: translateY(-26px) rotate(-3deg); } 60% { transform: scale(1.04, 0.94); } }
+@keyframes dn-shake { 20%, 60% { transform: translateX(-10px) rotate(-4deg); } 40%, 80% { transform: translateX(10px) rotate(4deg); } }
+@keyframes dn-chomp { 50% { transform: rotate(12deg); } }
+@keyframes dn-in { 0% { transform: scale(0.2); } 65% { transform: scale(1.15); } }
+.dn-nest { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 26px; width: 100%; max-width: 900px; padding: 26px 16px 44px; position: relative; isolation: isolate; }
+.dn-nest::before { content: ''; position: absolute; z-index: -1; left: 4%; right: 4%; bottom: 0; height: 58%; border-radius: 40px 40px 50% 50% / 30px 30px 90% 90%; background: repeating-linear-gradient(8deg, #0000 0 14px, #8a5c2622 14px 18px), repeating-linear-gradient(-12deg, #0000 0 18px, #ffe0a033 18px 22px), linear-gradient(#d0a262, #a87738); box-shadow: inset 0 10px 0 #e3bd7f; }
+.dn-egg { width: min(25%, 190px); aspect-ratio: 1 / 1.12; border: 0; background: none; padding: 0; display: grid; place-items: center; }
+.dn-egg .egg { height: 100%; max-width: 100%; }
+.dn-egg.out { align-content: center; gap: 2px; background: #fff; border-radius: 28px; padding: 8px; box-shadow: 0 5px 0 #0002; }
+.dn-egg .baby { height: auto; animation: dn-in 0.6s ease-out; }
+.dn-egg small { font-weight: 900; font-size: clamp(11px, 1.7vw, 17px); }
+.dn-shelf { width: 100%; }
+.dn-book { background: #fff; border-radius: 24px; padding: 10px 16px; text-align: center; box-shadow: 0 5px 0 #0001; }
+.dn-book > div { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.dn-book button { border: 0; background: none; padding: 2px; height: 74px; }
+.dn-book .dark .dino { filter: brightness(0) opacity(0.18); }
+.dn-ask { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.dn-ask h2 { margin: 0; font-size: clamp(26px, 4.4vw, 44px); }
+.dn-shadow { width: min(44vw, 38vh); aspect-ratio: 304 / 238; }
+.dn-shadow .dino { transition: filter 0.5s; }
+.dn-shadow.lit .dino { filter: none; }
+.dn-choices { display: grid; gap: 18px; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; }
+.dn-choices.n3, .dn-choices.n6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dn-card { width: 100%; height: min(46vh, 380px); border: 5px solid var(--line); border-radius: 34px; background: #fff; padding: 14px; box-shadow: 0 6px 0 #0001; }
+.dn-choices.n4 .dn-card, .dn-choices.n6 .dn-card { height: min(29vh, 260px); }
+.dn-choices.short .dn-card { height: min(32vh, 300px); }
+.dn-choices.short.n4 .dn-card, .dn-choices.short.n6 .dn-card { height: min(18.5vh, 220px); }
+.dn-card.yes { border-color: #22c55e; background: #e9fbe9; animation: dn-hop 0.7s ease-out; }
+.dn-pit { position: relative; width: min(100%, calc((100dvh - 220px) * 1.538)); aspect-ratio: 800 / 520; border-radius: 34px; overflow: hidden; background: linear-gradient(#ffe9bd, #f3cf8d); border: 8px solid #b88242; touch-action: none; }
+.dn-pit canvas { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.6s; }
+.dn-pit canvas.gone { opacity: 0; pointer-events: none; }
+.dn-under { position: absolute; inset: 8% 14% 12%; }
+.dn-name { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: clamp(24px, 4vw, 40px); }
+.dn-eater { display: flex; flex-direction: column; align-items: center; }
+.dn-eater .dino { width: min(76vw, 58vh); height: auto; }
+.dn-tummy { display: flex; gap: 14px; margin-top: 12px; }
+.dn-tummy span { width: 58px; height: 58px; border-radius: 50%; background: #fff; border: 4px dashed var(--line); display: grid; place-items: center; font-size: 32px; }
+.dn-foods { display: flex; gap: 26px; justify-content: center; }
+.dn-food { width: min(26vw, 21vh); height: min(26vw, 21vh); border-radius: 34px; border: 5px solid var(--line); background: #fff; font-size: min(15vw, 12.5vh) !important; line-height: 1; box-shadow: 0 6px 0 #0001; padding: 0; }
+.dn-fly { position: fixed; z-index: 50; font-size: 84px; line-height: 1; transform: translate(-50%, -50%) scale(0.8); transition: left 0.45s ease-in, top 0.45s ease-out; pointer-events: none; }
+.dn-row { display: flex; justify-content: center; gap: 10px; }
+.dn-row .dino { width: 130px; }
+@media (max-width: 700px) { .dn-book > div { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
