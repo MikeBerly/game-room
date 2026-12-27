@@ -13,7 +13,7 @@
 
 /* ---------- shared bits ---------- */
 // A small seeded random number generator, so each level is the same every time.
-function rng(seed) {
+export function rng(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -27,7 +27,7 @@ const PER_PACK = 24;
 const SKIP_AHEAD = 3; // a level opens when you've solved all but this many of the ones before it, so one hard level never blocks you
 const PACK_OPENS = 8; // solve this many in a pack to open the next pack
 
-function progressFor(device, key) {
+export function progressFor(device, key) {
   const load = () => device.get(key) || { done: {} };
   return {
     get: load,
@@ -42,13 +42,13 @@ function progressFor(device, key) {
 const solvedIn = (p, pack) => Object.keys(p.done).filter((id) => id.startsWith(`${pack}-`)).length;
 const packOpen = (p, pack) => pack === 0 || solvedIn(p, pack - 1) >= PACK_OPENS;
 const levelOpen = (p, pack, level) => packOpen(p, pack) && level < solvedIn(p, pack) + SKIP_AHEAD;
-function nextLevel(p, packs, pack, level) {
+export function nextLevel(p, packs, pack, level) {
   if (level + 1 < PER_PACK && levelOpen(p, pack, level + 1)) return [pack, level + 1];
   for (let q = pack; q < packs.length; q++) for (let l = 0; l < PER_PACK; l++) if (!p.done[`${q}-${l}`] && levelOpen(p, q, l)) return [q, l];
   return null;
 }
 
-function pickerHTML(esc, packs, p, intro) {
+export function pickerHTML(esc, packs, p, intro) {
   return `<p class="dg-say">${intro}</p>
     <div class="pz-packs">${packs
       .map((pk, i) => {
@@ -83,7 +83,7 @@ const PATH_PACKS = [
   { n: 8, colors: [7, 8], name: 'Big', em: '🦆' },
   { n: 9, colors: [8, 10], name: 'Giant', em: '🦅' },
 ];
-const FRUIT = [
+export const FRUIT = [
   ['#ef4444', '🍎'],
   ['#3b82f6', '🫐'],
   ['#22c55e', '🍏'],
