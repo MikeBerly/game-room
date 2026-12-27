@@ -66,6 +66,7 @@ const PARTS = {
   },
   paths: { ...own('paths'), join: joinPuzzle, write: writePuzzle('paths') },
   pipes: { ...own('pipes'), join: joinPuzzle, write: writePuzzle('pipes') },
+  worms: { ...own('worms'), join: joinPuzzle, write: writePuzzle('worms') },
   rescue: { ...own('rescue'), join: each(max) },
   adventure: {
     read: (d, id) => (d.get(`adventure.${id}`)?.n ? { n: d.get(`adventure.${id}`).n } : null),
