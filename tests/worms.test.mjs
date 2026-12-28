@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
+import { pickerHTML, nextLevel } from '../puzzles.js';
 import { WORM_PACKS, makeWormLevel, routeHome, blockedFor, crawl } from '../worms.js';
 
 for (const [p, pack] of WORM_PACKS.entries())
@@ -31,4 +32,11 @@ for (const [p, pack] of WORM_PACKS.entries())
 test('a level is the same every time, and in every browser', () => {
   assert.deepEqual(makeWormLevel(1, 6), makeWormLevel(1, 6));
   assert.doesNotMatch(readFileSync(new URL('../worms.js', import.meta.url), 'utf8'), /sort\(\(\) =>/); // each browser would shuffle differently
+});
+test('every level is open from the start, and Next always leads on', () => {
+  const html = pickerHTML((x) => x, WORM_PACKS, { done: {} }, '');
+  assert.equal(html.match(/data-lv=/g).length, 96);
+  assert.doesNotMatch(html, /disabled|🔒/);
+  assert.deepEqual(nextLevel({ done: { '3-5': 'star' } }, WORM_PACKS, 3, 5), [3, 6]);
+  assert.match(pickerHTML((x) => x, [{ n: 5, name: 'A', em: '' }, { n: 6, name: 'B', em: '' }], { done: {} }, ''), /🔒/); // the other puzzles keep their locks
 });

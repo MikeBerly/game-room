@@ -12,10 +12,10 @@
 import { rng, FRUIT, progressFor, pickerHTML, nextLevel } from './puzzles.js';
 
 export const WORM_PACKS = [
-  { n: 5, worms: [2, 4], len: [3, 3], rocks: 0, name: 'Garden', em: '🌻', look: ['#7a5230', '#a87846', '#b48452'] },
-  { n: 6, worms: [4, 5], len: [3, 4], rocks: 2, name: 'Beach', em: '🏖️', look: ['#c98f3c', '#f3d79b', '#f8e2b2'] },
-  { n: 7, worms: [5, 7], len: [3, 5], rocks: 2, share: true, name: 'Candy Land', em: '🍭', look: ['#c65b93', '#fbd3e5', '#fde2ee'] },
-  { n: 8, worms: [7, 9], len: [3, 6], rocks: 3, share: true, name: 'Moon', em: '🌙', look: ['#2b2d5c', '#474a86', '#51559a'] },
+  { open: true, n: 5, worms: [2, 4], len: [3, 3], rocks: 0, name: 'Garden', em: '🌻', look: ['#7a5230', '#a87846', '#b48452'] },
+  { open: true, n: 6, worms: [4, 5], len: [3, 4], rocks: 2, name: 'Beach', em: '🏖️', look: ['#c98f3c', '#f3d79b', '#f8e2b2'] },
+  { open: true, n: 7, worms: [5, 7], len: [3, 5], rocks: 2, share: true, name: 'Candy Land', em: '🍭', look: ['#c65b93', '#fbd3e5', '#fde2ee'] },
+  { open: true, n: 8, worms: [7, 9], len: [3, 6], rocks: 3, share: true, name: 'Moon', em: '🌙', look: ['#2b2d5c', '#474a86', '#51559a'] },
 ];
 const COLOR_NAMES = ['red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'light blue', 'brown', 'grey'];
 
