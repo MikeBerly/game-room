@@ -10,6 +10,7 @@ const sw = readFileSync(root + 'sw.js', 'utf8');
 const saved = [...sw.match(/const FILES = \[([\s\S]*?)\];/)[1].matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]).filter(Boolean);
 
 test('every script is in the offline list', () => assert.deepEqual(js.filter((f) => f !== 'sw.js' && !saved.includes(f)), []));
+test('every picture is in the offline list', () => assert.deepEqual(readdirSync(root).filter((f) => /\.(webp|png|svg)$/.test(f) && !saved.includes(f)), []));
 test('everything in the offline list exists', () => assert.deepEqual(saved.filter((f) => !existsSync(root + f)), []));
 for (const f of js)
   test(`${f} is valid, and what it imports exists`, () => {

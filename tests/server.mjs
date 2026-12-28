@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url).pathname;
-const TYPES = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
+const TYPES = { js: 'text/javascript', mjs: 'text/javascript', webp: 'image/webp', css: 'text/css', html: 'text/html', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
 export async function serve() {
   const s = createServer(async (req, res) => {
     const f = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
