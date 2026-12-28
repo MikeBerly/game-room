@@ -172,7 +172,7 @@ vec3 stars(vec3 d) {
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vW, vN, vL; in vec4 vC, vS; in vec2 vU; flat in float vM; flat in float vG; in float vO;
-uniform vec3 uEye, uSun, uSunC, uUp, uDown, uEdge, uRoadB, uSee, uOver; uniform float uFog, uAlpha, uLoop; uniform int uStyle;
+uniform vec3 uEye, uSun, uSunC, uUp, uDown, uEdge, uRoadB, uSee, uOver; uniform float uFog, uAlpha, uLoop, uBar; uniform int uStyle;
 uniform sampler2DShadow uShadow; uniform sampler2D uPic, uBall;
 out vec4 o;
 ${SKY}
@@ -201,7 +201,7 @@ vec3 road(vec3 a, out float gl, out float sp) {
   } else if (uStyle == 4) { // glowing lines
     float k = max(line(s * .5, .02), line(x * .5 + .5, .02)); float run = pow(.5 + .5 * sin(s * .35 - uT * 3.), 8.); c = mix(a, b, .25 * n2(vec2(x, s) * .6)); c = mix(c, uEdge, k * (.4 + .6 * run)); gl = k * (.3 + .7 * run); sp = .7;
   } else if (uStyle == 5) { // bars in soft colours, like a xylophone
-    float i = floor(s * .62), f = abs(fract(s * .62) - .5); vec3 q = .5 + .5 * cos(6.283 * (mod(i, 6.) / 6. + vec3(0., .67, .33))); c = mix(a, q, .42) * (.9 + .06 * smoothstep(.5, .1, f)); c = mix(c, b, smoothstep(.455 - w, .455 + w, f)); sp = .3;
+    float i = floor(s * .62), f = abs(fract(s * .62) - .5); vec3 q = .5 + .5 * cos(6.283 * (mod(i, 6.) / 6. + vec3(0., .67, .33))); c = mix(a, q, .42) * (.9 + .06 * smoothstep(.5, .1, f)); if (abs(i - uBar) < .5 && length(vW - uSee) < 7.) { c = mix(c, q * 1.15, .55); gl = .3; } c = mix(c, b, smoothstep(.455 - w, .455 + w, f)); sp = .3; // (the bar under the ball lights up)
   } else { // sand with pebbles
     float k = n2(vec2(x, s) * .9); c = mix(a, b, k * .8); vec2 g = vec2(x, s) * 2.2; float r = h2(floor(g)); c = mix(c, b * .8, step(.86, r) * (1. - smoothstep(.1, .22, length(fract(g) - .5)))); sp = .05;
   }
@@ -230,7 +230,7 @@ void main() {
   else if (m == 13) { a = mix(vec3(.13), vec3(1., .78, .1), saw((vL.x + vL.y + vL.z) * .7, .5)); sp = .4; }
   else if (m == 14) { a *= .9 + .16 * n2(vL.xy * 2.3 + vL.z * 1.7); sp = .06; }
   else if (m == 15) { float f = pow(1. - abs(dot(N, V)), 2.); al = .1 + .55 * f; a = mix(a, vec3(1.), .5); sp = 1.5; }
-  else if (m == 16) { vec3 d = normalize(vL); vec2 u = vec2(atan(d.x, d.y) / 6.28318 + .5, acos(clamp(d.z, -1., 1.)) / 3.14159); a = textureLod(uBall, u, 0.).rgb; sp = 1.; }
+  else if (m == 16) { vec3 d = normalize(vL); vec2 u = vec2(atan(d.x, d.y) / 6.28318 + .5, acos(clamp(d.z, -1., 1.)) / 3.14159); a = textureLod(uBall, u, 0.).rgb; if (min(vC.r, min(vC.g, vC.b)) < .98) a = mix(a, vC.rgb, .74 + .2 * n2(d.xy * 3. + d.z * 2.)); sp = 1.; }
   else if (m == 17) { a = mix(a, vec3(1.), .1); float f = pow(1. - abs(dot(N, V)), 1.6); al = .28 + .5 * f; gl = .4; }
   else if (m == 18) { float k = n2(vL.xy * 1.2 + uT * .05); a = mix(a, a * .72, smoothstep(.45, .6, k)); sp = 1.3; if (vC.a < .99) { float e = vC.a * 16. - abs(vU.x); a = mix(a, uEdge, smoothstep(.3, .24, e)); } }
   else if (m == 19) { gl = .42; sp = 0.; }
@@ -545,7 +545,7 @@ export class Draw {
         const sq = w.squish?.(run) || 0;
         if (sq) { for (let i = 9; i < 12; i++) P[i] *= 1 - 0.45 * sq * Math.abs(Math.cos(sq * 9)); for (let i = 3; i < 9; i++) P[i] *= 1 + 0.16 * sq; }
         const lit = w.lit?.(run) || 0;
-        for (const q of w.look || []) this.add(P, q, k, lit && q.glow ? '#ffd23f' : null, lit && q.glow ? 0.55 : 0);
+        for (const q of w.look || []) this.add(P, q, k, lit && q.glow ? (lit === 1 ? '#ffd23f' : lit) : null, lit && q.glow ? 0.55 : 0);
       }
     }
     // coins and gems
@@ -590,7 +590,7 @@ export class Draw {
     const b = run.ball, q = spin, sq = Math.max(0, ball.squash || 0), up = run.up;
     if (!ball.hide) {
       const k = R * (ball.k ?? 1), m = [[q[0], q[1], q[2]], [q[3], q[4], q[5]], [q[6], q[7], q[8]]].map((v) => { const d = v[0] * up[0] + v[1] * up[1] + v[2] * up[2]; return v.map((c, i) => (c + (up[i] * d * -0.35 * sq) + (c - up[i] * d) * 0.12 * sq) * k); });
-      this.put('ball', b.x, b.y, b.z, ...m[0], ...m[1], ...m[2], '#ffffff', 16, 0);
+      this.put('ball', b.x, b.y, b.z, ...m[0], ...m[1], ...m[2], ball.paint || '#ffffff', 16, 0); // (white: no paint on it)
     }
     const model = this.models;
     // send the many
@@ -647,7 +647,7 @@ export class Draw {
     g.uniform3fv(u.uUp, amb(T.up || '#dff0ff', T.upPower ?? 0.62)); g.uniform3fv(u.uDown, amb(T.down || '#b9a7c9', T.downPower ?? 0.42));
     g.uniform3fv(u.uSee, [b.x, b.y, b.z]); g.uniform3fv(u.uOver, run.up);
     g.uniform3fv(u.uEdge, sq2(T.road.edge)); g.uniform3fv(u.uRoadB, sq2(T.road.b));
-    g.uniform1f(u.uFog, T.fog ?? 0.0105); g.uniform1i(u.uStyle, T.road.style); g.uniform1f(u.uAlpha, 1); g.uniform1f(u.uLoop, cam.in > 0.02 ? 1 : 0);
+    g.uniform1f(u.uFog, T.fog ?? 0.0105); g.uniform1i(u.uStyle, T.road.style); g.uniform1f(u.uBar, b.on && run.mode === 'roll' ? Math.floor(run.s * 0.62) : -9); g.uniform1f(u.uAlpha, 1); g.uniform1f(u.uLoop, cam.in > 0.02 ? 1 : 0);
     [[this.shTex, u.uShadow], [this.picTex, u.uPic], [this.ballTex, u.uBall]].forEach(([t, at], i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t); g.uniform1i(at, i); });
     g.activeTexture(g.TEXTURE0);
     g.uniform1f(u.uBev, 0);
@@ -725,7 +725,7 @@ export class Camera {
     const norm = (v) => { const m = Math.hypot(...v) || 1; return v.map((c) => c / m); };
     this.d = norm(this.d);
     // the ball can hop without the whole picture hopping with it
-    const B = [b.x, b.y, b.z], rise = [0, 1, 2].reduce((a, i) => a + (B[i] - this.p[i]) * U[i], 0), kr = k(b.on || run.mode === 'tube' ? 9 : Math.abs(rise) > 2.2 ? 8 : 3.2);
+    const B = [b.x, b.y, b.z], rise = [0, 1, 2].reduce((a, i) => a + (B[i] - this.p[i]) * U[i], 0), kr = k(b.on || run.mode === 'tube' || run.mode === 'glide' ? 9 : Math.abs(rise) > 2.2 ? 8 : 3.2);
     for (let i = 0; i < 3; i++) this.p[i] = B[i] - U[i] * rise * (1 - kr);
     // (looking at the ball and the middle of the loop, so the whole of it is in the picture)
     const c = loop ? (seg.mid ||= [0, 1, 2].map((i) => { let q = 0; for (let j = seg.i0; j <= seg.i1; j++) q += P[j]['xyz'[i]]; return q / (seg.i1 - seg.i0 + 1); })) : B;
@@ -733,9 +733,11 @@ export class Camera {
     if (loop) this.c = c;
     const see = this.c && this.in > 0.01 ? [0, 1, 2].map((i) => lerp(this.p[i], this.c[i], 0.55 * this.in)) : this.p;
     const speed = Math.hypot(b.vx, b.vy, b.vz), tall = clamp((h / w - 0.8) * 1.3, 0, 1);
-    this.pull += ((run.state === 'won' ? 3.2 : loop ? 5.5 : run.mode === 'fly' ? 3 : run.mode === 'load' ? -1.5 : 0) - this.pull) * k(2.5);
+    this.pull += ((run.state === 'won' ? 3.2 : loop ? 5.5 : run.mode === 'fly' ? 3 : run.mode === 'glide' ? 1.6 : run.mode === 'load' ? -1.5 : 0) - this.pull) * k(2.5);
     this.zoom = lerp(this.zoom ?? 0, calm ? 0 : clamp((speed - 9) / 10, 0, 1), k(3));
-    const back = 6.9 + this.pull + tall * 0.6, high = 4.3 - this.in * 2.6 + this.pull * 0.35 + tall * 0.9, ahead = 3.4 - this.in * 3, u = this.u;
+    const maze = run.near.find((t) => t.maze && run.s > t.s - 3 && run.s < t.s + t.deep + 1);
+    this.over = (this.over || 0) + ((maze ? clamp(maze.half / 6, 0.8, 1.4) : 0) - (this.over || 0)) * k(2.2); // (over a maze: from higher up)
+    const o = this.over, back = 6.9 + this.pull + tall * 0.6 - o * (1.6 - tall * 1.4), high = 4.3 - this.in * 2.6 + this.pull * 0.35 + tall * 0.9 + o * (4.4 + tall * 5), ahead = 3.4 - this.in * 3 - o * 1.6, u = this.u;
     this.shake = Math.max(0, this.shake - dt * 2.4);
     const sh = calm ? 0 : this.shake * this.shake * 0.35, j = () => (Math.random() - 0.5) * 2 * sh;
     this.eye = [0, 1, 2].map((i) => see[i] - this.d[i] * back + u[i] * high + j());

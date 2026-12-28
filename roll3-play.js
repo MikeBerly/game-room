@@ -18,7 +18,8 @@
 import { Draw, Camera } from './roll3-draw.js';
 import { buildLevel } from './roll3-build.js';
 import { newRun, step, shove, STEP } from './roll3-sim.js';
-import { setPose, ball as part, box, cyl } from './roll3-things.js';
+import { setPose, ball as part, box, cyl, MAT } from './roll3-things.js';
+import { PAINTS, HUES } from './roll3-tricks.js';
 import { themeOf } from './roll3-themes.js';
 import { paintBall } from './roll3-balls.js';
 import { R, clamp, lerp, smooth } from './roll3-road.js';
@@ -51,7 +52,7 @@ export function homeStretch(run, wonAt, hitAt) {
 export class Stage {
   constructor(host, { audio = () => null, calm = false, sharp = 0 } = {}) {
     Object.assign(this, { host, calm, snd: new Sounds(audio), cam: new Camera(), track: null, run: null, def: null, fly: null, ballId: null });
-    this.bits = []; this.pieces = []; this.coins2d = []; this.flakes = null;
+    this.bits = []; this.pieces = []; this.coins2d = []; this.marks = []; this.flakes = null;
     this.M = [1, 0, 0, 0, 1, 0, 0, 0, 1];
     this.sharp = clamp(sharp, 0, SHARP.length - 1); this.slowest = SHARP.length; this.ms = 16; this.frames = 0;
     this.make();
@@ -95,7 +96,7 @@ export class Stage {
     const run = this.run = newRun(this.track);
     run.help = help;
     Object.assign(this, { fly: null, left: 0, slow: 0, wipe: 0, popAt: 0, flat: 0, wonAt: null, hitAt: null, idle: 0, trailT: 0, hue: 0, dustT: 0, windAt: -9, asked: new Set(), heard: new Map(), frames: 0 });
-    this.bits.length = this.pieces.length = this.coins2d.length = 0;
+    this.bits.length = this.pieces.length = this.coins2d.length = this.marks.length = 0;
     // (a level that ran smoothly: try a sharper picture next time)
     if (this.easy && this.sharp > 0 && this.sharp - 1 < this.slowest) this.sharp--;
     this.easy = false;
@@ -172,13 +173,16 @@ export class Stage {
     n(3);
     M[6] = M[1] * M[5] - M[2] * M[4]; M[7] = M[2] * M[3] - M[0] * M[5]; M[8] = M[0] * M[4] - M[1] * M[3];
   }
-  /** Number gates: says what to look for as the ball comes near. */
+  /** Number doors and painted gates: says what to look for as the ball comes near. */
   ask(ev) {
     const run = this.run;
     for (const th of this.track.things) {
-      if (!th.quiz || run.road !== th.road || this.asked.has(th) || run.D[th.slots[0]]) continue;
+      const q = th.quiz;
+      if (!(q || th.gate) || run.road !== th.road || this.asked.has(th) || run.D[th.slots[0]]) continue;
       const d = th.s - run.s;
-      if (d > 1 && d < 20) { this.asked.add(th); ev('ask', { want: th.quiz.opts[th.quiz.ok], opts: th.quiz.opts }); }
+      if (d < 1 || d > (q ? 20 : th.ask)) continue;
+      this.asked.add(th);
+      if (q) ev('ask', { want: q.opts[q.ok], opts: q.opts, sum: q.sum }); else ev('gate', { want: th.gate, hint: th.hint });
     }
   }
 
@@ -224,6 +228,22 @@ export class Stage {
     else if (name === 'num') { S.play('num', d); this.stars(8); }
     else if (name === 'key') { S.play('key'); this.stars(14); }
     else if (name === 'chase') { S.play('chase'); cam.shake = 0.7; }
+    else if (name === 'tile') { S.play('tile', d); const low = { x: b.x, y: b.y, z: b.z - R }; this.burst(low, 12, (i) => { const a = (i / 12) * TAU; return { vx: Math.cos(a) * 2.6, vy: Math.sin(a) * 2.6, vz: rnd(2, 0.5), g: 4, s: 0.2, s1: 0.05, c: HUES[d % 7], k: 2, r: rnd(3), vr: rnd(5), life: rnd(0.7, 0.45) }; }); }
+    else if (name === 'fake') { S.play('fake'); this.ring(10, 0.8); }
+    else if (name === 'paint') {
+      const c = PAINTS[d][1];
+      S.play('paint');
+      this.flat = Math.max(this.flat, 0.3);
+      this.burst({ x: b.x, y: b.y, z: b.z - R * 0.6 }, 26, (i) => { const a = (i / 26) * TAU, v = rnd(4.4, 1.8); return { vx: Math.cos(a) * v + b.vx * 0.4, vy: Math.sin(a) * v + b.vy * 0.4, vz: rnd(5.5, 2), g: 14, s: rnd(0.2, 0.1), s1: 0.06, c, k: 9, life: rnd(0.8, 0.5) }; });
+    } else if (name === 'open') { S.play('open'); this.burst(b, 26, (i) => ({ vx: rnd(4) + b.vx * 0.5, vy: rnd(4) + b.vy * 0.5, vz: rnd(6, 1.5), g: 8, s: rnd(0.24, 0.13), c: i % 3 ? PAINTS[d][1] : '#ffffff', k: 2, r: rnd(3), vr: rnd(7), life: rnd(1.1, 0.7) })); }
+    else if (name === 'notyet') S.play('wrong');
+    else if (name === 'wings') { S.play('wings'); this.stars(16); }
+    else if (name === 'landed') S.play('landed');
+    else if (name === 'pop') {
+      S.play('pop');
+      this.burst(d, 20, () => ({ vx: rnd(5), vy: rnd(5), vz: rnd(5), g: 7, drag: 2, s: rnd(0.2, 0.1), s1: 0.05, c: Math.random() < 0.7 ? d.c : '#ffffff', k: Math.random() < 0.5 ? 1 : 0, r: rnd(3), vr: rnd(9), life: rnd(0.8, 0.45) }));
+      for (let i = 0; i < 2; i++) this.toPurse({ x: d.x + rnd(0.4), y: d.y + rnd(0.4), z: d.z }, i * 0.08);
+    } else if (name === 'perfect') { S.play('perfect'); this.stars(34); for (let i = 0; i < 12; i++) this.toPurse({ x: b.x + rnd(1), y: b.y + rnd(1), z: b.z + rnd(1, 0) }, i * 0.05); }
     else if (name === 'thud' || name === 'click' || name === 'shut' || name === 'tube' || name === 'tubeOut' || name === 'load' || name === 'wrong' || name === 'caught') S.play(name, d);
   }
   /** Blocks fly: each one goes when its time comes, tumbles, and bounces on the road. */
@@ -288,6 +308,16 @@ export class Stage {
     else if (kind === 'notes') this.bit(p, { ...float, vz: rnd(1.5, 0.8), r: rnd(0.35), s: 0.24, c: PARTY[Math.floor(Math.random() * 6)], k: 8, life: 1.1 });
     else if (kind === 'flowers') this.bit(p, { ...float, ...spin, vz: rnd(0.8, 0.1), s: 0.2, c: ['#ffffff', '#ff8fc4', '#c7a6ff', '#ffb86b'][Math.floor(Math.random() * 4)], k: 6, life: 1.1 });
   }
+  /** A painted ball leaves a track on the road. */
+  track3() {
+    const run = this.run, b = run.ball, D = run.dir, n = [b.nx, b.ny, b.nz], m = this.markAt;
+    if (!run.paint || !b.on || run.on || run.mode !== 'roll' || run.wait) return; // (run.on: the thing it rides on)
+    if (m && (b.x - m[0]) ** 2 + (b.y - m[1]) ** 2 + (b.z - m[2]) ** 2 < 0.16) return;
+    this.markAt = [b.x, b.y, b.z];
+    const d = D[0] * n[0] + D[1] * n[1] + D[2] * n[2], f = D.map((c, i) => c - n[i] * d), l = Math.hypot(...f) || 1, [tx, ty, tz] = f.map((c) => c / l), h = -R + 0.008 + Math.random() * 0.006;
+    this.marks.push({ P: [b.x + n[0] * h, b.y + n[1] * h, b.z + n[2] * h, ty * n[2] - tz * n[1], tz * n[0] - tx * n[2], tx * n[1] - ty * n[0], tx, ty, tz, ...n], q: cyl(rnd(0.1), 0, 0, rnd(0.34, 0.22), 0.01, PAINTS[run.paint][1], { mat: MAT.gloss }) });
+    if (this.marks.length > 110) this.marks.shift();
+  }
   /** Moves the sparks and the flying blocks along. */
   drift(dt) {
     const B = this.bits;
@@ -329,7 +359,12 @@ export class Stage {
     const run = this.run, b = run.ball, t = run.clock, P = this.pose ||= new Float64Array(12);
     let big = 0;
     for (const th of this.track.things) {
-      if (!th.sound && !th.air) continue;
+      if (th.memory) { // the tiles are shown one by one, each with its note
+        const n = th.note(t, run);
+        if (n >= 0 && n !== this.heard.get(th)) this.snd.play('shown', [n, clamp(1.3 - Math.hypot(th.f.x - b.x, th.f.y - b.y) / 18, 0.25, 1)]);
+        this.heard.set(th, n);
+      }
+      if (!th.sound && (!th.air || !th.air.on)) continue;
       const dist = Math.hypot(th.f.x - b.x, th.f.y - b.y, th.f.z - b.z);
       if (th.sound === 'rumble') {
         if (dist > th.reach + 16) continue;
@@ -362,8 +397,11 @@ export class Stage {
   /* ---------- the picture ---------- */
   /** Things that move but aren't obstacles: flying blocks, fan blades, the lights at a railway. */
   extras(d) {
+    this.spread = clamp((this.spread || 0) + (this.run.mode === 'glide' ? 0.09 : -0.12), 0, 1);
+    if (this.spread > 0) this.wings(d, this.spread);
     const t = this.run.clock, P = this.pose2 ||= new Float64Array(12), E = this.cam.eye;
     for (const p of this.pieces) if (t >= p.at) for (const q of p.look) d.add(p.P, q, p.k);
+    for (const p of this.marks) if ((p.P[0] - E[0]) ** 2 + (p.P[1] - E[1]) ** 2 < 2500) d.add(p.P, p.q);
     for (const th of this.track.things) {
       if (!th.fan && !th.lamps) continue;
       if ((th.cx - E[0]) ** 2 + (th.cy - E[1]) ** 2 + (th.cz - E[2]) ** 2 > 4900) continue;
@@ -383,6 +421,19 @@ export class Stage {
           for (const s of [-1, 1]) { const lit = on && (flip ? s > 0 : s < 0); d.add(P, part(x + s * 0.28, y - 0.12, z + 2, 0.19, lit ? '#ff3b30' : '#6a2530'), 1, null, lit ? 0.9 : 0); }
         }
       }
+    }
+  }
+  /** The wings on the ball: they flap, faster on the way up, and lean into the turns. */
+  wings(d, k) {
+    const run = this.run, b = run.ball, t = run.clock, u = run.up, D = run.dir, r = [D[1] * u[2] - D[2] * u[1], D[2] * u[0] - D[0] * u[2], D[0] * u[1] - D[1] * u[0]];
+    const lean = (this.lean = lerp(this.lean || 0, clamp((run.gvx || 0) * 0.06, -0.5, 0.5), 0.12)), c = Math.cos(lean), s = Math.sin(lean), P = this.pose3 ||= new Float64Array(12), beat = Math.sin(t * (9 + clamp(run.gvh || 0, -3, 5)));
+    for (let i = 0; i < 3; i++) { P[i] = [b.x, b.y, b.z][i]; P[3 + i] = r[i] * c - u[i] * s; P[6 + i] = D[i]; P[9 + i] = u[i] * c + r[i] * s; }
+    if (beat > 0.6 && !this.flapped) this.snd.play('flap');
+    this.flapped = beat > 0.6;
+    const a = 0.2 + beat * 0.5, ca = Math.cos(a), sa = Math.sin(a);
+    for (const sd of [-1, 1]) for (const [L, w, y, z, c] of [[1.5, 0.25, 0.12, 0.06, '#ffffff'], [1.2, 0.23, -0.16, 0.02, '#fff0b8'], [0.82, 0.2, -0.4, -0.02, '#ffd84a']]) {
+      const at = 0.36 + L * 0.5 * k; // (feathers of one wing: the longest in front)
+      d.add(P, part(sd * at * ca, y, 0.12 + z + at * sa, [L * 0.54 * k, w, 0.08], c, { mat: MAT.gloss, turn: [1, -sd * a] }));
     }
   }
   draw(dt, { ghosts = [] } = {}) {
@@ -405,9 +456,13 @@ export class Stage {
       run.dir = [f.tx, f.ty, f.tz]; run.up = m ? [f.nx, f.ny, f.nz] : [0, 0, 1];
       if (back) cam.snap();
     } else {
+      const b0 = run.ball;
+      this.track3();
       this.follow(dt * (this.slow > 0 ? 0.4 : 1));
       this.drift(dt * (this.slow > 0 ? 0.4 : 1));
-      this.snd.frame(run, this.big);
+      const note = this.snd.frame(run, this.big);
+      if (note >= 0) this.bit({ x: b0.x + rnd(0.3), y: b0.y + rnd(0.3), z: b0.z + 0.5 }, { vx: b0.vx * 0.35 + rnd(0.7), vy: b0.vy * 0.35 + rnd(0.7), vz: rnd(2.4, 1.5), r: rnd(0.35), s: 0.27, s1: 0.2, c: HUES[note % 7], k: 8, life: 1 });
+      if (run.mode === 'glide' && Math.random() < 0.6) this.bit({ x: b0.x + rnd(0.7), y: b0.y + rnd(0.7), z: b0.z + rnd(0.4) }, { vz: rnd(0.5), s: 0.2, s1: 0.02, c: Math.random() < 0.6 ? '#ffe97a' : '#ffffff', k: 3, r: rnd(3), life: 0.7 });
     }
     if (this.track.theme.fall === 'snow') this.snow(dt);
     // the ball drops out of the picture: stay, and watch it go
@@ -419,7 +474,7 @@ export class Stage {
     this.flat = Math.max(0, this.flat - dt * 3.2);
     const since = run.clock - this.popAt, pop = this.popAt && since < 0.45 ? 1 + Math.sin(since * 16) * 0.35 * (1 - since / 0.45) - (since < 0.08 ? 0.7 * (1 - since / 0.08) : 0) : 1;
     const bits = this.flakes ? this.bits.concat(this.flakes) : this.bits;
-    return this.d.frame(run, cam, { ball: { squash: Math.max(run.ball.squash, this.flat), k: pop, hide: !!this.fly }, spin: this.M, ghosts, fx: { bits, pieces: (d) => { if (!this.fly) this.extras(d); } } });
+    return this.d.frame(run, cam, { ball: { squash: Math.max(run.ball.squash, this.flat), k: pop, hide: !!this.fly, paint: PAINTS[run.paint]?.[1] }, spin: this.M, ghosts, fx: { bits, pieces: (d) => { if (!this.fly) this.extras(d); } } });
   }
   look() { this.d.fov = this.cam.fov; }
   /** Call once a frame while playing, with how long the last one took: keeps the game smooth. */

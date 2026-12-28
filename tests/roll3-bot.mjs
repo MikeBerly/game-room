@@ -6,8 +6,20 @@ const h = Math.SQRT1_2;
 export const MOVES = [[0, 1], [0.38, 0.92], [-0.38, 0.92], [h, h], [-h, h], [1, 0], [-1, 0], [0, 0], [0, -1]];
 const SLICE = 20; // steps in one move (a sixth of a second)
 
-/** How far along the level the ball is, counting side roads by where the main road is nearest. */
-const far = (run) => (run.road === 0 ? run.s : along(run.track, run.ball));
+/** How far along the level the ball is: a side road counts by where the main road is nearest, a maze by how much of it is done. */
+function far(run) {
+  if (run.road) return along(run.track, run.ball);
+  for (const t of (run.track.mazes ||= run.track.things.filter((q) => q.maze))) if (run.s > t.s - 0.5 && run.s < t.s + t.deep + 0.5) return t.along(run) ?? run.s;
+  return run.s;
+}
+/** The paint on the ball: how good it is for the next gate that is still shut. */
+const bits = (n) => (n & 1) + ((n >> 1) & 1) + ((n >> 2) & 1);
+function painted(run, at) {
+  const gates = (run.track.gates ||= run.track.things.filter((q) => q.gate && !q.road).sort((a, b) => a.s - b.s)), next = gates.find((g) => !run.D[g.open]);
+  let v = 30 * gates.filter((g) => run.D[g.open]).length;
+  if (next && next.s - at < 40) { const good = bits(run.paint & next.gate), bad = bits(run.paint & ~next.gate); v += bad ? 0 : (16 * good) / bits(next.gate); }
+  return v;
+}
 function along(track, b) {
   const P = track.main.P;
   let d = 1e9, s = 0;
@@ -15,19 +27,29 @@ function along(track, b) {
   return s;
 }
 /** A ball at the start, or at a checkpoint. */
-function begin(track, { from = 0, help = false, quick = false }) {
+function begin(track, { from = 0, help = false, quick = false, pace = 1 }) {
   const run = newRun(track);
   run.help = help;
+  run.pace = pace;
   run.quick = quick; // (doesn't look at the coins and gems: faster)
   if (from) { run.checkAt = from; run.wait = 0.001; step(run, 0, 0); }
   return run;
+}
+/** Going slowly (pace below 1), some places still need all the speed there is: running away, falling tiles, belts. */
+function setPace(run, pace) {
+  if (pace === 1) return;
+  const zones = (run.track.hurry ||= [
+    ...run.track.things.filter((t) => !t.road && (t.kind === 'chaser' || t.kind === 'tiles')).map((t) => [t.s - 4, t.s + (t.o.run || 20) + 3]),
+    ...run.track.main.segs.filter((g) => g.surf === 'belt' || g.surf === 'sticky').map((g) => [g.s0 - 2, g.s1 + 1]),
+  ]);
+  run.pace = !run.road && zones.some(([a, b]) => run.s > a && run.s < b) ? 1 : pace;
 }
 /**
  * Finds the moves that finish the level (or reach a gem: { gem: i }) from the start or a checkpoint (from).
  * Gives { ok, moves, time, run }; moves are numbers into MOVES, one for every SLICE steps.
  */
-export function solve(track, { from = 0, gem = null, width = 36, limit = 150, help = false } = {}) {
-  const first = begin(track, { from, help, quick: gem == null });
+export function solve(track, { from = 0, gem = null, width = 36, limit = 150, help = false, pace = 1 } = {}) {
+  const first = begin(track, { from, help, pace, quick: gem == null });
   const goal = gem != null ? track.gems[gem] : null, done = (r) => (goal ? r.gems[gem] : r.state === 'won');
   // a gem on a side road: first to where that road leaves, then along it
   const side = goal && goal.road ? track.roads[goal.road] : null, mouth = side && side.P[Math.min(4, side.P.length - 1)], leaves = side ? along(track, side.P[0]) : 0;
@@ -40,14 +62,16 @@ export function solve(track, { from = 0, gem = null, width = 36, limit = 150, he
   };
   const flags = track.things.filter((t) => (t.kind === 'key' || t.kind === 'button') && (!goal || t.s < goal.s)).map((t) => t.slots[0]);
   // (in a cannon or a tube it is well on its way, even while it isn't moving yet; far below the road it is lost)
-  const score = (r) => (goal ? toGem(r) : far(r) + (r.mode === 'roll' ? 0 : 12)) + flags.reduce((n, q) => n + (r.D[q] ? 30 : 0), 0) + (r.ball.on ? 0.3 : r.mode !== 'roll' || r.h > 0.2 ? 0 : r.h > -1.5 ? -9 : -40) - (Math.abs(r.x) / (r.hw || 1)) * 0.25;
+  const on = (r) => { const at = far(r); return at + (r.mode === 'roll' ? 0 : 12) + painted(r, at); };
+  const score = (r) => (goal ? toGem(r) : on(r)) + flags.reduce((n, q) => n + (r.D[q] ? 30 : 0), 0) + (r.ball.on ? 0.3 : r.mode !== 'roll' || r.h > 0.2 ? 0 : r.h > -1.5 ? -9 : -40) - (Math.abs(r.x) / (r.hw || 1)) * 0.25;
   let beam = [{ r: first, prev: null, m: -1, v: score(first) }];
   const max = Math.ceil(limit / (SLICE * STEP));
   for (let k = 0; k < max; k++) {
     const next = [];
     for (const n of beam) for (let m = 0; m < MOVES.length; m++) {
-      if (n.r.mode !== 'roll' && m) break; // nothing to steer in a cannon or a tube
+      if (n.r.mode !== 'roll' && m && !(goal && n.r.mode === 'glide')) break; // nothing to steer in a cannon or a tube (nor, unless it is after a gem, in the air)
       const r = cloneRun(n.r), [x, y] = MOVES[m], falls = r.falls;
+      setPace(r, pace);
       for (let i = 0; i < SLICE && !done(r); i++) step(r, x, y);
       if (r.falls > falls && !done(r)) continue;
       const node = { r, prev: n, m, v: score(r) };
@@ -61,7 +85,7 @@ export function solve(track, { from = 0, gem = null, width = 36, limit = 150, he
     let others = 0; // some that took a side road keep going too
     for (const n of next) {
       if (n.r.road !== lead && others >= width / 3) continue;
-      const b = n.r.ball, key = `${Math.round(n.v * 0.8)}|${Math.round(n.r.x * 1.2)}|${Math.round(Math.hypot(b.vx, b.vy) / 4)}|${n.r.mode}`, c = seen.get(key) || 0;
+      const b = n.r.ball, key = `${Math.round(n.v * 0.8)}|${Math.round(n.r.x * 1.2)}|${Math.round(Math.hypot(b.vx, b.vy) / 4)}|${n.r.mode}|${n.r.paint}`, c = seen.get(key) || 0;
       if (c >= 1) continue;
       seen.set(key, c + 1);
       if (n.r.road !== lead) { others++; keep.push(n); continue; }
@@ -74,8 +98,8 @@ export function solve(track, { from = 0, gem = null, width = 36, limit = 150, he
   return { ok: false, why: 'too slow', at: Math.max(...beam.map((n) => n.r.s)), run: beam[0].r };
 }
 /** Plays recorded moves from the start (or a checkpoint); each(run) is called after every step. */
-export function replay(track, moves, { each, ev, from = 0, help = false, quick = false } = {}) {
-  const run = begin(track, { from, help, quick });
-  for (const m of moves) for (let i = 0; i < SLICE && run.state === 'play'; i++) { step(run, ...MOVES[m], ev); each?.(run); }
+export function replay(track, moves, { each, ev, from = 0, help = false, quick = false, pace = 1 } = {}) {
+  const run = begin(track, { from, help, quick, pace });
+  for (const m of moves) { setPace(run, pace); for (let i = 0; i < SLICE && run.state === 'play'; i++) { step(run, ...MOVES[m], ev); each?.(run); } }
   return run;
 }

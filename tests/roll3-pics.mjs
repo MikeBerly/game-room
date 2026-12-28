@@ -1,5 +1,5 @@
 // Takes the pictures of the 3D levels for Roll Along's menu: ../roll3-toy.webp and so on, six levels in each.
-//   node tests/roll3-pics.mjs            all six worlds
+//   node tests/roll3-pics.mjs            all the worlds
 //   node tests/roll3-pics.mjs toy snow   only these
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -16,8 +16,9 @@ const WHEN = {
   toy1: 2, toy2: 2.1, toy3: 26.2, toy4: 16.6, toy5: 22.1, toy6: 19.2, sweet1: 2.6, sweet2: 10.6, sweet3: 26, sweet4: 19.4, sweet5: 2.9, sweet6: 3.1,
   snow1: 2.1, snow2: 15.6, snow3: 7.2, snow4: 9.8, snow5: 13.5, snow6: 8.1, bots1: 10.3, bots2: 3.1, bots3: 26.8, bots4: 8, bots5: 3, bots6: 18.5,
   space1: 3, space2: 7.2, space3: 16.5, space4: 26.1, space5: 9.8, space6: 5, dino1: 1.8, dino2: 7.3, dino3: 8.4, dino4: 4.5, dino5: 2.9, dino6: 2.9,
+  dream1: 7, dream2: 6.9, dream3: 4.6, dream4: 14, dream5: 37.5, dream6: 66.7,
 };
-const BALL = { toy: 'beach', sweet: 'melon', snow: 'bug', bots: 'bee', space: 'numbers', dino: 'dinoegg' };
+const BALL = { toy: 'beach', sweet: 'melon', snow: 'bug', bots: 'bee', space: 'numbers', dino: 'dinoegg', dream: 'beach' };
 
 /** A page that can draw any moment of a level: await page.evaluate(([id, moves, t, w, h, ball]) => shot(...)). */
 export async function studio(browser, url) {
@@ -32,7 +33,8 @@ export async function studio(browser, url) {
     // plays the robot's moves up to t seconds, then gives the picture (moments of one level: in order)
     window.shot = (id, moves, t, w, h, ball) => {
       if (at !== id) { run = st.start(LEVELS3.find((l) => l.id === id), { ball }); at = id; k = 0; }
-      while (run.clock < t) { const m = moves[Math.floor(k / 4)]; st.move(5 * STEP + 1e-7, m == null ? { x: 0, y: 0 } : { x: MOVES[m][0], y: MOVES[m][1] }); st.follow(5 * STEP); st.drift(5 * STEP); if (!run.wait) st.cam.follow(run, 5 * STEP, w, h, false); k++; }
+      while (run.clock < t) { const m = moves[Math.floor(k / 4)]; st.move(5 * STEP + 1e-7, m == null ? { x: 0, y: 0 } : { x: MOVES[m][0], y: MOVES[m][1] }); st.track3(); st.follow(5 * STEP); st.drift(5 * STEP); if (!run.wait) st.cam.follow(run, 5 * STEP, w, h, false); k++; }
+      st.spread = run.mode === 'glide' ? 1 : 0;
       return window.snap(w, h);
     };
     window.snap = (w, h) => {

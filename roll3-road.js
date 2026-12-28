@@ -11,7 +11,8 @@
  *     dz     goes up (or down) this much, easing in and out
  *     pitch  ends at this many degrees uphill, and stays there; tilt: the same for sideways
  *     roll   turns the road around itself (180: upside down); loop: 1 for a loop, shift: how far sideways it comes out
- *     w      width at the end; kind: flat | pipe (half pipe) | wire (two rails) | tube (a ride) ; gap(): no road
+ *     w      width at the end; kind: flat | pipe (half pipe) | wire (two rails) | tube (a ride) | air (nothing: the way
+ *            a flight goes); gap(): no road
  *     surf   normal | ice | sticky | boost | belt (v: speed) | magnet | bounce ; rail: '' | 'l' | 'r' | 'lr'
  */
 export const R = 0.5; // the ball
@@ -251,7 +252,7 @@ export function nearest(S, i, x, y, z, o) {
 export function sweep(road, solid, paint) {
   const at = (p, x, h) => [p.x + p.rx * x + p.nx * h, p.y + p.ry * x + p.ny * h, p.z + p.rz * x + p.nz * h];
   road.segs.forEach((seg, si) => {
-    if (seg.kind === 'gap') return;
+    if (seg.kind === 'gap' || seg.kind === 'air') return;
     if (seg.kind === 'disc') return disc(seg, solid, paint);
     if (seg.kind === 'tube') return paint?.tube(road, seg);
     const same = (o) => o && o.kind === seg.kind && o.kind !== 'gap' && o.rail === seg.rail;
