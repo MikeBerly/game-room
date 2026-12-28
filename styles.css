@@ -1652,3 +1652,164 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
 .dn-row { display: flex; justify-content: center; gap: 10px; }
 .dn-row .dino { width: 130px; }
 @media (max-width: 700px) { .dn-book > div { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* ---------- worm boards (worms-board.js: Wiggly Worms and Worm Genius) ---------- */
+.wm-board { position: relative; min-width: 0; min-height: 0; }
+.wm-svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; overflow: visible; }
+.wm-pic { display: block; width: 100%; height: 100%; }
+.wm-svg text, .wm-pic text { pointer-events: none; }
+/* The clear square at the back hears the finger: it stays put while the worms are redrawn. */
+.wm-touch { cursor: grab; }
+.wm-touch ~ g { pointer-events: none; }
+.dragging .wm-touch { cursor: grabbing; }
+.wm-svg.dark .wm-out { stroke: #0b0d2a; }
+.wm-worm.held .wm-out { stroke: #fff; stroke-width: .86; }
+.wm-shut, .wm-ooh { display: none; }
+.wm-worm.asleep .wm-eyes, .wm-worm.held .wm-smile, .wm-worm.going .wm-smile { display: none; }
+.wm-worm.asleep .wm-shut, .wm-worm.held .wm-ooh, .wm-worm.going .wm-ooh { display: inline; }
+.wm-eyes { transform-box: fill-box; transform-origin: center; animation: wm-blink 4.6s infinite; animation-delay: var(--blink, 0s); }
+.wm-face.nope, .wm-pit.nope { animation: wm-nope .32s ease-in-out; }
+.wm-worm.back { animation: wm-back .28s ease-out; transform-box: fill-box; transform-origin: center; }
+.wm-worm.hinted { animation: wm-hint 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.wm-worm.hinted .wm-out { stroke: #fff; stroke-width: .9; }
+.wm-hand { opacity: .92; }
+.wm-way { pointer-events: none; animation: wm-glow 1s ease-in-out infinite alternate; }
+.wm-flower { opacity: 0; transition: opacity .3s .15s; }
+.wm-pit { transform-box: fill-box; transform-origin: center; transition: transform .3s ease-in, opacity .3s ease-in; }
+.wm-hole.done .wm-pit { transform: scale(.2); opacity: 0; }
+.wm-hole.done .wm-flower { opacity: .9; }
+.wm-hole.gulp { animation: wm-gulp .4s; transform-box: fill-box; }
+.wm-lid { transform-box: fill-box; transform-origin: center; transition: transform .45s cubic-bezier(.3, 1.5, .6, 1), opacity .45s; }
+.wm-lid.open { transform: translate(.5px, -.7px) rotate(70deg) scale(.5); opacity: 0; }
+.wm-spin { transform-box: view-box; transform-origin: 0 0; animation: wm-spin 5s linear infinite; }
+.wm-bars { transform-box: fill-box; transform-origin: center bottom; transition: transform .22s; }
+.wm-door.open .wm-bars { transform: scaleY(.12); }
+.wm-key { transition: transform .15s; }
+.wm-button.open .wm-key { transform: translateY(.07px); }
+.wm-button.open .wm-key rect { fill: #4ade80; }
+.wm-pop { animation: wm-pop .45s cubic-bezier(.3, 1.7, .5, 1) both; transform-box: fill-box; transform-origin: center; }
+.wm-dance { animation: wm-dance .42s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center bottom; }
+@keyframes wm-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.08); } }
+@keyframes wm-nope { 25% { transform: translateX(-.09px); } 60% { transform: translateX(.09px); } }
+@keyframes wm-back { from { transform: scale(.94); opacity: .4; } }
+@keyframes wm-hint { 50% { transform: scale(1.05); } }
+@keyframes wm-glow { from { opacity: .55; } }
+@keyframes wm-gulp { 40% { transform: scale(1.18); } }
+@keyframes wm-spin { to { transform: rotate(-360deg); } }
+@keyframes wm-pop { from { transform: scale(0); } }
+@keyframes wm-dance { from { transform: rotate(-14deg); } to { transform: translateY(-.14px) rotate(14deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .wm-eyes, .wm-worm.hinted, .wm-way, .wm-spin, .wm-dance { animation: none; }
+}
+
+/* ---------- 🧠 Worm Genius (genius.js, genius-maker.js) ---------- */
+.fun.wg-main { max-width: 1240px; gap: 14px; }
+.wg-top { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.wg-go { display: flex; align-items: center; gap: 14px; text-align: left; border: 0; border-radius: 26px; padding: 12px 18px 12px 12px; background: #fff; box-shadow: inset 0 0 0 3px var(--line), 0 5px 0 var(--line); min-width: 0; }
+.wg-go:active, .wg-lv:active, .wg-tab:active { transform: translateY(3px); }
+.wg-go-pic { width: 88px; height: 88px; flex: none; }
+.wg-go > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.wg-go b { font-size: 24px; font-weight: 900; }
+.wg-go small { font-size: 16px; font-weight: 700; opacity: .85; }
+.wg-go.play { background: var(--good); color: #fff; box-shadow: 0 6px 0 #0d5a2a; }
+.wg-go.play b { font-size: 32px; }
+.wg-go.today { background: #e0f2fe; box-shadow: inset 0 0 0 3px #7dd3fc, 0 5px 0 #7dd3fc; }
+.wg-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.wg-tab { display: grid; justify-items: center; gap: 1px; padding: 8px 2px; border: 3px solid var(--line); border-radius: 18px; background: #fff; font-weight: 800; min-height: 74px; align-content: center; }
+.wg-tab span { font-size: 24px; line-height: 1.1; }
+.wg-tab b { font-size: 16px; }
+.wg-tab small { font-size: 13px; color: var(--muted); font-weight: 800; }
+.wg-tab[aria-selected='true'] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.wg-tab[aria-selected='true'] small { color: #d9cdf0; }
+.wg-tabs.worlds { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.wg-go-em { display: grid; place-items: center; font-size: 62px; }
+.wg-grid.small { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; }
+.wg-about { margin: 0; font-size: 18px; font-weight: 700; color: #574a68; }
+.wg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; margin-top: 10px; }
+.wg-lv { display: grid; grid-template-rows: auto auto; gap: 4px; align-content: start; border: 3px solid var(--line); border-radius: 20px; background: #fff; padding: 8px 8px 6px; position: relative; min-width: 0; text-align: center; }
+.wg-lv.done { background: #ecfdf3; border-color: #86d9a5; }
+.wg-lv.next { border-color: var(--good); box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 30%, transparent); }
+.wg-lv.later { opacity: .55; }
+.wg-lv.later .wg-lv-pic, .wg-lv.new .wg-lv-pic { display: grid; place-items: center; font-size: 46px; }
+.wg-lv.new { border-style: dashed; border-color: #0f9f7f; background: #f2fffb; }
+.wg-lv-pic { display: block; width: 100%; aspect-ratio: 1; }
+.wg-lv-no { font-size: 19px; font-weight: 900; line-height: 1.2; overflow-wrap: anywhere; }
+.wg-lv.named .wg-lv-no { font-size: 15px; }
+.wg-lv-no i { position: absolute; top: -9px; right: -7px; font-style: normal; font-size: 26px; }
+.wg-under { font-size: 13px; font-weight: 700; color: var(--muted); }
+.wg-family { display: flex; flex-wrap: wrap; gap: 3px 8px; justify-content: center; font-size: 15px; font-weight: 800; margin: 0; }
+.wg-grid.days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.wg-name h2 { margin: 12px 0 0; font-size: 24px; }
+.wg-grid.letters { grid-template-columns: repeat(auto-fill, minmax(104px, 118px)); }
+.wg-adults { align-self: center; background: none; border: 0; font-size: 16px; font-weight: 800; color: var(--muted); min-height: 44px; padding: 0 18px; margin-top: 6px; }
+.fun.wg-main.playing { padding: 4px 18px 14px; }
+.wg-play { position: relative; display: grid; gap: 12px; grid-template-rows: minmax(0, 1fr) auto; height: calc(100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 420px; }
+.wg-side { display: grid; gap: 10px; align-content: center; min-width: 0; }
+.wg-title { display: flex; align-items: baseline; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.wg-title b { font-size: 26px; font-weight: 900; }
+.wg-title span { font-size: 20px; font-weight: 700; color: #574a68; }
+.wg-count { display: flex; justify-content: center; gap: 10px; }
+.wg-count > span { display: grid; justify-items: center; background: #fff; border-radius: 16px; padding: 6px 14px; min-width: 76px; font-size: 14px; font-weight: 800; color: var(--muted); }
+.wg-count b { font-size: 27px; line-height: 1.1; color: var(--ink); }
+.wg-note { margin: 0; min-height: 58px; display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; font-size: 18px; font-weight: 800; }
+.wg-note span { font-size: 30px; }
+.wg-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.wg-btns .btn { min-height: 54px; padding: 0 18px; }
+.wg-btns .btn.big { font-size: 22px; padding: 8px 26px; background: #6d28d9; }
+.wg-btns .btn:disabled, .wk .btn:disabled { opacity: .4; }
+.wg-pulse { animation: wg-pulse .8s ease-in-out infinite alternate; }
+@keyframes wg-pulse { to { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(109, 40, 217, .25); } }
+.wg-win { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(243, 237, 255, .72); border-radius: 26px; z-index: 5; animation: wg-in .25s ease-out; overflow: auto; }
+.wg-card { background: #fff; border-radius: 32px; padding: 20px 30px 24px; display: grid; justify-items: center; gap: 8px; box-shadow: 0 12px 40px rgba(43, 34, 56, .25); max-width: min(560px, 94%); text-align: center; }
+.wg-card.wide { max-width: min(860px, 96%); width: 100%; }
+.wg-card.wide .wg-grid { width: 100%; }
+.wg-card h2 { margin: 0; font-size: 36px; }
+.wg-card p { margin: 0; font-size: 21px; font-weight: 700; }
+.wg-card small { font-size: 16px; font-weight: 700; color: var(--muted); }
+.wg-card .btn.big { font-size: 28px; min-height: 72px; margin-top: 8px; }
+.wg-card .row { margin-top: 6px; }
+.wg-prize { font-size: 84px; line-height: 1; animation: boing 1s ease-in-out infinite; }
+@keyframes wg-in { from { opacity: 0; transform: scale(.96); } }
+.wg-own { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; }
+.wg-own-pic { max-height: 70vh; display: grid; }
+.wg-own-side { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.wg-own-side h2, .wg-own-side p { margin: 0; }
+.wg-own-side h2 { font-size: 34px; }
+.wg-own-side p { font-size: 20px; font-weight: 700; }
+.wg-table { overflow-x: auto; background: #fff; border-radius: 18px; padding: 6px 14px; -webkit-user-select: text; user-select: text; }
+.wg-table table { border-collapse: collapse; width: 100%; font-size: 16px; }
+.wg-table th, .wg-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.wg-table tr.left td { color: #9a3412; }
+.wk-name { display: flex; gap: 8px; justify-content: center; }
+.wk-name input { min-width: 0; width: 100%; max-width: 300px; border: 3px solid var(--line); border-radius: 16px; padding: 8px 12px; font-size: 20px; font-weight: 800; text-align: center; background: #fff; }
+.wk-meter { display: grid; justify-items: center; gap: 2px; background: #fff; border-radius: 18px; padding: 10px 12px; min-height: 92px; align-content: center; text-align: center; font-weight: 800; }
+.wk-meter b { font-size: 28px; line-height: 1.1; }
+.wk-meter span { font-size: 17px; }
+.wk-meter small { display: block; font-size: 14px; color: var(--muted); }
+.wk-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.wk-tools .btn { min-height: 48px; }
+.wk-tools .btn.on { background: #ccfbf1; border-color: #0f9f7f; }
+@media (orientation: landscape) {
+  .wg-play { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 270px; gap: 18px; }
+  .wg-play .wg-btns { display: grid; }
+  .wg-count { flex-wrap: wrap; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .wg-play { min-height: 270px; }
+  .wg-side { gap: 5px; }
+  .wg-note { min-height: 0; font-size: 15px; }
+  .wg-title b { font-size: 20px; }
+  .wg-btns { gap: 6px; }
+  .wg-btns .btn, .wk-tools .btn { min-height: 38px; font-size: 15px; }
+  .wg-btns .btn.big { font-size: 17px; padding: 4px 16px; }
+}
+@media (orientation: portrait) { .wg-tabs:not(.worlds) { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 620px) {
+  .wg-top { grid-template-columns: 1fr; }
+  .wg-tab b { font-size: 13px; }
+  .wg-grid.days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wg-own { grid-template-columns: 1fr; }
+  .fun.wg-main { padding-left: 12px; padding-right: 12px; }
+  .wg-btns .btn { min-height: 48px; padding: 0 14px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { .wg-pulse, .wg-prize { animation: none; } }

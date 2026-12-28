@@ -1,67 +1,53 @@
 /*
- * worms.js — 🪱 Wiggly Worms: drag each worm to the hole of its own color, and it slides home.
+ * worms.js — 🪱 Wiggly Worms: drag each worm to the hole that matches, and it slides home. The gentle worm game: worms
+ * can be pulled by either end, so nobody ever gets stuck. (Its big sister is 🧠 Worm Genius, genius.js.)
  *
- * A worm is dragged by its head or its tail and the rest follows, one square behind. Worms, rocks and other
- * holes are in the way, so some worms have to go home before others can get out. There's no timer.
+ * The board itself (drawing, dragging, sounds, hints) is worms-board.js; the rules are in worms-rules.js.
+ * Little Worms is the easiest. In Number Worms each worm wears a number and its hole has that many dots; after a
+ * few levels the colors stop giving it away. Dino Land has dinosaurs instead of fruit.
  *
- * The three tricky worlds (Traffic Jam, Treasure Cave, One Way) are different: nobody can just go home, so worms
- * have to be parked out of the way first. Their levels were searched for and measured with worms-solve.js, and
- * are kept in worms-levels.js, each with `parks` (how many moves aren't a worm going home) and `par` (fewest moves).
+ * The three tricky worlds are different: nobody can just go home, so worms have to be parked out of the way first.
+ * Their levels were searched for and measured, and are kept in worms-levels.js, each with `parks` (how many moves
+ * aren't a worm going home) and `par` (the fewest moves).
  *   lid      a hole's lid lifts once that many worms are home
- *   oneWay   worms can only be pulled by the head, so it is possible to get stuck: that's what Undo is for
+ *   oneWay   worms only go forward, so it is possible to get stuck: that's what Undo is for
  *
- * The first four worlds are made from a seed, backwards: each worm crawls out of its hole past the worms already there, so
+ * The other worlds are made from a seed, backwards: each worm crawls out of its hole past the worms already there, so
  * sending them home in the opposite order always works (level.worms is in that order).
- * Progress: worms.{kidId}   { done: { 'pack-level': 'star' | 'done' } }   star = solved without a hint
+ * Progress: worms.{kidId}   { done: { 'world-level': 'star' | 'done' } }   star = solved without a hint
+ *           wormsat.{kidId} [world, level]   the last one played (this device only)
  */
-import { solveWorms, crawlTo } from './worms-solve.js';
+import { liveBoard, pictureOf, LOOKS, COLOR_NAMES } from './worms-board.js';
 import { TRICKY } from './worms-levels.js';
-import { rng, FRUIT, progressFor, pickerHTML, nextLevel } from './puzzles.js';
+import { rng, FRUIT, progressFor } from './puzzles.js';
 
+const LEVELS = 24;
+const look = (edge, lip, a, b, more = {}) => ({ edge, lip, a, b, ...more });
+const DINOS = ['🦖', '🦕', '🐊', '🐢', '🦎', '🐲', '🥚', '🦴', '🌋', '🌴'];
+// Progress is saved by a world's place in this list, so new worlds go at the end; ORDER is how they're shown.
 export const WORM_PACKS = [
-  { open: true, n: 5, worms: [2, 4], len: [3, 3], rocks: 0, name: 'Garden', em: '🌻', look: ['#7a5230', '#a87846', '#b48452'] },
-  { open: true, n: 6, worms: [4, 5], len: [3, 4], rocks: 2, name: 'Beach', em: '🏖️', look: ['#c98f3c', '#f3d79b', '#f8e2b2'] },
-  { open: true, n: 7, worms: [5, 7], len: [3, 5], rocks: 2, share: true, name: 'Candy Land', em: '🍭', look: ['#c65b93', '#fbd3e5', '#fde2ee'] },
-  { open: true, n: 8, worms: [7, 9], len: [3, 6], rocks: 3, share: true, name: 'Moon', em: '🌙', look: ['#2b2d5c', '#474a86', '#51559a'] },
-  { open: true, first: true, n: 6, tricky: 'free', name: 'Traffic Jam', em: '🚧', note: 'Tricky! Nobody can get home until you move some worms out of the way.', look: ['#334155', '#dbe4ee', '#e8eef5'] },
-  { open: true, first: true, n: 6, tricky: 'lid', name: 'Treasure Cave', em: '🔐', note: 'Trickier! A lid shows how many more worms must get home before it opens.', look: ['#134e4a', '#3f8f86', '#4c9d93'] },
-  { open: true, first: true, n: 6, tricky: 'one', oneWay: true, name: 'One Way', em: '🌋', note: 'Trickiest! Worms only go forward, so think first. Undo takes back a move.', look: ['#7c2d12', '#e0a184', '#e9b39a'] },
+  { n: 5, worms: [2, 4], len: [3, 3], rocks: 0, name: 'Garden', em: '🌻', look: LOOKS.meadow },
+  { n: 6, worms: [4, 5], len: [3, 4], rocks: 2, name: 'Beach', em: '🏖️', look: LOOKS.sand },
+  { n: 7, worms: [5, 7], len: [3, 5], rocks: 2, share: true, name: 'Candy Land', em: '🍭', look: LOOKS.rose },
+  { n: 8, worms: [7, 9], len: [3, 6], rocks: 3, share: true, name: 'Moon', em: '🌙', look: LOOKS.night },
+  { n: 6, tricky: 'free', name: 'Traffic Jam', em: '🚧', note: 'Tricky! Nobody can get home until you move some worms out of the way.', look: look('#475569', '#1e293b', '#f1f5f9', '#e2e8f0') },
+  { n: 6, tricky: 'lid', name: 'Treasure Cave', em: '🔐', note: 'Trickier! A lid shows how many more worms must get home before it opens.', look: look('#0f766e', '#134e4a', '#d9f6ef', '#c3ece2') },
+  { n: 6, tricky: 'one', oneWay: true, name: 'One Way', em: '🌋', note: 'Trickiest! Worms only go forward, so think first. Undo takes back a move.', look: look('#c2410c', '#7c2d12', '#ffedd9', '#fddfc1') },
+  { n: 4, worms: [1, 3], len: [3, 3], rocks: 0, bright: true, name: 'Little Worms', em: '🐣', note: 'Pull the worm to its hole!', look: LOOKS.sky },
+  { n: 5, worms: [2, 4], len: [3, 4], rocks: 0, numbers: true, name: 'Number Worms', em: '🔢', note: 'Find the hole with the same number of dots.', look: LOOKS.violet },
+  { n: 5, worms: [2, 4], len: [3, 4], rocks: 1, bright: true, name: 'Dino Land', em: '🦕', note: 'Bring every dinosaur worm home!', look: look('#166534', '#14532d', '#ddf3c8', '#cbe9b2', { signs: DINOS }) },
 ];
-const COLOR_NAMES = ['red', 'blue', 'green', 'yellow', 'orange', 'purple', 'pink', 'light blue', 'brown', 'grey'];
+export const ORDER = [7, 0, 9, 8, 1, 2, 3, 4, 5, 6];
 
 const near = (c, n) => [c >= n && c - n, c % n < n - 1 && c + 1, c < n * n - n && c + n, c % n > 0 && c - 1].filter((x) => x !== false);
-/** The worm after its head (or tail) moves onto the next square. */
-export const crawl = (cells, end, next) => (end === 'head' ? [next, ...cells.slice(0, -1)] : [...cells.slice(1), next]);
-
-/** The fewest moves that bring one worm home while everything else stays still: [[end, square], …], or null. */
-export function routeHome(cells, hole, blocked, n) {
-  const seen = new Set([cells.join()]);
-  let line = [{ cells, moves: [] }];
-  while (line.length && seen.size < 6000) {
-    const nextLine = [];
-    for (const { cells: at, moves } of line)
-      for (const end of ['head', 'tail'])
-        for (const c of near(end === 'head' ? at[0] : at.at(-1), n)) {
-          const way = [...moves, [end, c]];
-          if (c === hole) return way;
-          if (blocked.has(c) || (at.includes(c) && c !== (end === 'head' ? at.at(-1) : at[0]))) continue;
-          const to = crawl(at, end, c), id = to.join();
-          if (seen.has(id)) continue;
-          seen.add(id);
-          nextLine.push({ cells: to, moves: way });
-        }
-    line = nextLine;
-  }
-  return null;
-}
 /** Every square that `worm` can't enter: rocks, the other worms, and holes still waiting for a worm. */
-export const blockedFor = (worm, worms, holes, rocks) =>
+const blockedFor = (worm, worms, holes, rocks) =>
   new Set([...rocks, ...worms.flatMap((w) => (w === worm ? [] : w.cells)), ...holes.filter((h) => worms.some((w) => w.color === h.color)).map((h) => h.cell)]);
 
-function tryLevel(r, n, count, [short, long], rockCount, share) {
+function tryLevel(r, n, count, [short, long], rockCount, share, few) {
   const pick = (a) => a[Math.floor(r() * a.length)];
   // Shuffled by hand: sorting with a random answer comes out differently in each browser.
-  const colors = FRUIT.map((_, i) => i);
+  const colors = FRUIT.map((_, i) => i).slice(0, few);
   for (let i = colors.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
     [colors[i], colors[j]] = [colors[j], colors[i]];
@@ -92,17 +78,17 @@ function tryLevel(r, n, count, [short, long], rockCount, share) {
   }
   return { n, rocks: [...new Set(rocks)], holes, worms };
 }
-/** Level 1 is always the same level 1. Of many tries, keeps one where about the right number of worms must wait. */
+/** Level 1 is always the same level 1: { n, rocks, holes, worms }. Of many tries, keeps one where about the right number of worms must wait. */
 export function makeWormLevel(pack, level) {
   if (WORM_PACKS[pack].tricky) return { n: WORM_PACKS[pack].n, ...structuredClone(TRICKY[WORM_PACKS[pack].tricky][level]) };
-  const { n, worms, len, rocks, share } = WORM_PACKS[pack];
+  const { n, worms, len, rocks, share, numbers, bright } = WORM_PACKS[pack];
   const r = rng(7919 * (pack + 1) + 104729 * (level + 1));
   const t = level / 23;
   const count = Math.round(worms[0] + (worms[1] - worms[0]) * t);
   const wantWaiting = Math.round((count - 1) * (0.25 + 0.6 * t));
   let best = null, bestOff = Infinity;
   for (let i = 0, found = 0; (i < 400 && found < 60 && bestOff > 0) || !best; i++) {
-    const lv = tryLevel(r, n, count, len, rocks, share);
+    const lv = tryLevel(r, n, count, len, rocks, share, numbers ? (level < 8 ? 5 : undefined) : bright ? 8 : undefined);
     if (!lv) continue;
     found++;
     const waiting = lv.worms.filter((w) => !easyWay(w, lv)).length;
@@ -132,295 +118,173 @@ function pathTo(from, to, no, body, n) {
   return null;
 }
 
+/** A level the way worms-rules.js wants it. */
+export function boardFor(pack, level) {
+  const { n, rocks, holes, worms, par } = makeWormLevel(pack, level);
+  return { w: n, h: n, floor: Array.from({ length: n * n }, (_, c) => !rocks.includes(c)), rocks, worms, holes: holes.map((h) => ({ lid: 0, ...h })), tunnels: [], gate: null, par };
+}
+/** The next level that isn't solved: after this one, then the rest of its world, then the worlds after it. */
+export function nextWorm(done, pack, level) {
+  const open = (p, l) => !done[`${p}-${l}`];
+  for (let l = level + 1; l < LEVELS; l++) if (open(pack, l)) return [pack, l];
+  for (let l = 0; l < level; l++) if (open(pack, l)) return [pack, l];
+  const at = ORDER.indexOf(pack);
+  for (const p of [...ORDER.slice(at + 1), ...ORDER.slice(0, at)]) for (let l = 0; l < LEVELS; l++) if (open(p, l)) return [p, l];
+  return null;
+}
+const COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
 export function wormGame(k) {
-  const { app, esc, say, chime, celebrate, device, onCleanup, soloShell } = k;
+  const { app, esc, say, celebrate, device, onCleanup, soloShell, href } = k;
   const TITLE = '🪱 Wiggly Worms';
-  const STEP_MS = 75;
 
   return function wiggly(kid) {
-    const prog = progressFor(device, `worms.${kid.id}`);
-    let frame = 0;
-    onCleanup(() => cancelAnimationFrame(frame));
-
-    function picker() {
-      cancelAnimationFrame(frame);
-      app.innerHTML = soloShell(kid, TITLE, pickerHTML(esc, WORM_PACKS, prog.get(), 'Drag each worm to the hole that’s the same color. If one is in the way, move it first!'));
-      app.querySelector('.pz-packs').onclick = (e) => {
-        const b = e.target.closest('[data-lv]');
-        if (b && !b.disabled) play(...b.dataset.lv.split('-').map(Number));
-      };
+    const prog = progressFor(device, `worms.${kid.id}`), AT = `wormsat.${kid.id}`;
+    let board = null, world = 7, timer = 0;
+    const stop = () => (clearTimeout(timer), board?.stop(), (board = null));
+    onCleanup(stop);
+    const done = () => prog.get().done;
+    const made = new Map(); // the level pictures, once made
+    const picture = (p, l) => made.get(`${p}-${l}`) || made.set(`${p}-${l}`, pictureOf(boardFor(p, l), lookFor(p, l))).get(`${p}-${l}`);
+    // Number Worms: colors help at first, then only the numbers do.
+    const lookFor = (p, l) => (WORM_PACKS[p].numbers ? { ...WORM_PACKS[p].look, numbers: l < 8 ? 'easy' : 'plain' } : WORM_PACKS[p].look);
+    const screen = (body, cls) => {
+      stop();
+      app.innerHTML = soloShell(kid, TITLE, body);
+      const main = app.querySelector('main');
+      main.classList.add(...cls.split(' '));
+      scrollTo(0, 0);
+      return main;
+    };
+    // Where to go on: after the last one played, or at the start of the last world anything was solved in.
+    function upNext() {
+      const d = done(), at = device.get(AT);
+      if (at) return d[at.join('-')] ? nextWorm(d, ...at) || at : at;
+      const best = [...ORDER].reverse().find((p) => Object.keys(d).some((id) => id.startsWith(`${p}-`))) ?? ORDER[0];
+      return nextWorm(d, best, -1) || [best, 0];
     }
 
-    function play(pack, level) {
-      cancelAnimationFrame(frame);
-      const lv = makeWormLevel(pack, level);
-      const { n, holes, rocks } = lv;
-      const [edge, dirt, dirt2] = WORM_PACKS[pack].look;
-      const { oneWay } = WORM_PACKS[pack];
-      let worms = [], hints = 0, won = false;
-      let thinking = false;
-      let past = []; // for Undo: { worms, moved } before each move
-      let last = null; // the worm moved last: dragging it again is still the same move
-      let moves = 0;
-      let noWay = ''; // the last place the finger asked for that can't be reached, so it's only worked out once
-      let held = null; // { worm, end, trail } — the worm being dragged, and the squares its other end has left
-      let target = -1; // the square under the finger
-      let script = []; // moves still to make by themselves (a hint, or sliding into the hole)
-      let move = null; // the crawl being drawn: { worm, end, before, after, start, back }
-
-      app.innerHTML = soloShell(
-        kid,
-        TITLE,
-        `<div class="pz-top"><b>${WORM_PACKS[pack].em} Level ${level + 1}</b><span class="pz-status" data-pzst></span></div>
-        <div class="pz-board" data-board><svg viewBox="-0.12 -0.12 ${n + 0.24} ${n + 0.24}" class="pz-svg"><g data-ground></g><g data-worms></g></svg></div>
-        <div class="row pz-tools">
-          <button class="btn ghost small" data-undo>↩️ Undo</button>
-          <button class="btn ghost small" data-clear>🧽 Start over</button>
-          <button class="btn ghost small" data-hint>💡 Hint</button>
-          <button class="btn ghost small" data-levels>🔢 Levels</button>
+    function levels() {
+      const d = done();
+      return `${WORM_PACKS[world].note ? `<p class="wg-about">${WORM_PACKS[world].note}</p>` : ''}<div class="wg-grid small">${Array.from({ length: LEVELS }, (_, l) => {
+        const s = d[`${world}-${l}`];
+        return `<button class="wg-lv${s ? ' done' : ''}" data-lv="${world}-${l}" aria-label="${esc(WORM_PACKS[world].name)} ${l + 1}${s ? ', solved' : ''}"><span class="wg-lv-pic">${picture(world, l)}</span><span class="wg-lv-no">${l + 1}<i>${s === 'star' ? '⭐' : s ? '✅' : ''}</i></span></button>`;
+      }).join('')}</div>`;
+    }
+    function home(open) {
+      const go = upNext(), d = done();
+      world = open ?? go[0];
+      const main = screen(
+        `<div class="wg-top">
+          <button class="wg-go play" data-lv="${go.join('-')}"><span class="wg-go-pic">${picture(...go)}</span><span><b>▶️ Play</b><small>${WORM_PACKS[go[0]].em} ${esc(WORM_PACKS[go[0]].name)} ${go[1] + 1}</small></span></button>
+          <a class="wg-go today" href="${href(kid, 'game/genius')}"><span class="wg-go-pic wg-go-em">🧠</span><span><b>Worm Genius</b><small>For puzzlers who want it hard</small></span></a>
         </div>
-        <div class="pz-win" data-win hidden></div>`
+        <div class="wg-tabs worlds" role="tablist">${ORDER.map((p) => `<button role="tab" class="wg-tab" data-world="${p}" aria-selected="${p === world}"><span>${WORM_PACKS[p].em}</span><b>${esc(WORM_PACKS[p].name)}</b><small>${Array.from({ length: LEVELS }, (_, l) => l).filter((l) => d[`${p}-${l}`]).length}/${LEVELS}</small></button>`).join('')}</div>
+        <div data-panel>${levels()}</div>`,
+        'wg-main'
       );
-      const board = app.querySelector('[data-board]'), ground = board.querySelector('[data-ground]'), layer = board.querySelector('[data-worms]');
-      const holeOf = (w) => holes.find((h) => h.color === w.color).cell;
-      const xy = (c) => [(c % n) + 0.5, Math.floor(c / n) + 0.5];
-      const lidOf = (h) => Math.max(0, (h.lid || 0) - (lv.worms.length - worms.length)); // worms still needed
-      const shut = (w) => lidOf(holes.find((h) => h.color === w.color)) > 0;
-      const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-
-      function drawGround() {
-        let s = `<rect x="-.12" y="-.12" width="${n + 0.24}" height="${n + 0.24}" rx=".3" fill="${edge}"/>`;
-        for (let c = 0; c < n * n; c++) s += `<rect x="${(c % n) + 0.02}" y="${Math.floor(c / n) + 0.02}" width=".96" height=".96" rx=".14" fill="${(c + Math.floor(c / n) * (n % 2 ? 0 : 1)) % 2 ? dirt : dirt2}"/>`;
-        for (const c of rocks) {
-          const [x, y] = xy(c);
-          s += `<path d="M${x - 0.38},${y + 0.3} q-.08,-.42 .2,-.56 q.28,-.16 .46,.1 q.2,.2 .12,.46 Z" fill="#94a3b8" stroke="#64748b" stroke-width=".05" stroke-linejoin="round"/>`;
-        }
-        for (const h of holes) {
-          const [x, y] = xy(h.cell), left = worms.filter((w) => w.color === h.color).length;
-          if (left && lidOf(h)) {
-            s += `<circle cx="${x}" cy="${y}" r=".44" fill="${FRUIT[h.color][0]}" stroke="#fff" stroke-width=".04"/><circle cx="${x}" cy="${y}" r=".33" fill="#d6b06b" stroke="#7a5a22" stroke-width=".04"/><text x="${x - 0.12}" y="${y + 0.1}" font-size=".28" text-anchor="middle">${FRUIT[h.color][1]}</text><text x="${x + 0.15}" y="${y + 0.13}" font-size=".38" font-weight="900" text-anchor="middle" fill="#3b2a0c">${lidOf(h)}</text>`;
-            continue;
-          }
-          s += left
-            ? `<circle cx="${x}" cy="${y}" r=".44" fill="${FRUIT[h.color][0]}" stroke="#fff" stroke-width=".04"/><circle cx="${x}" cy="${y}" r=".31" fill="#22150e"/><text x="${x}" y="${y + 0.13}" font-size=".36" text-anchor="middle">${FRUIT[h.color][1]}</text>${
-                left > 1 ? `<circle cx="${x + 0.32}" cy="${y - 0.32}" r=".17" fill="#fff"/><text x="${x + 0.32}" y="${y - 0.235}" font-size=".25" font-weight="900" text-anchor="middle" fill="#1f2937">${left}</text>` : ''
-              }`
-            : `<text x="${x}" y="${y + 0.2}" font-size=".56" text-anchor="middle">🌼</text>`;
-        }
-        ground.innerHTML = s;
-        const all = lv.worms.length;
-        app.querySelector('[data-pzst]').textContent = `${WORM_PACKS[pack].tricky ? `👣 ${moves} · ` : ''}🏠 ${all - worms.length}/${all} home`;
-      }
-      function wormSVG(w, now) {
-        let pts = w.cells.map(xy);
-        if (move?.worm === w) {
-          const t = Math.min(1, (now - move.start) / STEP_MS);
-          const { before: a, after: b } = move;
-          // Both ends glide; the squares in between stay put.
-          if (b[1] === a[0]) pts = [mix(xy(a[0]), xy(b[0]), t), ...a.slice(0, -1).map(xy), mix(xy(a.at(-1)), xy(a.at(-2)), t)];
-          else pts = [mix(xy(a[0]), xy(a[1]), t), ...a.slice(1).map(xy), mix(xy(a.at(-1)), xy(b.at(-1)), t)];
-        }
-        const line = pts.map((p) => p.map((v) => v.toFixed(3)).join()).join(' ');
-        const col = FRUIT[w.color][0], up = held?.worm === w;
-        const stroke = (color, width, more = '') => `<polyline points="${line}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
-        const [hx, hy] = pts[0], hidden = Math.hypot(hx - xy(holeOf(w))[0], hy - xy(holeOf(w))[1]) < 0.35;
-        const [mx, my] = pts[Math.floor(pts.length / 2)];
-        const [nx, ny] = pts.find((p) => Math.hypot(p[0] - hx, p[1] - hy) > 0.3) || [hx, hy + 1];
-        const a = (Math.atan2(hy - ny, hx - nx) * 180) / Math.PI + 90; // which way the face looks
-        return `<g class="ww-worm" data-w="${w.id}">${stroke(up ? '#fff' : 'rgba(30,20,40,.55)', up ? 0.76 : 0.72)}${stroke(col, 0.62)}${stroke('#fff', 0.5, 'stroke-dasharray=".001 .5" opacity=".28"')}
-          ${move?.worm === w && w.going ? '' : `<text x="${mx.toFixed(3)}" y="${(my + 0.12).toFixed(3)}" font-size=".34" text-anchor="middle">${FRUIT[w.color][1]}</text>`}
-          ${hidden ? '' : `<g transform="translate(${hx.toFixed(3)} ${hy.toFixed(3)}) rotate(${a.toFixed(1)})"><circle r=".37" fill="${col}"/>
-            <circle cx="-.15" cy="-.12" r=".13" fill="#fff"/><circle cx=".15" cy="-.12" r=".13" fill="#fff"/><circle cx="-.15" cy="-.15" r=".065" fill="#1f2937"/><circle cx=".15" cy="-.15" r=".065" fill="#1f2937"/>
-            <path d="M-.13,.1 q.13,${up ? 0.2 : 0.13} .26,0" fill="${up ? '#7f1d1d' : 'none'}" stroke="#1f2937" stroke-width=".045" stroke-linecap="round"/></g>`}</g>`;
-      }
-      const draw = (now = performance.now()) => (layer.innerHTML = worms.map((w) => wormSVG(w, now)).join(''));
-
-      /* ---------- crawling: one square at a time, always toward the finger ---------- */
-      function begin(worm, end, next, back = false) {
-        if (!worm.going && last !== worm.id) {
-          past.push(held?.from || snapshot());
-          last = worm.id;
-          moves++;
-          drawGround();
-        }
-        const before = worm.cells;
-        const after = back ? (end === 'head' ? [...before.slice(1), next] : [next, ...before.slice(0, -1)]) : crawl(before, end, next);
-        if (held && !back) held.trail.push(end === 'head' ? before.at(-1) : before[0]);
-        move = { worm, end, before, after, start: performance.now() };
-        if (!worm.going && !back && next === holeOf(worm)) {
-          worm.going = true; // the rest of the body follows it in by itself
-          held = null;
-          target = -1;
-          script = Array.from({ length: before.length - 1 }, () => [worm, end, next]);
-          chime([392, 523.25]);
-        }
-        worm.cells = after;
-      }
-      function chase() {
-        const { worm, end, trail } = held;
-        const at = end === 'head' ? worm.cells[0] : worm.cells.at(-1);
-        if (target < 0 || target === at) return;
-        const no = blockedFor(worm, worms, holes, rocks), home = holeOf(worm);
-        const asked = `${end}${target}:${worm.cells}:${worms.length}`;
-        const way = asked === noWay ? null : crawlTo(worm.cells, end, target, no, n, shut(worm) ? -1 : home);
-        if (!way) noWay = asked;
-        // Finger moved back along the worm (or past its other end): back up the way it came, if that's shorter.
-        const body = end === 'head' ? worm.cells : worm.cells.slice().reverse();
-        const backBy = [...body, ...trail.slice().reverse()].indexOf(target);
-        if (backBy > 0 && trail.length && (!way || backBy < way.length) && !no.has(trail.at(-1)) && !worm.cells.includes(trail.at(-1))) return begin(worm, end, trail.pop(), true);
-        if (worm.cells.includes(target)) return;
-        if (way) return begin(worm, end, way[0]);
-        // Can't get there: go as near as it can.
-        const dist = (c) => Math.abs((c % n) - (target % n)) + Math.abs(Math.floor(c / n) - Math.floor(target / n));
-        const next = near(at, n).filter((c) => !no.has(c) && !worm.cells.includes(c) && dist(c) < dist(at)).sort((a, b) => dist(a) - dist(b))[0];
-        if (next != null) begin(worm, end, next);
-      }
-      const snapshot = () => ({ worms: worms.map((w) => ({ ...w, cells: w.cells.slice(), going: false })), last, moves });
-      function undo() {
-        const was = !script.length && !move && !won && past.pop();
-        if (!was) return;
-        ({ worms, last, moves } = was);
-        held = null;
-        chime([440, 349.23]);
-        drawGround();
-        draw();
-      }
-      function tick(now) {
-        if (!board.isConnected) return;
-        frame = requestAnimationFrame(tick);
-        const busy = move;
-        if (move && now - move.start >= STEP_MS) {
-          const w = move.worm;
-          move = null;
-          if (w.going && w.cells.every((c) => c === w.cells[0])) home(w);
-        }
-        if (!move && !won) {
-          if (script.length) {
-            const [w, end, c] = script.shift();
-            begin(w, end, c);
-          } else if (held) chase();
-        }
-        if (busy || move) draw(now);
-      }
-      function home(w) {
-        const opened = holes.filter((h) => lidOf(h) === 1 && worms.some((x) => x.color === h.color)).length;
-        worms = worms.filter((x) => x !== w);
-        last = null;
-        drawGround();
-        if (opened) say('A lid opened!');
-        const i = lv.worms.length - worms.length;
-        chime([523.25 * Math.pow(1.122, i), 659.25 * Math.pow(1.122, i)]);
-        if (!worms.length) win();
-      }
-
-      const cellAt = (e) => {
-        const r = board.querySelector('svg').getBoundingClientRect(), size = r.width / (n + 0.24);
-        const x = Math.floor((e.clientX - r.left) / size - 0.12), y = Math.floor((e.clientY - r.top) / size - 0.12);
-        return x >= 0 && y >= 0 && x < n && y < n ? y * n + x : -1;
+      main.onclick = (e) => {
+        const b = e.target.closest('button');
+        if (b?.dataset.world) {
+          world = +b.dataset.world;
+          main.querySelectorAll('.wg-tab').forEach((t) => t.setAttribute('aria-selected', +t.dataset.world === world));
+          main.querySelector('[data-panel]').innerHTML = levels();
+          say(`${WORM_PACKS[world].name}. ${WORM_PACKS[world].note || ''}`);
+        } else if (b?.dataset.lv) play(...b.dataset.lv.split('-').map(Number));
       };
-      board.addEventListener('pointerdown', (e) => {
-        if (won || script.length || held) return;
-        const c = cellAt(e);
-        const worm = worms.find((w) => w.cells.includes(c));
-        if (!worm || worm.going) return;
-        e.preventDefault();
-        const i = worm.cells.indexOf(c);
-        held = { worm, end: oneWay || i <= (worm.cells.length - 1) / 2 ? 'head' : 'tail', trail: [], id: e.pointerId, from: last === worm.id ? null : snapshot() };
-        target = -1;
-        try {
-          board.setPointerCapture(e.pointerId);
-        } catch {}
-        draw();
-      });
-      board.addEventListener('pointermove', (e) => {
-        if (!held || e.pointerId !== held.id) return;
-        const c = cellAt(e);
-        if (c >= 0) target = c;
-      });
-      const up = (e) => {
-        if (!held || e.pointerId !== held.id) return;
-        // Let go: finish the way to the finger, and pop in if home is right there.
-        const { worm, end } = held, no = blockedFor(worm, worms, holes, rocks);
-        const at = end === 'head' ? worm.cells[0] : worm.cells.at(-1);
-        const goal = target >= 0 && !shut(worm) && near(target, n).includes(holeOf(worm)) ? holeOf(worm) : target;
-        const way = goal >= 0 && goal !== at && !worm.cells.includes(goal) && ((goal === holeOf(worm) && !shut(worm)) || !no.has(goal)) ? crawlTo(worm.cells, end, goal, no, n, shut(worm) ? -1 : holeOf(worm)) : null;
-        if (way && way.length <= 6) script = way.map((c) => [worm, end, c]);
-        held = null;
-        target = -1;
-        draw();
-      };
-      board.addEventListener('pointerup', up);
-      board.addEventListener('pointercancel', up);
-
-      function start(which = lv.worms.map((_, i) => i)) {
-        worms = which.map((i) => ({ id: i, color: lv.worms[i].color, cells: lv.worms[i].cells.slice() }));
-        held = move = null;
-        script = [];
-        past = [];
-        last = null;
-        moves = 0;
-        target = -1;
-        drawGround();
-        draw();
-      }
-      // A hint makes the next best move: one worm sent home, or one parked out of the way.
-      function hint() {
-        if (script.length || move) return;
-        held = null;
-        const ask = () => solveWorms({ n, rocks, holes, worms }, { oneWay, gone: lv.worms.length - worms.length, cap: 12000, ms: 1500 });
-        let found = ask();
-        if (!found?.first) {
-          // Stuck (or too much of a tangle to see through): everyone still out goes back to where they started.
-          const why = found?.stuck;
-          start(worms.map((w) => w.id).sort((a, b) => a - b));
-          say(why ? "That one's stuck! Let's put them back and try again." : "Let's put them back and try again.");
-          found = ask();
-          if (!found?.first) return;
-        }
-        hints++;
-        const w = worms[found.first.worm], way = found.first.way;
-        script = way.map(([end, c]) => [w, end, c]);
-        if (way.at(-1)[1] === holeOf(w)) say(`The ${COLOR_NAMES[w.color]} worm can go home!`);
-        else say(`Move the ${COLOR_NAMES[w.color]} worm out of the way.`);
-      }
-      function win() {
-        won = true;
-        draw();
-        prog.solved(pack, level, hints === 0);
-        k.won?.();
-        celebrate(hints ? '✅' : '⭐', 26);
-        say(hints ? 'Every worm is home!' : 'Perfect! Every worm is home!');
-        const nx = nextLevel(prog.get(), WORM_PACKS, pack, level);
-        const box = app.querySelector('[data-win]');
-        box.hidden = false;
-        box.innerHTML = `<div class="fun-star">${hints ? '✅' : '⭐'}</div><h2>Level ${level + 1} done!</h2>
-          ${lv.par ? `<p class="pz-note">${moves <= lv.par && !hints ? `👑 ${moves} moves: the fewest possible!` : `👣 ${moves} moves. Can you do it in ${lv.par}?`}</p>` : ''}
-          <div class="row">${nx ? '<button class="btn go big" data-next>▶️ Next level</button>' : ''}<button class="btn ghost" data-levels>🔢 Levels</button></div>`;
-        box.querySelector('[data-next]')?.addEventListener('click', () => play(...nx));
-        setTimeout(() => box.isConnected && box.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
-      }
-      app.querySelector('.pz-tools').parentElement.addEventListener('click', (e) => {
-        if (e.target.closest('[data-levels]')) return picker();
-        if (won) return;
-        if (e.target.closest('[data-undo]')) undo();
-        if (e.target.closest('[data-clear]')) start();
-        if (e.target.closest('[data-hint]') && !thinking) {
-          thinking = true;
-          app.querySelector('[data-pzst]').textContent = '🤔 Thinking…';
-          setTimeout(() => {
-            thinking = false;
-            if (!board.isConnected || won) return;
-            hint();
-            drawGround();
-          }, 30); // a moment to show that it's thinking
-        }
-      });
-      start();
-      frame = requestAnimationFrame(tick);
-      say(level === 0 && WORM_PACKS[pack].note ? WORM_PACKS[pack].note : level === 0 && pack === 0 ? 'Drag each worm to the hole that is the same color!' : `Level ${level + 1}. Bring the worms home!`);
     }
 
-    picker();
-    setTimeout(() => app.querySelector('.pz-packs') && say('Wiggly Worms! Pick a level.'), 0);
+    function play(p, l) {
+      const pack = WORM_PACKS[p], lv = boardFor(p, l), all = lv.worms.length;
+      device.set(AT, [p, l]);
+      const main = screen(
+        `<div class="wg-play">
+          <div class="wm-board" data-board></div>
+          <aside class="wg-side">
+            <div class="wg-title"><b>${pack.em} ${esc(pack.name)} ${l + 1}</b></div>
+            <div class="wg-count"><span><b data-home>0/${all}</b>home</span>${lv.par ? `<span><b data-moves>0</b>moves</span><span><b>${lv.par}</b>fewest</span>` : ''}</div>
+            <div class="wg-btns">
+              <button class="btn ghost" data-undo disabled>↩️ Undo</button>
+              <button class="btn ghost" data-restart>🔄 Start over</button>
+              <button class="btn ghost" data-hint>💡 Help</button>
+              <button class="btn ghost" data-levels>🔢 Levels</button>
+            </div>
+          </aside>
+        </div>`,
+        'wg-main playing'
+      );
+      const $ = (q) => main.querySelector(q);
+      let named = -1; // the worm whose number was said last
+      board = liveBoard(k, $('[data-board]'), lv, {
+        look: lookFor(p, l),
+        twoWay: !pack.oneWay,
+        magnet: true,
+        hintNow: true,
+        demo: p === ORDER[0] && l < 3 && !done()[`${p}-${l}`],
+        change({ moves, home: at, canUndo }) {
+          $('[data-home]').textContent = `${at}/${all}`;
+          if (lv.par) $('[data-moves]').textContent = moves;
+          $('[data-undo]').disabled = !canUndo;
+        },
+        pick(i) {
+          if (!pack.numbers || named === i) return;
+          named = i;
+          say(COUNT[lv.worms[i].color + 1]);
+        },
+        // The wrong hole: count its dots together.
+        wrong(i, color) {
+          if (pack.numbers) say(`That one has ${COUNT[color + 1].toLowerCase()}. Look for ${COUNT[lv.worms[i].color + 1].toLowerCase()}!`);
+        },
+        home(i, many, lids) {
+          if (lids) say('A lid opened!');
+          else if (many < all) say(`${COUNT[many]}!`);
+        },
+        stuck: pack.oneWay ? (yes) => yes && say('There’s no way from here. Undo a few moves!') : null,
+        win({ hints }) {
+          prog.solved(p, l, hints === 0);
+          k.won?.();
+        },
+        done: (stats) => wellDone(main, p, l, lv, stats),
+      });
+      main.onclick = (e) => {
+        const d = e.target.closest('button')?.dataset;
+        if (!d || !board) return;
+        if ('undo' in d) board.undo();
+        else if ('restart' in d) board.restart();
+        else if ('levels' in d) home(p);
+        else if ('hint' in d)
+          board.hint((what) => {
+            // Too much of a tangle (or, in One Way, stuck): everyone still out goes back to where they started.
+            if (what !== 'stuck' && what !== 'lost') return;
+            say(what === 'stuck' ? 'That one’s stuck! Let’s put them back and try again.' : 'Let’s put them back and try again.');
+            board.putBack();
+          });
+      };
+      const first = l === 0 && pack.note;
+      say(first ? pack.note : p === 0 && l === 0 ? 'Drag each worm to the hole that is the same color!' : pack.numbers ? 'Match the numbers and the dots!' : `Level ${l + 1}. Bring the worms home!`);
+    }
+    function wellDone(main, p, l, lv, { moves, hints }) {
+      const next = nextWorm(done(), p, l), crown = lv.par && !hints && moves <= lv.par, all = lv.worms.length;
+      const box = document.createElement('div');
+      box.className = 'wg-win';
+      box.innerHTML = `<div class="wg-card" role="dialog" aria-label="All home"><div class="wg-prize">${crown ? '👑' : hints ? '✅' : '⭐'}</div><h2>${all === 1 ? 'Home!' : `All ${all} are home!`}</h2>
+        ${lv.par ? `<p>${crown ? `${moves} moves: the fewest possible!` : `${moves} moves. Can you do it in ${lv.par}?`}</p>` : ''}
+        ${next ? `<button class="btn go big" data-next>▶️ Next</button>` : ''}
+        <div class="row"><button class="btn ghost" data-again>🔁 Again</button><button class="btn ghost" data-levels>🔢 Levels</button></div></div>`;
+      main.querySelector('.wg-play')?.append(box);
+      celebrate(hints ? '✅' : '⭐', 22);
+      say(all === 1 ? 'The worm is home!' : `${COUNT[all]} worms! They’re all home!`);
+      box.onclick = (e) => {
+        const d = e.target.closest('button')?.dataset;
+        if (!d) return;
+        e.stopPropagation();
+        if ('next' in d) play(...next);
+        else if ('again' in d) play(p, l);
+        else home(p);
+      };
+    }
+
+    home();
+    timer = setTimeout(() => app.querySelector('.worlds') && say('Wiggly Worms! Tap play!'), 0);
   };
 }

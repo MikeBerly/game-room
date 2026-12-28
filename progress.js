@@ -67,6 +67,13 @@ const PARTS = {
   paths: { ...own('paths'), join: joinPuzzle, write: writePuzzle('paths') },
   pipes: { ...own('pipes'), join: joinPuzzle, write: writePuzzle('pipes') },
   worms: { ...own('worms'), join: joinPuzzle, write: writePuzzle('worms') },
+  genius: {
+    ...own('genius'), // Worm Genius: fewest moves, what's solved, where Play goes on, and puzzles made
+    join: (a, b) => {
+      const next = newest(a?.next, b?.next);
+      return { best: each(min)(a?.best, b?.best), done: each(max)(a?.done, b?.done), seen: each(max)(a?.seen, b?.seen), made: each(newest)(a?.made, b?.made), ...(next ? { next } : {}) };
+    },
+  },
   rescue: { ...own('rescue'), join: each(max) },
   adventure: {
     read: (d, id) => (d.get(`adventure.${id}`)?.n ? { n: d.get(`adventure.${id}`).n } : null),
