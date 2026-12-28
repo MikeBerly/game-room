@@ -158,7 +158,7 @@ export function hop3Game(k) {
     const soonBehind = () => { clearTimeout(behindT); behindT = setTimeout(behind, 70); };
     function toMenu(told = false) {
       if (cur && !told) duo?.leave();
-      if (state === 'play' && cur?.kind === 'far') tally();
+      left();
       state = 'menu'; cur = null; shout(''); book.refresh();
       for (const n of ['hud', 'ask', 'throws']) show(n, false);
       $('pops').innerHTML = '';
@@ -492,6 +492,8 @@ export function hop3Game(k) {
       st.after(1.5, farCard);
       return undefined;
     }
+    /** Who leaves a long run in the middle keeps the metres so far. */
+    const left = () => { if (cur?.kind === 'far' && (state === 'play' || state === 'pause')) tally(); };
     /** Writes a long run down. */
     function tally() {
       const g = cur, m = g.m ?? Math.floor(g.road.X(st.b));
@@ -601,7 +603,7 @@ export function hop3Game(k) {
     function again() {
       if (!cur) return undefined;
       const g = cur;
-      if (state === 'pause' && g.kind === 'far') tally();
+      left();
       if (duo) { show('stopScreen', false); return duo.choose(g.kind === 'far' ? { kind: 'far', day: g.day } : { kind: g.kind, level: g.level.id }); }
       if (g.kind === 'far') return beginFar({ day: g.day });
       if (g.kind === 'throw' && state === 'end') { saved.meThrow = !saved.meThrow; book.keep(); }
@@ -668,7 +670,7 @@ export function hop3Game(k) {
     }
     const vis = () => { last = performance.now(); if (document.hidden) { if (state === 'play' && !duo) pause(); book.backup(true); } };
     document.addEventListener('visibilitychange', vis);
-    onCleanup(() => { if (state === 'play' && cur?.kind === 'far') tally(); cancelAnimationFrame(raf); clearTimeout(behindT); document.removeEventListener('visibilitychange', vis); document.removeEventListener('keydown', keydown); duo?.stop(); ow.stop(); st?.stop(); st = null; });
+    onCleanup(() => { left(); cancelAnimationFrame(raf); clearTimeout(behindT); document.removeEventListener('visibilitychange', vis); document.removeEventListener('keydown', keydown); duo?.stop(); ow.stop(); st?.stop(); st = null; });
     root.hop = { get st() { return st; }, get state() { return state; }, get cur() { return cur; }, book, begin: (id) => beginOrder(levelById[id]), beginFar, off, toss, duo, get T() { return T; } }; // (for the tests)
 
     renderMenu();

@@ -63,6 +63,7 @@ export async function pads(browser, site, { kids = ['ana', 'leo'], family = Obje
       T.said[me] ||= [];
       T.offs[me]?.();
       const off = [], write = (kind, n, v) => { flat(v); T.writes++; T.by[me] = (T.by[me] || 0) + 1; T.log.push([Math.round(T.now / 100) / 10, me, n, structuredClone(v)]); if (kind) db[n] = structuredClone(v); else merge((db[n] ||= {}), structuredClone(v)); tell(n); }, live = {
+        shared: true,
         watch(n, f) { const q = { n, f }; subs.push(q); const now = structuredClone(db[n] || {}); T.after(0.03, () => subs.includes(q) && f(now)); return () => subs.splice(subs.indexOf(q), 1); },
         async update(n, v) { write(0, n, v); }, async reset(n, v) { write(1, n, v); }, pace: () => T.pace || 'normal',
       };
