@@ -2133,3 +2133,96 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
   .r3-panel .roll-side .roll-together-link { padding: 12px 16px; }
   .r3-tools button { padding: 9px 12px; font-size: 15px; }
 }
+
+/* ---------- Rescue Team in 3D (rescue3.js) ---------- */
+.rt3-face { display: inline-block; flex: none; width: 64px; height: 64px; background: url(./rescue3-friends.webp) 0 0 / 1500% 500%; }
+.rt3-face.lost { filter: brightness(0) opacity(0.3); }
+.rt3-me { display: grid; place-items: center; width: 100%; height: 100%; font-size: 34px; line-height: 1; }
+.rt3-me svg { width: 100%; height: 100%; display: block; } .rt3-me .hero-emoji { font-size: 36px; place-items: center; }
+.rt3-pic { display: block; aspect-ratio: 2 / 1; background: #a9d4f5 url(./rescue3-missions.webp) 0 0 / 400% auto; }
+/* on top of the picture */
+.rt3-hud { position: absolute; top: calc(env(safe-area-inset-top) + 12px); left: calc(env(safe-area-inset-left) + 14px); right: calc(env(safe-area-inset-right) + 14px); display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+.rt3-who { display: flex; gap: 4px; background: #fffffff2; border-radius: 999px; padding: 5px 16px; box-shadow: 0 3px 12px #0003; }
+.rt3-who .rt3-face { width: 60px; height: 60px; }
+.rt3-who .pop, .rt3-faces .new { animation: rt3-hop 0.9s ease-out 2; }
+.rt3-line { font-size: 34px; line-height: 1.4; padding: 0 8px; } .rt3-line small { font-size: 22px; color: #56608a; }
+@keyframes rt3-hop { 0%, 100% { transform: none; } 30% { transform: translateY(-12px) scale(1.18); } 60% { transform: translateY(2px) scale(0.96); } }
+.rt3-horn, .rt3-side { pointer-events: auto; border: 0; width: 84px; height: 84px; border-radius: 50%; background: #ff5a4a; color: #fff; font: inherit; font-size: 42px; line-height: 1; padding: 0; display: grid; place-items: center; align-content: center; box-shadow: inset 0 -7px 0 #0003, inset 0 5px 0 #ffffff59, 0 5px 14px #0004; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.rt3-side { width: 100px; height: 100px; background: #ffb21f; } .rt3-side b { font-size: 19px; font-weight: 900; color: #5b3400; }
+.rt3-horn:active, .rt3-side:active { transform: translateY(4px) scale(0.97); }
+.rt3-left { position: absolute; left: calc(env(safe-area-inset-left) + 18px); bottom: calc(env(safe-area-inset-bottom) + 18px); }
+.rt3-alarm { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 98px); transform: translate(-50%, -40px); opacity: 0; transition: opacity 0.35s, transform 0.35s; background: #fffffff5; border-radius: 28px; padding: 10px 26px 10px 16px; display: flex; align-items: center; gap: 12px; font-size: 27px; line-height: 1.15; box-shadow: 0 6px 22px #0004; pointer-events: none; width: max-content; max-width: min(660px, calc(100% - 32px)); }
+.rt3-alarm.on { opacity: 1; transform: translate(-50%, 0); }
+.rt3-alarm span { font-size: 46px; line-height: 1; animation: rt3-alarm 0.5s ease-in-out infinite alternate; }
+@keyframes rt3-alarm { from { transform: rotate(-13deg); } to { transform: rotate(13deg) scale(1.12); } }
+.rt3-shout.num b { font-size: 180px; -webkit-text-stroke: 10px #1d2142; paint-order: stroke fill; }
+.rt3-found { grid-auto-flow: column; align-items: center; gap: 6px; } .rt3-found .rt3-face { width: 200px; height: 200px; filter: drop-shadow(0 6px 10px #0005); }
+/* the big buttons */
+.rt3-bar { --k: 132px; position: absolute; right: calc(env(safe-area-inset-right) + 20px); bottom: calc(env(safe-area-inset-bottom) + 20px); display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 18px; pointer-events: none; }
+.rt3-m { display: grid; justify-items: center; gap: 8px; }
+.rt3-word { background: #fffffff2; border-radius: 999px; padding: 3px 16px; font-size: 23px; line-height: 1.3; box-shadow: 0 2px 8px #0003; white-space: nowrap; }
+.rt3-keys { display: flex; gap: 12px; } .tower .rt3-keys { flex-direction: column-reverse; gap: 10px; }
+.rt3-key { pointer-events: auto; position: relative; width: var(--k); height: var(--k); border: 0; border-radius: 50%; background: var(--c); color: #fff; font: inherit; line-height: 1; padding: 0; display: grid; place-items: center; align-content: center; touch-action: none; -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 0 -9px 0 #0003, inset 0 7px 0 #ffffff66, 0 0 0 7px #fff, 0 12px 20px 4px #0005; }
+.rt3-key span { font-size: calc(var(--k) * 0.5); filter: drop-shadow(0 2px 2px #0004); }
+.rt3-key.num b { font-size: calc(var(--k) * 0.62); font-weight: 900; text-shadow: 0 3px 0 #0003; }
+.rt3-key.down { transform: translateY(6px) scale(0.95); box-shadow: inset 0 5px 0 #0003, 0 0 0 7px #fff, 0 4px 8px #0005; }
+.rt3-key.on { box-shadow: inset 0 -9px 0 #0003, inset 0 7px 0 #ffffff66, 0 0 0 7px #37e06a, 0 0 26px 10px #37e06a99; }
+.rt3-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--k) * 0.035); width: calc(var(--k) * 0.65); margin-top: calc(var(--k) * 0.04); font-style: normal; } .rt3-dots u { width: calc(var(--k) * 0.1); height: calc(var(--k) * 0.1); border-radius: 50%; background: #0003; box-shadow: inset 0 0 0 2px #ffffffb3; } .rt3-dots u.on { background: #fff; }
+.rt3-key.lots span { font-size: calc(var(--k) * 0.42); } /* (more than five to press: the dots are in rows of five) */
+.tower { --k: 96px; } .lock { --k: 112px; } .then { --k: 84px; opacity: 0.86; } .then.tower { --k: 62px; } .then.lock { --k: 66px; } .then .rt3-word { font-size: 17px; padding: 2px 11px; } .then .rt3-keys { gap: 9px; }
+.rt3-key.hot { animation: rt3-hot 0.7s ease-in-out infinite alternate; z-index: 1; }
+.rt3-key.hot::after { content: '👆'; position: absolute; left: 50%; top: 62%; font-size: 62px; filter: drop-shadow(0 3px 4px #0006); animation: rt3-tap 0.7s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes rt3-hot { to { box-shadow: inset 0 -9px 0 #0003, inset 0 7px 0 #ffffff66, 0 0 0 11px #ffe14d, 0 0 36px 16px #ffe14dcc; } }
+@keyframes rt3-tap { from { transform: translate(-30%, 22px); } to { transform: translate(-30%, 0); } }
+.rt3-press .rt3-bar { --k: 176px; } .rt3-press .tower { --k: 118px; } .rt3-press .lock { --k: 142px; } .rt3-press .then { --k: 96px; } .rt3-press .then.tower { --k: 66px; } .rt3-press .then.lock { --k: 74px; }
+.rt3-beep { align-self: center; } .rt3-beep .rt3-face { width: 104px; height: 104px; filter: drop-shadow(0 3px 5px #0005); } .rt3-key.robot { box-shadow: inset 0 5px 0 #0003, 0 0 0 9px #ffd23f; }
+.rt3-bar.idle .rt3-key { filter: saturate(0.75); } .rt3-beep .rt3-me { width: 74px; height: 74px; border-radius: 50%; background: #fff; box-shadow: 0 3px 10px #0004; overflow: hidden; } .rt3-beep .rt3-me .hero-emoji { font-size: 44px; }
+/* the first screen */
+.rt3 .r3-panel.r3-panel { display: block; } .rt3-panel { padding: 14px 20px 18px; } .rt3-panel > h2 { margin-bottom: 10px; }
+.rt3-total { position: absolute; top: 14px; right: 18px; border: 0; font: inherit; background: #fff4c7; color: #3b2a00; border-radius: 999px; padding: 8px 18px; font-size: 22px; font-weight: 800; }
+.rt3-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: stretch; margin-bottom: 11px; }
+.rt3-top .roll-go { margin: 0; min-height: 106px; padding: 8px 26px 8px 10px; gap: 14px; }
+.rt3-gopic { width: 156px; border-radius: 16px; box-shadow: 0 0 0 3px #ffffffb3; }
+.rt3-jobs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 9px; }
+.rt3-job { border: 0; border-radius: 20px; padding: 8px 4px 7px; background: #e3e7f5; color: #1d2142; font: inherit; font-size: 17px; display: grid; justify-items: center; align-content: center; gap: 4px; }
+.rt3-job b { font-weight: 800; line-height: 1.1; }
+.rt3-job[aria-pressed=true] { background: #1d2142; color: #fff; }
+.rt3-pair { display: flex; gap: 14px; }
+.rt3-does { position: relative; width: 58px; height: 58px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-style: normal; }
+.rt3-does .rt3-face { width: 52px; height: 52px; }
+.rt3-does::after { content: ''; position: absolute; right: -9px; bottom: -3px; width: 25px; height: 25px; border-radius: 50%; border: 3px solid #fff; box-sizing: border-box; }
+.rt3-does.ball::after { background: radial-gradient(circle at 34% 30%, #ffc2ad 0 12%, #ff6b4a 34% 100%); }
+.rt3-does.push::after { background: #2f8fff; border-radius: 9px; box-shadow: inset 0 -4px 0 #0004, inset 0 3px 0 #ffffff80; }
+.rt3-tabs { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin-bottom: 11px; }
+.rt3-tab { border: 0; border-radius: 18px; padding: 6px 2px 5px; background: #e3e7f5; color: #56608a; font: inherit; display: grid; justify-items: center; }
+.rt3-tab span { font-size: 34px; line-height: 1.12; } .rt3-tab b { font-size: 15px; line-height: 1.15; color: #1d2142; } .rt3-tab small { font-size: 13.5px; font-weight: 700; }
+.rt3-tab[aria-pressed=true] { background: var(--c); color: #fff; box-shadow: 0 4px 0 #0003; } .rt3-tab[aria-pressed=true] b { color: #fff; }
+.rt3-card .r3-pic { background: #a9d4f5 url(./rescue3-missions.webp) 0 0 / 400% auto; } .rt3-card.all { background: #dff5e3; }
+.rt3-faces { display: flex; justify-content: center; gap: 6px; } .rt3-card .rt3-face { width: 58px; height: 58px; }
+.rt3-more { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+.rt3-wide { border: 0; border-radius: 20px; background: #e3e7f5; color: #1d2142; font: inherit; display: flex; align-items: center; gap: 12px; padding: 7px 12px 7px 7px; text-align: left; box-shadow: 0 4px 0 #0002; min-height: 74px; }
+.rt3-wide .rt3-pic { width: 116px; border-radius: 14px; flex: none; } .rt3-wide b { display: block; font-size: 18px; line-height: 1.15; } .rt3-wide small { font-weight: 700; font-size: 14px; color: #56608a; line-height: 1.2; display: block; }
+.rt3-em { font-size: 44px; line-height: 1; width: 62px; text-align: center; flex: none; }
+.rt3 button:active { transform: translateY(2px); } .rt3-key:active { transform: none; }
+/* the horns, and home again */
+.rt3-horns { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; }
+.rt3-horns button { border: 4px solid transparent; border-radius: 22px; background: #e3e7f5; color: #1d2142; font: inherit; padding: 9px 4px 7px; display: grid; justify-items: center; gap: 2px; }
+.rt3-horns span { font-size: 46px; line-height: 1.1; } .rt3-horns small { font-size: 16px; font-weight: 800; }
+.rt3-horns [aria-pressed=true] { background: #fff4c7; border-color: #ffb21f; } .rt3-horns .locked span { filter: grayscale(1) opacity(0.45); } .rt3-horns .locked { color: #56608a; }
+.rt3-low { align-items: flex-end; background: none; } .rt3-end { width: min(720px, 100%); padding: 10px 20px 16px; animation: rt3-up 0.4s ease-out; } .rt3-end h2 { font-size: 32px; margin: 0; } .rt3-end .rt3-face { width: 92px; height: 92px; } .rt3-end .roll-row { margin-top: 10px; align-items: stretch; }
+@keyframes rt3-up { from { transform: translateY(60px); opacity: 0; } }
+.rt3-next { display: flex; align-items: center; gap: 12px; padding: 7px 24px 7px 8px; text-align: left; font-size: 25px; line-height: 1.05; background: #16803d; } .rt3-next small { display: block; font-size: 15px; font-weight: 700; } .rt3-next .rt3-pic { width: 118px; border-radius: 13px; }
+.rt3-gift { background: #ffd23f; color: #3b2a00; display: inline-flex; align-items: center; gap: 8px; padding: 5px 20px 5px 12px; animation: roll-pop 0.6s ease-out; } .rt3-gift span { font-size: 40px; line-height: 1.1; } .rt3-gift.on { background: #37e06a; }
+.rt3-swap { display: flex; align-items: center; justify-content: center; gap: 22px; margin: 6px 0 2px; font-size: 24px; } .rt3-swap b { font-weight: 800; }
+.rt3-turn { border: 0; border-radius: 50%; width: 58px; height: 58px; background: #e3e7f5; font: inherit; font-size: 30px; line-height: 1; padding: 0; }
+.rt3-ways { display: flex; justify-content: center; gap: 10px; margin-top: 16px; } .rt3-ways button { border: 0; border-radius: 18px; background: #e3e7f5; color: #1d2142; font: inherit; font-weight: 800; font-size: 17px; padding: 8px 20px; display: grid; justify-items: center; } .rt3-ways span { font-size: 34px; line-height: 1.15; } .rt3-ways [aria-pressed=true] { background: #1d2142; color: #fff; }
+@media (max-width: 860px) {
+  .rt3-top { grid-template-columns: minmax(0, 1fr); } .rt3-top .roll-go { order: -1; justify-content: center; }
+}
+@media (max-width: 700px) {
+  .rt3-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); } .rt3-more { grid-auto-flow: row; gap: 8px; } .rt3-cards { gap: 8px; } .rt3-card .rt3-face { width: 31px; height: 31px; } .rt3-card .r3-name { font-size: 13px; margin: 6px 2px 1px; } .rt3-card .rt3-faces { gap: 1px; } .rt3-panel { padding: 12px 12px 14px; } .rt3-panel > h2 { font-size: 24px; text-align: left; margin: 10px 0 16px 62px; } .rt3-total { font-size: 17px; padding: 6px 12px; top: 19px; right: 12px; } .rt3-job { font-size: 14px; } .rt3-pair { gap: 5px; } .rt3-does { width: 42px; height: 42px; } .rt3-does .rt3-face { width: 38px; height: 38px; } .rt3-does::after { width: 19px; height: 19px; right: -5px; } .rt3-does.push::after { border-radius: 7px; } .rt3-me .hero-emoji { font-size: 27px; } .rt3-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rt3-left { bottom: calc(env(safe-area-inset-bottom) + 168px); }
+  .rt3-bar { --k: 100px; gap: 12px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); } .rt3-press .rt3-bar { --k: 124px; } .tower { --k: 74px; } .rt3-press .tower { --k: 84px; } .lock { --k: 80px; } .rt3-press .lock { --k: 90px; } .then { --k: 62px; } .then.tower { --k: 44px; } .then.lock { --k: 40px; } .rt3-press .then { --k: 62px; } .rt3-press .then.tower { --k: 46px; } .rt3-press .then.lock { --k: 40px; } .rt3-word { font-size: 18px; } .then .rt3-word { font-size: 14px; } .rt3-keys { gap: 9px; }
+  .rt3-who .rt3-face { width: 44px; height: 44px; } .rt3-horn { width: 66px; height: 66px; font-size: 33px; } .rt3-side { width: 78px; height: 78px; font-size: 32px; } .rt3-side b { font-size: 15px; } .rt3-alarm { font-size: 20px; } .rt3-shout.num b { font-size: 120px; } .rt3-found .rt3-face { width: 120px; height: 120px; }
+}
+@media (max-height: 560px) { .tower { --k: 62px; } .rt3-press .tower { --k: 70px; } .then.tower { --k: 40px; } .rt3-bar { --k: 96px; } .rt3-press .rt3-bar { --k: 118px; } }

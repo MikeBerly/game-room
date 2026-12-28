@@ -69,6 +69,7 @@ const MOODS = {
 };
 const made = new Map();
 export function themeOf(def) {
+  if (def.place) return def.place; // (Rescue Team has its own: rescue3-places.js)
   const key = `${def.theme}|${def.mood || ''}`;
   if (!made.has(key)) made.set(key, { ...THEMES[def.theme], ...(MOODS[def.mood] || {}) });
   return made.get(key);

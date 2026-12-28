@@ -142,7 +142,7 @@ export class Stage {
     run.free = !!go.free;
     run.brake = !!go.brake;
     if (run.state === 'won') {
-      ({ x, y, brake: run.brake } = homeStretch(run, this.wonAt, this.hitAt));
+      ({ x, y, brake: run.brake } = this.last(run));
       run.free = false;
     } else if (go.push) shove(run, go.push[0], go.push[1]);
     const busy = Math.abs(go.x) + Math.abs(go.y) > 0.05 || go.push || run.wait || run.mode !== 'roll' || Math.hypot(run.ball.vx, run.ball.vy, run.ball.vz) > 1.6;
@@ -156,6 +156,10 @@ export class Stage {
     if (run.state === 'play') this.ask(ev);
     this.around();
   }
+  /** The colour of the dust here. */
+  get dust() { return DUST[this.def.theme]; }
+  /** Which way the ball goes after the finish. */
+  last(run) { return homeStretch(run, this.wonAt, this.hitAt); }
   /** Turns the ball's picture as it rolls. */
   turn(dt) {
     const b = this.run.ball, w = Math.hypot(b.wx, b.wy, b.wz), M = this.M;
@@ -259,7 +263,7 @@ export class Stage {
       this.toPurse({ x: P[0], y: P[1], z: P[2] + 0.4 }, Math.max(0, q.t - now) + Math.random() * 0.35, true);
     }
     const b = run.ball;
-    this.burst(b, 16, () => ({ vx: b.vx * 0.3 + rnd(3), vy: b.vy * 0.3 + rnd(3), vz: rnd(4, 0.5), drag: 1.6, s: rnd(0.24, 0.12), s1: 0.5, a: 0.38, c: DUST[this.def.theme], k: 11, life: rnd(0.7, 0.35) }));
+    this.burst(b, 16, () => ({ vx: b.vx * 0.3 + rnd(3), vy: b.vy * 0.3 + rnd(3), vz: rnd(4, 0.5), drag: 1.6, s: rnd(0.24, 0.12), s1: 0.5, a: 0.38, c: this.dust, k: 11, life: rnd(0.7, 0.35) }));
   }
 
   /* ---------- sparks ---------- */
@@ -268,7 +272,7 @@ export class Stage {
   stars(n) { const b = this.run.ball; this.burst(b, n, () => ({ vx: rnd(4), vy: rnd(4), vz: rnd(4.5, 0), g: 6, drag: 1, s: rnd(0.24, 0.12), s1: 0.05, c: Math.random() < 0.5 ? '#ffe14a' : '#ffffff', k: 2, r: rnd(3), vr: rnd(8), life: rnd(0.75, 0.45) })); }
   /** A ring of dust round the ball where it lands. */
   ring(n, v) {
-    const b = this.run.ball, u = this.run.up, c = DUST[this.def.theme];
+    const b = this.run.ball, u = this.run.up, c = this.dust;
     this.burst({ x: b.x - u[0] * R * 0.8, y: b.y - u[1] * R * 0.8, z: b.z - u[2] * R * 0.8 }, n, (i) => { const a = (i / n) * TAU; return { vx: Math.cos(a) * 3 * v + b.vx * 0.3, vy: Math.sin(a) * 3 * v + b.vy * 0.3, vz: rnd(1, 0.2), drag: 3.5, s: 0.14, s1: rnd(0.45, 0.25), a: 0.55, c, k: 11, life: rnd(0.6, 0.35) }; });
   }
   /** Confetti from the side of the road. */
@@ -288,7 +292,7 @@ export class Stage {
       const low = { x: behind.x - run.up[0] * R * 0.85, y: behind.y - run.up[1] * R * 0.85, z: behind.z - run.up[2] * R * 0.85 };
       if (s === 'ice') this.bit(low, { vx: rnd(0.8), vy: rnd(0.8), vz: rnd(1.2, 0.2), s: 0.13, s1: 0.02, c: '#ffffff', k: 3, life: 0.4 });
       else if (s === 'sticky') this.bit(low, { vx: rnd(1), vy: rnd(1), vz: rnd(2.2, 0.8), g: 9, s: 0.09, c: this.track.theme.pal.sticky || '#8a5230', life: 0.5 });
-      else this.bit(low, { vx: b.vx * 0.15 + rnd(0.7), vy: b.vy * 0.15 + rnd(0.7), vz: rnd(snow ? 1.8 : 0.9, 0.2), drag: 2, g: snow ? 3 : 0, s: snow ? 0.12 : 0.1, s1: snow ? 0.2 : 0.3, a: snow ? 0.8 : 0.35, c: DUST[this.def.theme], k: 11, life: rnd(0.55, 0.3) });
+      else this.bit(low, { vx: b.vx * 0.15 + rnd(0.7), vy: b.vy * 0.15 + rnd(0.7), vz: rnd(snow ? 1.8 : 0.9, 0.2), drag: 2, g: snow ? 3 : 0, s: snow ? 0.12 : 0.1, s1: snow ? 0.2 : 0.3, a: snow ? 0.8 : 0.35, c: this.dust, k: 11, life: rnd(0.55, 0.3) });
     }
     if (run.fast > run.clock && v > 10) this.bit(behind, { vx: b.vx * 0.3 + rnd(0.6), vy: b.vy * 0.3 + rnd(0.6), vz: b.vz * 0.3 + rnd(0.6), s: 0.3, s1: 0.04, a: 0.6, c: Math.random() < 0.5 ? '#ffb03a' : '#ff7a3a', life: 0.32 });
     if (!kind) return;
@@ -373,7 +377,7 @@ export class Stage {
         const was = this.heard.get(th);
         if (th.press) {
           const v = th.press(t);
-          if (v > 0.97 && was !== undefined && was <= 0.97) { this.snd.near(th.sound, dist); if (th.sound === 'stomp' && dist < 12) { this.cam.shake = Math.max(this.cam.shake, 0.55 * (1 - dist / 12)); const f = th.f, c = DUST[this.def.theme]; this.burst(f, 12, (i) => { const a = (i / 12) * TAU; return { vx: Math.cos(a) * 4.5, vy: Math.sin(a) * 4.5, vz: rnd(1, 0.2), drag: 3, s: 0.2, s1: 0.5, a: 0.6, c, k: 11, life: 0.5 }; }); } }
+          if (v > 0.97 && was !== undefined && was <= 0.97) { this.snd.near(th.sound, dist); if (th.sound === 'stomp' && dist < 12) { this.cam.shake = Math.max(this.cam.shake, 0.55 * (1 - dist / 12)); const f = th.f, c = this.dust; this.burst(f, 12, (i) => { const a = (i / 12) * TAU; return { vx: Math.cos(a) * 4.5, vy: Math.sin(a) * 4.5, vz: rnd(1, 0.2), drag: 3, s: 0.2, s1: 0.5, a: 0.6, c, k: 11, life: 0.5 }; }); } }
           this.heard.set(th, v);
         } else if (th.beat) {
           const n = Math.floor(t / th.beat + (th.o.ph || 0) * 2);
@@ -474,7 +478,7 @@ export class Stage {
     this.flat = Math.max(0, this.flat - dt * 3.2);
     const since = run.clock - this.popAt, pop = this.popAt && since < 0.45 ? 1 + Math.sin(since * 16) * 0.35 * (1 - since / 0.45) - (since < 0.08 ? 0.7 * (1 - since / 0.08) : 0) : 1;
     const bits = this.flakes ? this.bits.concat(this.flakes) : this.bits;
-    return this.d.frame(run, cam, { ball: { squash: Math.max(run.ball.squash, this.flat), k: pop, hide: !!this.fly, paint: PAINTS[run.paint]?.[1] }, spin: this.M, ghosts, fx: { bits, pieces: (d) => { if (!this.fly) this.extras(d); } } });
+    return this.d.frame(run, cam, { ball: { squash: Math.max(run.ball.squash, this.flat), k: pop, hide: !!this.fly, paint: PAINTS[run.paint]?.[1] }, spin: this.M, ghosts, fx: { bits, pieces: (d) => { if (!this.fly || this.lively) this.extras(d); }, thin: this.thin && ((d) => this.thin(d)) } });
   }
   look() { this.d.fov = this.cam.fov; }
   /** Call once a frame while playing, with how long the last one took: keeps the game smooth. */

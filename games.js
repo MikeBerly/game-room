@@ -114,10 +114,10 @@ export function createGames(ctx) {
    * "who's here" counts only those in the same group (each device's presence says game~group).
    */
   const ROOM_GAMES = {
-    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', rescue: 'rescueparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
+    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', rescue: 'rescueteam', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
     hide: 'hide', potato: 'potato', tower: 'tower', simon: 'simon', ispy: 'ispy', race: 'race',
   };
-  const ROOM_RECORDS = new Set(Object.values(ROOM_GAMES));
+  const ROOM_RECORDS = new Set([...Object.values(ROOM_GAMES), 'rescueparty']); // (rescueparty: Rescue Team on an iPad without 3D)
   let room = null; // { game, members: [playerId], key } while a group's game is on screen
   // A short, steady name for a group (the same on every device).
   const groupKey = (s) => {
@@ -874,10 +874,12 @@ export function createGames(ctx) {
 
   // Wobble Bridge (wobble.js), Color Paths and Pipe Spin (puzzles.js): on this iPad only.
   const WOBBLE = once(async () => (await import('./wobble.js')).wobbleGame({ app, won, hero, heroHref: (kid) => kidHref(kid, 'game/hero'), esc, say, chime, celebrate, device, live, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
-  // Rescue Team: one rolls, the other opens the way (rescue.js, on Roll Along's screen).
+  // Rescue Team: one rolls, the other opens the way (rescue3.js; without 3D the first one, rescue.js on Roll Along's screen).
   const RESCUE = once(async () => {
+    const k = { won, live: roomLive, device, esc, say, others: (kid) => roomOthers(kid), onCleanup: (fn) => cur?.cleanup.push(fn), backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play') };
+    if ((await import('./roll3-play.js')).canPlay3()) return (await import('./rescue3.js')).rescue3Game({ ...k, app, hero, getAudio, soloShell });
     const [roll, { rescueGame }] = await Promise.all([ROLL(), import('./rescue.js')]);
-    return rescueGame({ roll, won, live: roomLive, device, esc, say, chime, celebrate, others: roomOthers, onCleanup: (fn) => cur?.cleanup.push(fn), backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play') });
+    return rescueGame({ ...k, roll, chime, celebrate });
   });
   const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, won, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   const GENIUS = once(async () => (await import('./genius.js')).geniusGame({ app, won, esc, say, chime, celebrate, device, live, kidById, kids: () => ctx.data().kids, getAudio, soundOn, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
