@@ -8,11 +8,13 @@
  *   🗺️ Shape, 🧱 Squares       another board, or tap squares on and off
  *   🪄 Magic                    keeps changing little things as long as the puzzle gets harder (or makes a whole new one)
  *
- * After every change the solver (worms-solve.js) works out in the background whether it can be solved and how hard it is.
+ * After every change worms-rate.js works out in the background whether it can be solved and how hard it is, with the
+ * same yardstick the levels were chosen with: a puzzle that says Expert is as hard as the ones in Expert.
  */
 import { boardPicture, pictureOf, pointOn, squareAt, liveBoard, LOOKS } from './worms-board.js';
 import { fromText, toText, around, LONGEST } from './worms-rules.js';
 import { solveSoon } from './worms-solve.js';
+import { rateSoon, heat } from './worms-rate.js';
 import { boardMaker, freeSquares } from './worms-make.js';
 import { SHAPES, STARTERS } from './worms-shapes.js';
 
@@ -22,9 +24,9 @@ const FIRST = ['Wiggly', 'Tricky', 'Sneaky', 'Super', 'Twisty', 'Giggly', 'Mega'
 const LAST = ['Maze', 'Tangle', 'Garden', 'Puzzle', 'Castle', 'Party', 'Jungle', 'Knot', 'Tunnel', 'Noodle', 'Jam', 'Mountain'];
 const newName = () => `${pick(FIRST)} ${pick(LAST)}`;
 const ground = (name) => fromText(`${SHAPES[name]}~~~~`);
-/** How hard, 0 to 5, by how many moves aren't just a worm going home. */
-export const spice = (parks) => [1, 3, 5, 7, 10].filter((n) => parks >= n).length;
-const HOT = ['Too easy: they can all go straight home', 'Easy', 'Hard', 'Harder', 'Expert', 'Genius!'];
+/** How hot a puzzle is (heat, 0 to 6) in words and in peppers. */
+export const HOT = ['Too easy', 'Easy', 'Hard', 'Harder', 'Expert', 'Genius!', 'Impossible?!'];
+export const peppers = (n) => (n > 5 ? '🔥🔥🔥' : '🌶️'.repeat(n) || '🥱');
 
 /** Fills main with the maker. done(puzzle) gets { name, code, par }, or nothing when it's closed. Returns a stop function. */
 export function makerScreen(k, main, { lv: old = null, done }) {
@@ -63,8 +65,8 @@ export function makerScreen(k, main, { lv: old = null, done }) {
     else if (!answer) m.innerHTML = '<b>🤯</b><span>Too much of a tangle for me. Take something away.</span>';
     else if (answer.stuck) m.innerHTML = '<b>🙈</b><span>Nobody can solve this yet. Move something!</span>';
     else {
-      const n = spice(answer.parks);
-      m.innerHTML = `<b>${n ? '🌶️'.repeat(n) : '🥱'}</b><span>${HOT[n]}<small>${answer.moves} moves at least</small></span>`;
+      const n = heat(answer);
+      m.innerHTML = `<b>${peppers(n)}</b><span>${HOT[n]}${n ? '' : ': they can all go straight home'}<small>${answer.moves} moves at least</small></span>`;
     }
     $('[data-try]').disabled = $('[data-save]').disabled = busy || !answer?.plan;
   }
@@ -79,10 +81,11 @@ export function makerScreen(k, main, { lv: old = null, done }) {
     meter();
     if (!lv.worms.length || busy) return;
     wait = setTimeout(() => {
-      stopCheck = solveSoon(lv, { cap: 40000, ms: 5000 }, (s) => {
+      const got = (s) => {
         answer = s;
         if (!stopped) meter();
-      });
+      };
+      stopCheck = rateSoon(lv, { cap: 6000, ms: 2500 }, (s) => (s ? got(s) : (stopCheck = solveSoon(lv, { cap: 40000, ms: 5000 }, got))));
     }, soon);
   }
   function changed() {
@@ -195,7 +198,7 @@ export function makerScreen(k, main, { lv: old = null, done }) {
     changed();
   };
 
-  /* ---------- magic: keep any little change that makes it harder ---------- */
+  /* ---------- magic: keep any little change that takes more detours ---------- */
   function magic() {
     const empty = !lv.worms.length;
     remember();
@@ -204,28 +207,42 @@ export function makerScreen(k, main, { lv: old = null, done }) {
     stopCheck?.();
     // A gate makes for many more positions to look at, so a new board with one starts out smaller.
     const gate = !!lv.gate, make = boardMaker(Math.random, { ...(empty && gate ? { count: 3, len: [3, 4] } : { len: [3, 6] }), lid: lv.holes.some((o) => o.lid), tunnel: !!lv.tunnels.length, gate });
-    const t0 = Date.now(), base = answer?.plan ? answer.parks : -1;
-    let best = empty ? null : lv, score = base, goal = Math.max(3, base + 3);
+    const t0 = Date.now(), base = answer?.plan ? answer.parks : -1, goal = Math.max(3, base + 3), count = lv.worms.length;
+    // at: the board being changed. lv only follows when it's really harder.
+    let at = empty ? null : lv, score = base, feel = answer?.feel ?? 0, since = t0;
     const finish = () => {
       busy = false;
       if (stopped) return;
       if (score <= base) say(empty ? 'Oh no, the magic didn’t work. Try again!' : 'This one is as tricky as I can make it!');
-      else chime([659.25, 783.99, 1046.5]);
+      else {
+        chime([659.25, 783.99, 1046.5]);
+        if (count && lv.worms.length > count) say(lv.worms.length === count + 1 ? 'One more worm!' : 'More worms!');
+      }
       changed();
     };
     const next = () => {
       if (stopped) return;
-      if (score >= goal || Date.now() - t0 > (best ? 7000 : 15000)) return finish();
-      const c = best ? make.change(best) : make.start(lv);
+      const now = Date.now();
+      if (score >= goal || now - t0 > (at ? 7000 : 15000)) return finish();
+      // Not getting anywhere? Another worm makes for more tangles, if there's room.
+      const more = at && now - since > 1500 ? make.grow(at) : null, c = more || (at ? make.change(at) : make.start(lv));
       if (!c) return void (wait = setTimeout(next, 0));
       stopCheck = solveSoon(c, { cap: gate ? 6000 : 2500, ms: 500 }, (s) => {
-        if (s?.plan && s.parks >= score) {
-          const better = s.parks > score;
-          best = lv = c;
-          score = s.parks;
-          if (better) paint();
-        }
-        next();
+        if (!s?.plan || s.parks < score) return next();
+        if (more) since = Date.now();
+        if (s.parks === score) return (at = c), next();
+        // More detours. Does it feel harder too? (With too many positions to tell, it probably does.)
+        stopCheck = rateSoon(c, { cap: 4000, tries: 60, ms: 700 }, (f) => {
+          const felt = f?.feel ?? feel;
+          if (felt >= feel - 0.2) {
+            at = lv = c;
+            score = s.parks;
+            feel = felt;
+            since = Date.now();
+            paint();
+          }
+          next();
+        });
       });
     };
     paint();
@@ -310,7 +327,7 @@ export function makerScreen(k, main, { lv: old = null, done }) {
     else if ('magic' in d) magic();
     else if ('try' in d) tryIt();
     else if ('close' in d) done();
-    else if ('save' in d && answer?.plan) done({ name: name.trim() || newName(), code: toText(lv), par: answer.moves });
+    else if ('save' in d && answer?.plan) done({ name: name.trim() || newName(), code: toText(lv), par: answer.moves, hot: heat(answer) });
   };
 
   paint();

@@ -8,92 +8,15 @@
  *           giant: true (with a worm of 8 squares or more) }
  */
 import { appendFileSync } from 'node:fs';
-import { search } from '../worms-solve.js';
+import { rate as rateAny, dice } from '../worms-rate.js';
 import { toText, fromText, problem } from '../worms-rules.js';
 import { boardMaker } from '../worms-make.js';
 import { SHAPES, LETTERS } from '../worms-shapes.js';
 
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const edgesFrom = new Int32Array(3e6), edgesTo = new Int32Array(3e6), edgesWho = new Int8Array(3e6);
-/**
- * How hard a level feels. `feel` is the log2 of how many moves a casual player needs on average: someone who sends
- * home any worm that can go, otherwise moves any worm anywhere, and starts over when there's no way left.
- */
-export function rate(lv, { cap = 9000, tries = 260, seed = 7 } = {}) {
-  let e = 0, big = false;
-  const run = search(lv, { cap, edge: (a, b, i) => {
-    if (e < edgesTo.length) (edgesFrom[e] = a), (edgesTo[e] = b), (edgesWho[e++] = i);
-    else big = true;
-  } });
-  let s;
-  for (;;) {
-    const { done, value } = run.next();
-    if (done) {
-      s = value;
-      break;
-    }
-    if (big) return null;
-  }
-  if (!s || s.stuck || big) return null;
-  const K = s.looked, goal = s.goal;
-  // edges by where they start
-  const first = new Int32Array(K + 2);
-  for (let k = 0; k < e; k++) first[edgesFrom[k] + 1]++;
-  for (let k = 1; k < K + 2; k++) first[k] += first[k - 1];
-  const to = new Int32Array(e), who = new Int8Array(e), fill = first.slice();
-  for (let k = 0; k < e; k++) (to[fill[edgesFrom[k]]] = edgesTo[k]), (who[fill[edgesFrom[k]]++] = edgesWho[k]);
-  // and backwards, for the ones with a way left
-  const bFirst = new Int32Array(K + 2);
-  for (let k = 0; k < e; k++) bFirst[edgesTo[k] + 1]++;
-  for (let k = 1; k < K + 2; k++) bFirst[k] += bFirst[k - 1];
-  const back = new Int32Array(e), bFill = bFirst.slice();
-  for (let k = 0; k < e; k++) back[bFill[edgesTo[k]]++] = edgesFrom[k];
-  const far = new Int32Array(K + 1).fill(-1), line = [goal];
-  far[goal] = 0;
-  for (const x of line) for (let k = bFirst[x]; k < bFirst[x + 1]; k++) if (far[back[k]] < 0) (far[back[k]] = far[x] + 1), line.push(back[k]);
-  const dead = 1 - line.length / K;
-  // the casual player
-  const r = rng(seed), n = lv.worms.length, starts = new Int32Array(n), counts = new Int32Array(n);
-  let wins = 0, moves = 0, go = 0;
-  const most = s.moves * 4 + 8;
-  for (; go < tries || (wins < 12 && go < tries * 14); go++) {
-    let at = 1, last = -1;
-    for (let m = 0; m < most && at !== goal; m++) {
-      if (far[at] < 0) {
-        moves += 2; // a moment before noticing
-        break;
-      }
-      counts.fill(0);
-      let homeEdge = -1;
-      for (let k = first[at]; k < first[at + 1]; k++) {
-        if (!counts[who[k]]++) starts[who[k]] = k;
-        if (to[k] === goal) homeEdge = k;
-      }
-      const can = [];
-      for (let i = 0; i < n; i++) if (counts[i] && i !== last) can.push(i);
-      if (!can.length && last >= 0 && counts[last]) can.push(last);
-      if (!can.length) break;
-      const i = can[Math.floor(r() * can.length)];
-      const k = homeEdge >= 0 ? homeEdge : starts[i] + Math.floor(r() * counts[i]);
-      at = to[k];
-      last = who[k];
-      moves++;
-    }
-    if (at === goal) wins++;
-  }
-  moves += go * lv.worms.length * 0.5; // sending worms home takes a moment too
-  const feel = Math.log2(moves / Math.max(wins, 0.5));
-  return { par: s.moves, parks: s.parks, looked: K, dead: +dead.toFixed(2), feel: +feel.toFixed(2), first: first[2] - first[1], plan: s.plan };
+/** How hard a level feels (worms-rate.js), or null if it can't be solved or is too much to look at. */
+export function rate(lv, options) {
+  const s = rateAny(lv, options);
+  return !s || s.stuck ? null : { par: s.moves, parks: s.parks, looked: s.looked, dead: +s.dead.toFixed(2), feel: +s.feel.toFixed(2), first: s.first, plan: s.plan };
 }
 
 /* ---------- making and changing boards (worms-make.js), and keeping the good ones ---------- */
@@ -134,7 +57,7 @@ function earns(lv, s, spec) {
 }
 
 if (process.argv[1]?.endsWith('worm-finder.mjs') && process.argv[2]) {
-  const [, , out, secs, seed, text] = process.argv, spec = JSON.parse(text), r = rng(+seed * 7919 + 13);
+  const [, , out, secs, seed, text] = process.argv, spec = JSON.parse(text), r = dice(+seed * 7919 + 13);
   spec.boards = spec.letters ? LETTERS : SHAPES;
   spec.names = spec.letters ? [...spec.letters] : spec.shapes || Object.keys(SHAPES);
   const M = maker(r, spec), [low, high] = spec.feel || [5, 9], t0 = Date.now(), over = () => Date.now() - t0 > secs * 1000;

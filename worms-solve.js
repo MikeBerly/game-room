@@ -21,7 +21,7 @@ import { around } from './worms-rules.js';
 
 const FLOOD = 1 << 13; // most places one worm is looked at in one position
 
-/** The search itself: hands back control (yields) every so often. edge(from, to, worm) hears every move, for the level finder. */
+/** The search itself: hands back control (yields) every so often. edge(from, to, worm, home) hears every move, for worms-rate.js. */
 export function* search(lv, { twoWay = false, now = null, cap = 30000, edge = null } = {}) {
   const n = lv.worms.length, N = lv.w * lv.h, begin = now || lv.worms.map((v) => v.cells);
   const len = lv.worms.map((v) => v.cells.length), group = lv.worms.map((v) => lv.holes.findIndex((o) => o.color === v.color));
@@ -286,7 +286,7 @@ export function* search(lv, { twoWay = false, now = null, cap = 30000, edge = nu
           to = Math.abs(to);
           if (eager) quick.set(key, to);
         }
-        edge?.(k, to, i);
+        edge?.(k, to, i, !f);
       }
     }
   }
@@ -301,8 +301,9 @@ export function solve(lv, options = {}) {
     if (options.ms && Date.now() - t0 > options.ms) return null;
   }
 }
-export function solveSoon(lv, options, cb) {
-  const run = search(lv, options), t0 = Date.now();
+/** Runs a generator in small slices, so the game stays smooth: cb gets its answer, or null after `ms`. Returns a stop function. */
+export function soon(run, options, cb) {
+  const t0 = Date.now();
   let timer = setTimeout(function slice() {
     const s0 = performance.now();
     while (performance.now() - s0 < 7) {
@@ -314,3 +315,4 @@ export function solveSoon(lv, options, cb) {
   }, 0);
   return () => clearTimeout(timer);
 }
+export const solveSoon = (lv, options, cb) => soon(search(lv, options), options, cb);

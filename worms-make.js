@@ -5,6 +5,7 @@
  *   const make = boardMaker(random, options)
  *   make.start(ground)   a random board on that ground (a level without worms), or null if it didn't work out
  *   make.change(level)   the same board with one thing changed, or null
+ *   make.grow(level)     the same board with one more worm and its hole, or null when it's too full
  *   make.free(level)     its empty squares
  * options: count (how many worms), len [shortest, longest], giant (some worms up to LONGEST), lid, tunnel, gate
  */
@@ -106,5 +107,14 @@ export function boardMaker(r, { count: howMany, len = [3, 5], giant = false, lid
     } else return null;
     return lv;
   }
-  return { start, change, free };
+  function grow(old) {
+    const lv = structuredClone(old), color = [0, 1, 3, 2, 5, 4, 6, 7].find((k) => !lv.worms.some((v) => v.color === k));
+    if (color == null || free(lv).length < 8) return null;
+    lv.holes.push({ color, cell: pick(free(lv)), lid: 0 });
+    const cells = snake(lv, long());
+    if (!cells) return null;
+    lv.worms.push({ color, cells });
+    return lv;
+  }
+  return { start, change, grow, free };
 }
