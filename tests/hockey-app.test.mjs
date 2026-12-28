@@ -23,11 +23,16 @@ async function open({ saved = {}, flat = false, size = [640, 480] } = {}) {
     const kid = (id, name, avatar, color) => ({ id, name, avatar, color, sticker: '⭐', jobs: [], prizes: [], wishes: [] });
     localStorage.setItem('stickerBoard.v1', JSON.stringify({ kids: [kid('ana', 'Ana', '🦄', '#ff5fa2'), kid('leo', 'Leo', '🚂', '#3b82f6'), kid('mia', 'Mia', '🦖', '#22c55e')], events: [] }));
     localStorage.setItem('stickerBoard.hockey.ana', JSON.stringify(saved));
-    // (a machine without a graphics card draws slowly: here it paints a picture now and then, the game itself goes on as usual)
-    let n = 0;
-    const count = () => { n++; requestAnimationFrame(count); }, G = WebGL2RenderingContext.prototype;
-    requestAnimationFrame(count);
-    for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const draw = G[f]; G[f] = function (...a) { if (n % 90 < 2) draw.apply(this, a); }; }
+    // The game's clock goes by pictures and not by real time (window.pace milliseconds for each), and only the first pictures are
+    // really painted: a machine without a graphics card is slow at that. So it doesn't matter how busy the machine is.
+    let now = 0, pics = 0;
+    window.pace = 33;
+    performance.now = () => now;
+    window.requestAnimationFrame = (f) => setTimeout(() => f((now += window.pace)), 0);
+    window.cancelAnimationFrame = (id) => clearTimeout(id);
+    const G = WebGL2RenderingContext.prototype, clear = G.clear;
+    G.clear = function (what) { if (++pics < 9) clear.call(this, what); };
+    for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const draw = G[f]; G[f] = function (...a) { if (pics < 9) draw.apply(this, a); }; }
     if (flat) { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; }
   }, [saved, flat]);
   const cdp = await ctx.newCDPSession(page);
@@ -42,22 +47,25 @@ async function open({ saved = {}, flat = false, size = [640, 480] } = {}) {
     page, errors, until,
     finger: (what, x, y) => cdp.send('Input.dispatchTouchEvent', { type: { down: 'touchStart', move: 'touchMove', up: 'touchEnd' }[what], touchPoints: what === 'up' ? [] : [{ x, y }] }),
     kept: () => page.evaluate(() => JSON.parse(localStorage.getItem('stickerBoard.hockey.ana'))),
-    /** Past the hello, until the puck may be hit. */
-    ready: async () => { await until(() => game().state === 'play' && game().st?.sim); await page.evaluate(() => game().st.skip?.()); await until(() => game().st.mode === 'home' || game().st.o.above); },
+    /** Past the hello, and then without a puck, so that nothing happens until goal(). */
+    ready: async () => {
+      await page.evaluate(() => { window.pace = 6; });
+      await until(() => game().state === 'play' && game().st?.sim);
+      await page.evaluate(() => game().st.skip());
+      await until(() => game().st.mode === 'home' && game().st.t > game().st.at + game().st.dur);
+      await page.evaluate(() => { const s = game().st.sim; s.pucks.length = 0; s.state = 'serve'; s.wait = 1e9; window.pace = 33; });
+    },
     /** Into the goal it goes, with the score they have before it. */
     goal: (mine, score) => page.evaluate(([mine, score]) => {
       const s = game().st.sim, up = mine ? 1 : -1;
       if (score) { s.score[0] = score[0]; s.score[1] = score[1]; s.players[0].let = score[1]; }
       s.things.length = s.pucks.length = 0; // (nothing in its way)
       Object.assign(s.puck(2.2, up * 3, { vx: -2.2 * 3.4, vy: up * 5 * 3.4 }), { last: mine ? 0 : 2 });
-      for (const p of s.players) if ((p.side === 2) === mine) { p.x = -4; p.y = up * 2; if (p.robot) p.frozen = s.t + 2; else { p.tx = -4; p.ty = up * 2; } p.guard = null; }
+      for (const p of s.players) if ((p.side === 2) === mine) { p.x = -4; p.y = up * 2; if (p.robot) p.frozen = 1e9; else { p.tx = -4; p.ty = up * 2; } p.guard = null; }
       s.state = 'play'; s.wait = 0;
     }, [mine, score]),
-    card: async () => { // (the replay first)
-      await until(() => ['replay', 'end'].includes(game().st.mode) || document.querySelector('.hk3 [data-r="endScreen"]:not(.hidden)'));
-      if (await page.evaluate(() => game().st.mode === 'replay')) await page.evaluate(() => game().st.skip());
-      await page.waitForSelector('.hk3 [data-r="endScreen"]:not(.hidden)');
-    },
+    /** Until the card at the end is there. (The replay before it is skipped.) */
+    card: () => until(() => { if (game().st.mode === 'replay') game().st.skip(); return !!document.querySelector('.hk3 [data-r="endScreen"]:not(.hidden)'); }),
   };
 }
 
@@ -68,10 +76,12 @@ test('air hockey', { concurrency: 3 }, async (t) => {
       assert.equal(await page.locator('.hk3-tab').count(), 12);
       assert.equal(await page.locator('.hk3-card').count(), 3);
       assert.match(await page.textContent('[data-r="go"]'), /Bruno/);
-      await page.click('[data-r="go"]');
       // a tap ends the hello, and that same finger can go on and play
+      await page.evaluate(() => { window.pace = 3; });
+      await page.click('[data-r="go"]');
       await until(() => game().st?.mode === 'folk');
       await finger('down', 400, 380);
+      await page.evaluate(() => { const s = game().st.sim; s.wait = 1e9; window.pace = 33; }); // (no puck yet)
       await until(() => game().st.mode === 'home' && game().st.sim.players[0].x > 1 && game().st.t > game().st.at + game().st.dur + 0.2);
       // the paddle follows the finger, a little ahead of it so that it can be seen
       const spot = (x, y) => page.evaluate(([x, y]) => { const st = game().st, r = document.querySelector('.hk3').getBoundingClientRect(), [a, b] = st.spot(x, y); return [a + r.left, b + r.top]; }, [x, y]);
@@ -112,9 +122,7 @@ test('air hockey', { concurrency: 3 }, async (t) => {
       await page.click('[data-r="go"]');
       await ready();
       await goal(true, [2, 0]);
-      await until(() => game().st.mode === 'replay' || game().st.sim.t < 1);
-      await page.evaluate(() => game().st.mode === 'replay' && game().st.skip());
-      await until(() => /1/.test(document.querySelector('.hk3-hot b')?.textContent || '') && game().state === 'play'); // (the next match)
+      await until(() => { if (game().st.mode === 'replay') game().st.skip(); return /1/.test(document.querySelector('.hk3-hot b')?.textContent || '') && game().state === 'play'; }); // (the next match)
       await ready();
       await goal(false, [0, 2]);
       await card();
@@ -152,11 +160,11 @@ test('air hockey', { concurrency: 3 }, async (t) => {
         await page.mouse.move(x + way[2], y + way[3], { steps: 3 });
         await page.mouse.up();
       };
+      await page.evaluate(() => { window.pace = 6; });
       await pull([-80, 0.5]);
-      await until(() => game().st.sim.t > 0.6);
-      await page.waitForSelector('[data-back]');
-      await page.click('[data-back]');
-      await until(() => game().st.sim.t < 0.02 && game().st.sim.pucks.length === 1);
+      await until(() => game().st.sim.t > 0.05); // (on its way)
+      await page.evaluate(() => { window.pace = 33; });
+      await until(() => { document.querySelector('[data-back]')?.click(); return game().st.sim.t < 0.02 && game().st.sim.pucks.length === 1; }); // (tapped, or by itself)
       await pull([q.sol[0], 1]);
       await card();
       assert.equal((await kept()).trick[q.id], 3);
