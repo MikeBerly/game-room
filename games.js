@@ -854,16 +854,21 @@ export function createGames(ctx) {
     soloShell,
   }));
 
-  // Air hockey: up to four players around one iPad (hockey.js).
+  // Air hockey: eight to play against, a winning streak, number shoot, trick shots, and up to four round one iPad (hockey.js).
   const HOCKEY = once(async () => (await import('./hockey.js')).hockeyGame({
     app,
+    won,
+    hero,
     say,
-    chime,
-    celebrate,
     esc,
     device,
+    getAudio,
+    live: roomLive,
+    others: (kid) => roomOthers(kid),
     kids: () => ctx.data().kids,
     onCleanup: (fn) => cur?.cleanup.push(fn),
+    playHref: (kid) => kidHref(kid, 'play'),
+    togetherHref: (kid) => (canTogether(kid) ? kidHref(kid, 'together/hockey') : null),
     soloShell,
   }));
 
@@ -884,6 +889,8 @@ export function createGames(ctx) {
   const TOGETHER = once(async () => (await import('./together.js')).togetherGames({
     report,
     won,
+    hero,
+    getAudio,
     app,
     device,
     live: roomLive,

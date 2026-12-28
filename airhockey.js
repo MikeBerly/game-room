@@ -1,54 +1,62 @@
 /*
- * airhockey.js — 🏒 Air hockey together, on a split table: each iPad is its own end of the rink.
+ * airhockey.js — 🏒 Air hockey together: one table, and every iPad is an end of it.
  *
- * Your iPad shows your goal (at the bottom) and your paddle. Hit the puck off the top of your screen and
- * it slides onto your friend's screen (mirrored, as if you were facing each other). Let it into your goal
- * and whoever sent it scores. First to 5 wins. With three or more players, the puck goes on round the
- * circle. Alone, the top is a wall, for practice.
+ * You see your own half, up to a rainbow curtain in the middle; your friend stands behind it. Hit the puck through the curtain and
+ * it comes out on your friend's iPad (mirrored, as if you were facing each other). Let it into your goal and whoever sent it scores.
+ * First to 5 wins. With three or more players the puck goes on round the circle. Alone, the curtain is a wall, for practice.
+ * Everybody plays with their own speed, helper, paddle and puck (as chosen in hockey.js), so a small one can play against a big one.
  *
- * The puck is only ever on one screen, so Firebase hears about it only when it crosses between screens
- * or someone scores: a few writes a minute, not a stream of moves.
+ * The puck is only ever on one iPad, so Firebase hears about it only when it crosses over or someone scores: a few writes a minute,
+ * not a stream of moves.
  *
  * Live record `airhockey` (one per group, see ROOM_GAMES in games.js):
- *   { id, players: [ids], score: { id: n }, winner, puck: { id, owner, seq, x, vx, vy, from, serve, at } }
- * Positions on the wire: x is 0..1 across the receiver's screen; vx, vy in screen heights a second.
+ *   { id, players: [ids], score: { id: n }, winner, puck: { id, owner, seq, x, vx, vy, from, serve, goal, at } }
+ * On the wire x is 0..1 across the receiver's end, and vx, vy are in halves of the table a second (HALF).
  */
+import { Arena } from './hockey-play.js';
+import { SPEEDS } from './hockey-sim.js';
+import { RIVALS } from './hockey-tables.js';
+import { SURPRISES } from './hockey-things.js';
+import { kitOf } from './hockey-kit.js';
+import { PUCK, clamp } from './hockey-math.js';
 
 const WIN = 5;
-const R = 0.036; // puck radius, in screen heights
-const P = 0.075; // paddle radius
-const GOAL_W = 0.5; // the goal mouth, in screen heights (centred)
-const ZONE = [0.5, 1 - P]; // how far up the paddle can go (your half of your screen)
-const MAX = 1.6; // fastest puck, screen heights a second
-const MIN_PASS = 0.5; // a puck leaving your screen arrives at least this fast
-const DROP_MS = 450; // the puck appears at the top of the next screen after this long
+const HALF = 8; // how long half a table is
+const WIDE = 5; // half of how wide it is
+const MAX = 1.6; // the fastest a puck arrives (halves a second)
+const MIN_PASS = 0.5; // and the slowest
+const DROP_MS = 450; // it comes out of the curtain this long after we hear of it
+const POP = ['surprises', { kinds: ['big', 'wall'], mid: -3, first: 6, every: 9 }];
+/** What is on each half; both iPads work it out from the game's id. */
+const HALVES = [
+  [], [POP],
+  [['bumper', { x: 2.7, y: -2.6, r: 0.62 }], ['bumper', { x: -2.7, y: -2.6, r: 0.62 }], POP],
+  [['jelly', { side: 1, y: -3.4, half: 1.8 }], ['jelly', { side: 3, y: -3.4, half: 1.8 }], POP],
+  [['boost', { x: 3, y: -2.6, dy: 1 }], ['boost', { x: -3, y: -2.6, dy: 1 }], POP],
+  [['spinner', { x: 0, y: -2.2, len: 1.2, look: 'star' }], POP],
+];
+const mix = (id) => [...String(id || 'x')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 export function airHockeyGames(k, { frame, partnersOf }) {
-  const { app, live, esc, uid, kidById, say, chime, celebrate, later, every, listen, onCleanup } = k;
+  const { app, live, esc, uid, kidById, say, later, every, listen, onCleanup, device, hero = null, getAudio = () => null, won = () => {} } = k;
 
   function hockey(kid) {
-    const { fail, here } = frame(
+    const { fail: failed, here } = frame(
       kid,
       '🏒 Air hockey',
-      `<div class="pong-head ah-head"></div>
-      <div class="pong-wrap ah-wrap">
-        <canvas class="pong-canvas"></canvas>
-        <div class="pong-over"></div>
+      `<div class="ah-wrap hk3">
+        <div class="hk3-pad"></div>
+        <div class="ah-friends"></div>
+        <div class="hk3-hud"><button class="roll-round hk3-stop" data-ah-out aria-label="Smaller">✕</button><div class="hk3-score"></div></div>
+        <div class="hk3-shout" aria-live="polite"></div>
+        <div class="ah-over"></div>
       </div>`
     );
-    const canvas = app.querySelector('.pong-canvas');
-    const c2 = canvas.getContext('2d');
-    const NAME = 'airhockey';
-    let rec = {};
-    let puck = null; // { x, y, vx, vy } while it's on this screen (x in screen heights: 0..A)
-    let incoming = null; // { x, vx, vy, until }
-    let lastSeq = null;
-    let A = 1; // width / height of the canvas
-    const pad = { x: 0.5, y: 0.85, vx: 0, vy: 0, tx: 0.5, ty: 0.85 };
-    let raf = 0;
-    let lastHit = 0;
-    let saidGoal = null;
-    let saidWin = null;
+    const box = app.querySelector('.ah-wrap'), $ = (c) => box.querySelector(c), NAME = 'airhockey';
+    const own = device.get(`hockey.${kid.id}`) || {}, speed = SPEEDS[own.speed] ? own.speed : 'slow', help = speed !== 'zoom' && (own.help ?? speed === 'slow');
+    const full = (on) => box.classList.toggle('on', on);
+    const fail = (e) => (full(false), failed(e)); // (what went wrong is written above the table)
+    let ac = null, st = null, rec = {}, incoming = null, lastSeq = null, saidGoal = null, saidWin = null, built = null, raf = 0, last = performance.now(), nudge = 0, heard = false;
 
     const fresh = (id) => id === kid.id || (here()[id] && Date.now() - here()[id] < k.PRESENCE_MS) || k.forced();
     const circle = () => (rec.players || []).filter((id) => kidById(id));
@@ -63,285 +71,146 @@ export function airHockeyGames(k, { frame, partnersOf }) {
       return kid.id;
     }
     const pk = () => rec.puck || null;
+    const lost = () => { const p = pk(); return !!p && p.owner !== kid.id && !fresh(p.owner) && Date.now() - (p.at || 0) > 5000; }; // whoever has the puck is gone
 
+    /* ---------- the table ---------- */
+    /** The same table on every iPad: which world, and what is on it, comes from the game's id. */
+    function table() {
+      const id = rec.id || 'practice', others = circle().filter((i) => i !== kid.id).map(kidById);
+      if (built === `${id}/${others.map((o) => o.id)}`) return;
+      built = `${id}/${others.map((o) => o.id)}`;
+      const n = mix(id), R = RIVALS[n % 8];
+      st ||= new Arena(box, { audio: () => ac, calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
+      const friend = others[0]?.color, foe = friend && friend !== kid.color ? friend : '#ff7a3d';
+      st.start({ look: R.look, table: { solo: true, wakes: true, things: [['curtain', {}], ...HALVES[Math.floor(n / 8) % HALVES.length]] }, seats: [{ side: 0, help }, { side: 2, none: true }], speed, to: 99, kits: [kitOf(kid, own.kit, hero), { color: foe }], puck: own.kit?.puck || 'classic', party: own.kit?.party || 'confetti', emblem: R.em, half: true, still: true, fans: false, first: 0 });
+      empty();
+    }
+    const curtain = () => st.sim.things.find((t) => t.kind === 'curtain');
+    const empty = () => { const s = st.sim; s.pucks = []; s.state = 'play'; s.wait = 0; incoming = null; };
+    /** The puck drops in front of you: hit it to start. */
+    const serve = (wait = 0.7) => { empty(); st.sim.state = 'serve'; st.sim.wait = wait; };
+
+    /* ---------- who is there ---------- */
+    let row = '';
+    function friends() {
+      const list = circle().filter((id) => id !== kid.id).map(kidById).filter(Boolean), owner = pk()?.owner, next = playing() ? nextAfter(kid.id) : null, key = list.map((o) => `${o.id}${fresh(o.id)}${owner === o.id}${next === o.id}${hero?.of(o.id)?.at || ''}`).join();
+      if (key === row) return;
+      row = key;
+      $('.ah-friends').innerHTML = list.map((o) => `<div class="ah-friend${fresh(o.id) ? '' : ' away'}${owner === o.id ? ' has' : ''}" data-id="${o.id}" style="--kid:${o.color}"><canvas width="260" height="260"></canvas><b>${owner === o.id ? '🏒 ' : next === o.id && list.length > 1 ? '⬆️ ' : ''}${esc(o.name)}</b></div>`).join('');
+      list.forEach((o) => {
+        const draw = () => {
+          const g = box.querySelector(`.ah-friend[data-id="${o.id}"] canvas`)?.getContext('2d'), h = hero?.of(o.id);
+          if (!g) return;
+          g.clearRect(0, 0, 260, 260);
+          if (!h || h.kind === 'emoji') { g.font = '200px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.avatar || '🙂', 130, 146); }
+          else hero.draw(g, o.id, 130, h.kind === 'person' ? 384 : 256, h.kind === 'person' ? 376 : 250);
+        };
+        draw(); hero?.ready(o.id)?.then(draw);
+      });
+    }
+    const jump = (id) => box.querySelector(`.ah-friend[data-id="${id}"]`)?.animate?.([{ translate: '0 0' }, { translate: '0 -34px' }, { translate: '0 0' }, { translate: '0 -20px' }, { translate: '0 0' }], { duration: 900, easing: 'ease-in-out' });
     function head() {
-      const box = app.querySelector('.ah-head');
-      if (!box) return;
-      const ps = circle().length ? circle() : [kid.id];
-      const owner = pk()?.owner;
-      box.innerHTML =
-        ps
-          .map(kidById)
-          .filter(Boolean)
-          .map(
-            (p) =>
-              `<span class="mem-score${p.id === owner ? ' on' : ''}${fresh(p.id) ? '' : ' away'}" style="--kid:${p.color}">${esc(p.avatar)} ${esc(p.name)} <b>${rec.score?.[p.id] || 0}</b></span>`
-          )
-          .join('') + `<span class="mem-turn">First to ${WIN} 🏆</span>`;
+      const ps = (circle().length ? circle() : [kid.id]).map(kidById).filter(Boolean), owner = pk()?.owner;
+      const html = [...ps.filter((p) => p.id !== kid.id), kid].map((p) => { const n = rec.score?.[p.id] || 0; return `<div class="hk3-one${p.id === kid.id ? ' me' : ''}${p.id === owner && playing() ? ' has' : ''}" style="--kid:${p.color}"><span class="hk3-av">${esc(p.avatar || '🙂')}</span><b>${n}</b><span class="hk3-dots">${Array.from({ length: WIN }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></div>`; }).join('');
+      if (html !== head.was) $('.hk3-score').innerHTML = head.was = html;
+      friends();
     }
-
+    /** The start button, and who won. */
     function overlay() {
-      const box = app.querySelector('.pong-over');
-      if (!box) return;
-      const p = pk();
-      const ownerGone = p && p.owner !== kid.id && !fresh(p.owner) && Date.now() - (p.at || 0) > 5000;
+      const o = $('.ah-over'), gone = playing() && lost();
+      let html = '';
       if (rec.winner) {
-        const w = kidById(rec.winner);
-        box.innerHTML = `<div class="pong-pick"><p>🏆 ${esc(w?.avatar || '')} ${esc(w?.name || 'Someone')} wins!</p>
-          <button class="btn go big-btn" data-ah-start>▶️ Play again</button></div>`;
-        box.hidden = false;
-      } else if (!playing() || ownerGone) {
+        const w = kidById(rec.winner), me = rec.winner === kid.id;
+        html = `<div class="roll-panel ah-card"><h2>${me ? 'You win! 🏆' : `${esc(w?.avatar || '')} ${esc(w?.name || 'Someone')} wins! 🏆`}</h2><div class="hk3-tally">${circle().map(kidById).filter(Boolean).map((p) => `<div style="--kid:${p.color}"><span class="hk3-av">${esc(p.avatar || '🙂')}</span><b>${rec.score?.[p.id] || 0}</b></div>`).join('')}</div><button class="roll-big hk3-go" data-ah-start>▶ Play again</button></div>`;
+      } else if (!playing() || gone) {
         const others = partnersOf(kid, here());
-        box.innerHTML = `<div class="pong-pick">
-          ${ownerGone ? `<p>The puck got lost!</p>` : ''}
-          <button class="btn go big-btn" data-ah-start>${ownerGone ? '🏒 Get the puck' : '▶️ Start'}</button>
-          <p class="hint">${
-            others.length
-              ? `Playing with ${esc(others.map((o) => `${o.avatar} ${o.name}`).join(' and '))}. Hit the puck up off your screen to send it to them. First to ${WIN} goals wins!`
-              : 'Practice on your own: the top is a wall. Friends can join on their iPads.'
-          }</p></div>`;
-        box.hidden = false;
-      } else box.hidden = true;
+        html = `<div class="roll-panel ah-card">${gone ? '<h2>The puck got lost!</h2>' : ''}<button class="roll-big hk3-go" data-ah-start>${gone ? '🏒 Get the puck' : '▶ Start'}</button><p class="roll-sub">${others.length ? `With ${esc(others.map((p) => `${p.avatar} ${p.name}`).join(' and '))}. Hit the puck through the rainbow curtain! First to ${WIN} wins.` : 'Practice on your own: the curtain is a wall. Friends can join on their iPads.'}</p></div>`;
+      }
+      if (html !== overlay.was) o.innerHTML = overlay.was = html;
+      o.hidden = !html;
+    }
+    let shouted = 0;
+    function shout(html, cls = '', ms = 1200) {
+      const el = $('.hk3-shout');
+      el.className = 'hk3-shout'; void el.offsetWidth;
+      el.innerHTML = html; el.className = `hk3-shout on ${cls}`;
+      clearTimeout(shouted); shouted = setTimeout(() => { el.className = 'hk3-shout'; }, ms);
     }
 
-    function resize() {
-      const r = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.round(r.width * dpr);
-      canvas.height = Math.round(r.height * dpr);
-      A = r.height ? r.width / r.height : 1;
-    }
-
-    // The puck waits in front of you: hit it to serve.
-    const servePuck = () => ({ x: A / 2, y: 0.6, vx: 0, vy: 0 });
-
+    /* ---------- the game ---------- */
     function start() {
       const p = pk();
-      const ownerGone = p && p.owner !== kid.id && !fresh(p.owner) && Date.now() - (p.at || 0) > 5000;
-      if (playing() && !ownerGone) return;
-      if (ownerGone && playing()) {
-        // take the puck back and carry on with the same score
+      try { ac = getAudio(); } catch {}
+      if (playing() && !lost()) return full(true);
+      if (playing()) { // take the puck back and carry on with the same score
         const np = { id: p.id, owner: kid.id, seq: (p.seq || 0) + 1, serve: true, goal: '', from: '', at: Date.now() };
         lastSeq = np.seq;
-        puck = servePuck();
         rec = { ...rec, puck: np };
         live.update(NAME, { puck: np }).catch(fail);
       } else {
-        const players = [kid.id, ...partnersOf(kid, here()).map((o) => o.id)];
-        const seq = (p?.seq || 0) + 1;
+        const players = [kid.id, ...partnersOf(kid, here()).map((o) => o.id)], seq = (p?.seq || 0) + 1;
         lastSeq = seq;
-        incoming = null;
-        puck = servePuck();
         rec = { id: uid(), players, score: {}, winner: null, puck: { id: uid(), owner: kid.id, seq, serve: true, goal: '', from: '', at: Date.now() } };
         live.reset(NAME, rec).catch(fail);
-        say(players.length > 1 ? 'Go! Hit the puck to your friend!' : 'Practice! Go!');
+        say(players.length > 1 ? 'Go! Hit the puck through the rainbow!' : 'Practice! Go!');
       }
+      table();
+      serve();
+      full(true);
       head();
       overlay();
     }
-
-    // The puck left the top of this screen: on to the next player, mirrored as if facing each other.
-    function passOn() {
-      const p = pk() || {};
-      const to = nextAfter(kid.id);
-      if (to === kid.id) {
-        // nobody else is here: bounce off the top
-        puck.y = R;
-        puck.vy = Math.abs(puck.vy);
-        return;
-      }
-      const speed = Math.max(MIN_PASS, Math.abs(puck.vy));
-      const np = {
-        id: p.id || uid(),
-        owner: to,
-        seq: (p.seq || lastSeq || 0) + 1,
-        x: Number((1 - puck.x / A).toFixed(3)),
-        vx: Number((-puck.vx).toFixed(3)),
-        vy: Number(speed.toFixed(3)),
-        from: kid.id,
-        serve: false,
-        goal: '',
-        at: Date.now(),
+    /** The puck went through the curtain: it is on the next one's iPad now. */
+    function passOn(q) {
+      const p = pk() || {}, to = nextAfter(kid.id), np = {
+        id: p.id || uid(), owner: to, seq: (p.seq || lastSeq || 0) + 1,
+        x: Number((1 - (clamp(q.x, -WIDE, WIDE) + WIDE) / (WIDE * 2)).toFixed(3)), vx: Number((-q.vx / HALF).toFixed(3)), vy: Number(Math.max(MIN_PASS, Math.abs(q.vy) / HALF).toFixed(3)),
+        from: kid.id, serve: false, goal: '', at: Date.now(),
       };
       lastSeq = null;
-      puck = null;
       rec = { ...rec, puck: np };
       live.update(NAME, { puck: np }).catch(fail);
       head();
     }
-
     function goalAgainstMe() {
-      const p = pk() || {};
-      const scorer = p.from && p.from !== kid.id && circle().includes(p.from) ? p.from : null;
-      puck = null;
-      const score = { ...(rec.score || {}) };
+      const p = pk() || {}, scorer = p.from && p.from !== kid.id && circle().includes(p.from) ? p.from : null, score = { ...(rec.score || {}) };
       if (scorer) score[scorer] = (score[scorer] || 0) + 1;
-      const winner = scorer && score[scorer] >= WIN ? scorer : null;
+      const winner = scorer && score[scorer] >= WIN ? scorer : null, w = kidById(scorer);
       const np = { id: p.id, owner: kid.id, seq: (p.seq || 0) + 1, serve: true, goal: scorer || '', from: '', at: Date.now() };
       lastSeq = np.seq;
       rec = { ...rec, score, winner, puck: np };
       live.update(NAME, { score, winner, puck: np }).catch(fail);
-      chime([300, 200]);
-      if (winner) {
-        const w = kidById(winner);
-        say(`${w?.name || 'They'} wins!`);
-        saidWin = rec.id;
-      } else {
-        say(scorer ? `Goal for ${kidById(scorer)?.name || 'them'}! Your serve.` : 'Oops! Serve again.');
-        later(() => {
-          if (playing() && pk()?.owner === kid.id && !puck) puck = servePuck();
-        }, 900);
-      }
+      if (scorer) jump(scorer);
+      if (winner) { empty(); saidWin = rec.id; say(`${w?.name || 'They'} wins!`); later(() => rec.winner && st.play('lose'), 700); }
+      else { shout(scorer ? `<span>${esc(w?.avatar || '🙂')}</span><b>${score[scorer]}</b>` : '<small>Oops!</small>', 'foe', 1000); say(scorer ? `Goal for ${w?.name || 'them'}! Your turn.` : 'Oops! Once more.'); } // (the next puck drops by itself)
       head();
       overlay();
     }
-
-    function step(dt) {
-      // the paddle follows the finger (its speed counts when it hits the puck)
-      const nx = Math.max(P, Math.min(A - P, pad.tx));
-      const ny = Math.max(ZONE[0], Math.min(ZONE[1], pad.ty));
-      pad.vx = dt ? (nx - pad.x) / dt : 0;
-      pad.vy = dt ? (ny - pad.y) / dt : 0;
-      const sp = Math.hypot(pad.vx, pad.vy);
-      if (sp > 5) (pad.vx *= 5 / sp), (pad.vy *= 5 / sp);
-      pad.x = nx;
-      pad.y = ny;
-      if (!puck) return;
-      const N = 4; // small steps, so a fast puck can't jump through the paddle
-      for (let i = 0; i < N && puck; i++) {
-        const h = dt / N;
-        puck.vx *= 1 - 0.08 * h;
-        puck.vy *= 1 - 0.08 * h;
-        puck.x += puck.vx * h;
-        puck.y += puck.vy * h;
-        // side walls
-        if (puck.x < R) (puck.x = R), (puck.vx = Math.abs(puck.vx) * 0.92);
-        if (puck.x > A - R) (puck.x = A - R), (puck.vx = -Math.abs(puck.vx) * 0.92);
-        // the bottom wall, except the goal mouth
-        const inMouth = Math.abs(puck.x - A / 2) < GOAL_W / 2;
-        if (puck.y > 1 - R && !inMouth && puck.vy > 0) (puck.y = 1 - R), (puck.vy = -Math.abs(puck.vy) * 0.92);
-        // the paddle
-        const dx = puck.x - pad.x;
-        const dy = puck.y - pad.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < R + P && dist > 0) {
-          const ux = dx / dist;
-          const uy = dy / dist;
-          puck.x = pad.x + ux * (R + P);
-          puck.y = pad.y + uy * (R + P);
-          const rel = (puck.vx - pad.vx) * ux + (puck.vy - pad.vy) * uy;
-          if (rel < 0) {
-            puck.vx -= 1.85 * rel * ux;
-            puck.vy -= 1.85 * rel * uy;
-            const now = performance.now();
-            if (now - lastHit > 90) {
-              lastHit = now;
-              chime([700 + Math.random() * 200]);
-            }
-          }
-        }
-        const s = Math.hypot(puck.vx, puck.vy);
-        if (s > MAX) (puck.vx *= MAX / s), (puck.vy *= MAX / s);
-        if (puck.y > 1 + R) return goalAgainstMe();
-        if (puck.y < -R && puck.vy < 0) return passOn();
-      }
+    function ev(name, d) {
+      if (name === 'over') passOn(d.p);
+      else if (name === 'goal') goalAgainstMe();
+      else if (name === 'gift') { shout(`<span>${SURPRISES[d.kind].em}</span><small>${SURPRISES[d.kind].name}</small>`, 'gift', 900); say(SURPRISES[d.kind].name); }
     }
 
-    function draw() {
-      const w = canvas.width;
-      const h = canvas.height;
-      if (!w || !h) return;
-      const c = c2;
-      const u = h; // one screen height, in pixels
-      c.clearRect(0, 0, w, h);
-      const g = c.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#e0f2fe');
-      g.addColorStop(1, '#f8fafc');
-      c.fillStyle = g;
-      c.fillRect(0, 0, w, h);
-      // the middle line at the top: the puck goes over it to the next screen
-      c.strokeStyle = '#f87171';
-      c.lineWidth = Math.max(4, h * 0.008);
-      c.setLineDash([h * 0.04, h * 0.03]);
-      c.beginPath();
-      c.moveTo(0, c.lineWidth);
-      c.lineTo(w, c.lineWidth);
-      c.stroke();
-      c.setLineDash([]);
-      // the goal: a gap in the bottom wall, with a crease
-      const gx0 = w / 2 - (GOAL_W / 2) * u;
-      const gx1 = w / 2 + (GOAL_W / 2) * u;
-      c.strokeStyle = '#93c5fd';
-      c.lineWidth = Math.max(3, h * 0.006);
-      c.beginPath();
-      c.arc(w / 2, h, (gx1 - gx0) / 2 + h * 0.05, Math.PI, 0);
-      c.stroke();
-      c.fillStyle = '#334155';
-      c.fillRect(gx0, h - h * 0.018, gx1 - gx0, h * 0.018);
-      c.fillStyle = kid.color;
-      c.fillRect(0, h - h * 0.018, gx0, h * 0.018);
-      c.fillRect(gx1, h - h * 0.018, w - gx1, h * 0.018);
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      // who's at the other end
-      const nx = playing() ? nextAfter(kid.id) : kid.id;
-      if (nx !== kid.id) {
-        c.font = `700 ${Math.round(h * 0.034)}px system-ui`;
-        c.fillStyle = '#dc2626';
-        c.fillText(`⬆️ to ${kidById(nx)?.avatar || ''} ${kidById(nx)?.name || ''}`, w / 2, h * 0.055);
-      }
-      // the paddle
-      c.fillStyle = kid.color;
-      c.shadowColor = 'rgba(0,0,0,0.25)';
-      c.shadowBlur = P * u * 0.4;
-      c.beginPath();
-      c.arc(pad.x * u, pad.y * u, P * u, 0, Math.PI * 2);
-      c.fill();
-      c.shadowBlur = 0;
-      c.fillStyle = 'rgba(255,255,255,0.85)';
-      c.beginPath();
-      c.arc(pad.x * u, pad.y * u, P * u * 0.62, 0, Math.PI * 2);
-      c.fill();
-      c.font = `${Math.round(P * u * 0.95)}px system-ui`;
-      c.fillText(kid.avatar || '', pad.x * u, pad.y * u + 1);
-      // the puck
-      if (puck) {
-        c.fillStyle = '#111827';
-        c.beginPath();
-        c.arc(puck.x * u, puck.y * u, R * u, 0, Math.PI * 2);
-        c.fill();
-        c.strokeStyle = '#facc15';
-        c.lineWidth = R * u * 0.22;
-        c.beginPath();
-        c.arc(puck.x * u, puck.y * u, R * u * 0.6, 0, Math.PI * 2);
-        c.stroke();
-      } else if (incoming) {
-        const wob = Math.sin(performance.now() / 90) * h * 0.01;
-        c.font = `${Math.round(R * u * 1.8)}px system-ui`;
-        c.fillText('⬇️', incoming.x * A * u, h * 0.1 + wob);
-      } else if (playing()) {
-        const p = pk();
-        if (p && p.owner !== kid.id) {
-          const o = kidById(p.owner);
-          c.font = `800 ${Math.round(h * 0.055)}px system-ui`;
-          c.fillStyle = '#0369a1';
-          c.fillText(`🏒 The puck is with ${o?.avatar || ''} ${o?.name || ''}`, w / 2, h * 0.36);
-          c.font = `700 ${Math.round(h * 0.04)}px system-ui`;
-          c.fillText('Guard your goal!', w / 2, h * 0.44);
-        }
-      }
-    }
-
-    let last = performance.now();
     function loop(now) {
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (!box.isConnected) return;
+      const ms = now - last, dt = Math.min(0.05, ms / 1000);
       last = now;
-      if (incoming && Date.now() >= incoming.until) {
-        puck = { x: incoming.x * A, y: -R + 0.001, vx: incoming.vx, vy: incoming.vy };
-        incoming = null;
+      if (st?.sim) {
+        if (incoming && Date.now() >= incoming.until) { // here it comes
+          const q = incoming, C = curtain();
+          empty();
+          st.sim.puck(clamp(q.x * WIDE * 2 - WIDE, -WIDE + PUCK + 0.05, WIDE - PUCK - 0.05), C.y - 0.02, { vx: q.vx * HALF, vy: -q.vy * HALF });
+          C.lit = st.sim.t; C.x = st.sim.pucks[0].x;
+          st.play('zwip');
+        }
+        curtain().shut = nextAfter(kid.id) === kid.id;
+        st.frame(dt, ms, ev);
+        const [W, H] = st.size(), F = $('.ah-friends'), n = F.childElementCount, up = (z) => (st.flat ? st.spot(0, 0.3 + z * 0.6) : st.spot(0, 0.2, z)), [x, y] = up(2.5), top = Math.max(4, up(st.head)[1]);
+        F.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+        F.style.setProperty('--s', `${clamp(Math.min(y - top - 18, (W - 40) / (n || 1) - 18), 40, 300).toFixed(0)}px`); // (18: the name underneath)
+        box.classList.toggle('tall', H > W);
       }
-      step(dt);
-      draw();
       raf = requestAnimationFrame(loop);
     }
 
@@ -349,42 +218,35 @@ export function airHockeyGames(k, { frame, partnersOf }) {
       live.watch(
         NAME,
         (r) => {
-          const before = rec;
+          const before = rec, was = before.puck, first = !heard;
+          heard = true;
           rec = r || {};
           const p = rec.puck;
-          if (rec.id !== before.id) {
-            // a new game: forget the old puck
-            puck = null;
-            incoming = null;
-          }
+          if (!st || rec.id !== before.id) { built = null; table(); if (playing() && !first) full(true); } // (a friend has started)
           if (p && p.owner === kid.id && p.seq !== lastSeq && playing()) {
             lastSeq = p.seq;
-            if (p.serve) {
-              puck = servePuck();
-            } else if (typeof p.x === 'number') {
-              // the puck is coming to me: it slides in from the top after a moment
-              incoming = { x: p.x, vx: p.vx || 0, vy: Math.max(MIN_PASS, Math.min(MAX, p.vy || MIN_PASS)), until: Date.now() + DROP_MS };
-              chime([880]);
+            if (p.serve) serve(0.4);
+            else if (typeof p.x === 'number') { // the puck is coming: an arrow on the curtain shows where
+              empty();
+              incoming = { x: p.x, vx: p.vx || 0, vy: clamp(p.vy || MIN_PASS, MIN_PASS, MAX), until: Date.now() + DROP_MS };
+              st.fx.ring(clamp(p.x * WIDE * 2 - WIDE, -4.5, 4.5), -0.1, '#ffffff', { r0: 1.8, r1: 0.5, life: 0.45, fat: true });
             }
           }
-          if (!p || p.owner !== kid.id || !playing()) {
-            puck = null;
-            incoming = null;
-          }
-          // what happened on the other screen
+          if (!p || p.owner !== kid.id || !playing()) empty();
+          // what happened on the other iPad
           if (p?.serve && p.goal && p.owner !== kid.id && saidGoal !== `${p.id}/${p.seq}`) {
             saidGoal = `${p.id}/${p.seq}`;
-            if (p.goal === kid.id) {
-              chime([659.25, 880, 1046.5]);
-              if (!rec.winner) say('Goal! You scored!');
+            if (p.goal === kid.id && was) {
+              const n = rec.score?.[kid.id] || 0;
+              st.play('goal', rec.winner ? 1.2 : 1); st.bump(0.7);
+              st.fx.party(own.kit?.party || 'confetti', { x: 0, y: 0.1, nx: 0, ny: -1 }, { k: rec.winner ? 1.5 : 1, w: 3, boom: () => st.play('pop', 0, 0.03) });
+              if (!rec.winner) { shout(`<small>Goal!</small><b>${n}</b>`, 'me'); say(`Goal! You scored! ${n === WIN - 1 ? 'One more to win!' : ''}`); }
             }
           }
           if (rec.winner && saidWin !== rec.id) {
             saidWin = rec.id;
-            if (rec.winner === kid.id) {
-              celebrate?.();
-              say('You win!');
-            } else say(`${kidById(rec.winner)?.name || 'They'} wins!`);
+            if (rec.winner === kid.id) { won(); st.end?.(true); st.go('home', 0); later(() => st.play('win'), 400); say('You win!'); }
+            else say(`${kidById(rec.winner)?.name || 'They'} wins!`);
           }
           head();
           overlay();
@@ -392,30 +254,24 @@ export function airHockeyGames(k, { frame, partnersOf }) {
         fail
       )
     );
-
-    const move = (e) => {
-      const r = canvas.getBoundingClientRect();
-      if (!r.height) return;
-      pad.tx = (e.clientX - r.left) / r.height;
-      pad.ty = (e.clientY - r.top) / r.height;
-    };
-    canvas.addEventListener('pointerdown', move);
-    canvas.addEventListener('pointermove', move);
-    window.addEventListener('resize', resize);
-    onCleanup(() => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
-    });
-    every(() => (head(), overlay()), 2000);
-    resize();
-    pad.x = pad.tx = A / 2;
+    if (!st) { table(); head(); overlay(); }
+    st.touch($('.hk3-pad'));
+    onCleanup(() => { cancelAnimationFrame(raf); clearTimeout(shouted); st?.stop(); st = null; });
+    const vis = () => { last = performance.now(); if (document.hidden) st?.hush(); };
+    document.addEventListener('visibilitychange', vis);
+    onCleanup(() => document.removeEventListener('visibilitychange', vis));
+    every(() => {
+      head(); overlay();
+      if (playing() && pk()?.owner !== kid.id && !lost() && ++nudge % 8 === 4) say('Guard your goal!');
+    }, 2000);
     raf = requestAnimationFrame(loop);
-    head();
-    overlay();
-    later(() => say('Air hockey! Hit the puck up to your friend, and guard your goal!'), 200);
+    later(() => !playing() && say('Air hockey! Hit the puck through the rainbow, and guard your goal!'), 200);
     listen((e) => {
       if (e.target.closest('[data-ah-start]')) start();
+      else if (e.target.closest('[data-ah-out]')) full(false);
+      else if (playing() && !lost() && !box.classList.contains('on') && e.target.closest('.ah-wrap')) full(true);
     });
+    box.hockey = { get st() { return st; }, get rec() { return rec; } }; // (for the tests)
   }
 
   return { hockey };
