@@ -251,6 +251,7 @@ void main() {
     else if (uLand == 1) a *= .95 + .1 * smoothstep(.3, .7, .5 + .5 * sin(dot(g, vec2(1.7, 2.3)) + n * 7.)); // ripples in sand
     else if (uLand == 2) { a = mix(a, vec3(.78, .88, 1.), .35 * smoothstep(.45, .8, n)); sp = .2 + step(.988, h2(floor(g * 9.))) * 2.; } // snow
     else if (uLand == 3) { vec2 q = g * .17, i = floor(q); float r = h2(i), d = length(fract(q) - .5 - (vec2(h2(i + 7.), h2(i + 3.)) - .5) * .3) / (.12 + .2 * r); a *= 1. - .22 * smoothstep(1., .75, d) + .16 * smoothstep(.2, 0., abs(d - 1.08)); a *= .92 + .14 * f; } // the moon
+    else if (uLand == 4) { vec2 q = vec2(g.x + .5 * mod(floor(g.y * .8), 2.), g.y * .8), i = floor(q), e = abs(fract(q) - .5); float m = max(e.x, e.y), w = fwidth(q.x) + fwidth(q.y) + .004; a *= .84 + .3 * h2(i); a *= 1. - .22 * smoothstep(.47 - w, .47, m) * smoothstep(45., 20., dist); sp = .12; } // paving stones
     a = mix(a, uRock * (.78 + .34 * n2(vec2(vW.z * 1.9 + n * 1.5, (g.x + g.y) * .22)) + .1 * f), st);
     a = mix(a, uSand * (.9 + .16 * f), smoothstep(.62, .3, vU.x + (n - .5) * .35) * (1. - st * .7)); if (uLand != 2) sp = .04;
   }
@@ -646,7 +647,8 @@ export class Draw {
   /**
    * Draws the picture: what was added, and the meshes. T: a theme (roll3-themes.js). o: { t (the time), mid, half (where
    * there are shadows, and how far round it), shade, solid, glass (meshes: [mesh, from, how many]), thin() (adds what you
-   * can see through), bits (sparks), see, over (nothing may hide what is here), bar, loop }
+   * can see through), bits (sparks), see, over (nothing may hide what is here), bar, loop, clip (only this part of the
+   * picture's width, from 0 to 1: [from, to]) }
    */
   show(T, cam, o) {
     const g = this.g, VP = this.VP, view = this.view, model = this.models, mesh = (list) => { for (const q of list) if (q) { g.bindVertexArray(q[0].vao); g.drawElements(g.TRIANGLES, q[2], g.UNSIGNED_INT, q[1] * 4); } };
@@ -677,6 +679,7 @@ export class Draw {
     // 2. the sky, then the world
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.viewport(0, 0, this.cv.width, this.cv.height);
+    if (o.clip) { const [a, b] = o.clip.map((v) => Math.round(v * this.cv.width)); g.enable(g.SCISSOR_TEST); g.scissor(a, 0, Math.max(0, b - a), this.cv.height); }
     g.clear(g.DEPTH_BUFFER_BIT);
     const sq2 = (c) => rgb(c).slice(0, 3), sun3 = sq2(T.sunColor || '#fff4d6').map((v) => v * v * (T.sunPower ?? 1.15)), skyU = (u) => { g.uniform3fv(u.uTop, sq2(T.sky.top)); g.uniform3fv(u.uMid, sq2(T.sky.mid)); g.uniform3fv(u.uLow, sq2(T.sky.low)); g.uniform1f(u.uStars, T.sky.stars ? 1 : 0); g.uniform1f(u.uT, o.t); g.uniform3fv(u.uSun, S); g.uniform3fv(u.uSunC, sun3); g.uniform3fv(u.uEye, cam.eye); };
     g.useProgram(this.skyP.p);
@@ -736,6 +739,7 @@ export class Draw {
       g.depthMask(true);
     }
     g.disable(g.BLEND);
+    if (o.clip) g.disable(g.SCISSOR_TEST);
     g.bindVertexArray(null);
     return true;
   }
