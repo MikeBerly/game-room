@@ -200,8 +200,8 @@ vec3 road(vec3 a, out float gl, out float sp) {
     vec2 g = vec2(x + 40., s) * .5, i = floor(g), f = abs(fract(g) - .5); c = mix(a, b, h2(i)) * (.95 + .08 * n2(vec2(x * 22., s * 1.2))); float m = max(f.x, f.y), wd = fwidth(g.y) + .004; c *= 1. - .45 * smoothstep(.488 - wd, .488, m); float rv = length(f - .42); c = mix(c, c * 1.45, 1. - smoothstep(.022, .022 + wd, rv)); sp = .55;
   } else if (uStyle == 4) { // glowing lines
     float k = max(line(s * .5, .02), line(x * .5 + .5, .02)); float run = pow(.5 + .5 * sin(s * .35 - uT * 3.), 8.); c = mix(a, b, .25 * n2(vec2(x, s) * .6)); c = mix(c, uEdge, k * (.4 + .6 * run)); gl = k * (.3 + .7 * run); sp = .7;
-  } else if (uStyle == 5) { // soft squares
-    vec2 g = vec2(x + 40., s) * .625; float k = step(.5, fract((floor(g.x) + floor(g.y)) * .5)); c = mix(a, b, k); sp = .15;
+  } else if (uStyle == 5) { // bars in soft colours, like a xylophone
+    float i = floor(s * .62), f = abs(fract(s * .62) - .5); vec3 q = .5 + .5 * cos(6.283 * (mod(i, 6.) / 6. + vec3(0., .67, .33))); c = mix(a, q, .42) * (.9 + .06 * smoothstep(.5, .1, f)); c = mix(c, b, smoothstep(.455 - w, .455 + w, f)); sp = .3;
   } else { // sand with pebbles
     float k = n2(vec2(x, s) * .9); c = mix(a, b, k * .8); vec2 g = vec2(x, s) * 2.2; float r = h2(floor(g)); c = mix(c, b * .8, step(.86, r) * (1. - smoothstep(.1, .22, length(fract(g) - .5)))); sp = .05;
   }

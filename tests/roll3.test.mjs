@@ -10,6 +10,7 @@ import { buildLevel } from '../roll3-build.js';
 import { themeOf } from '../roll3-themes.js';
 import { step } from '../roll3-sim.js';
 import { homeStretch } from '../roll3-play.js';
+import { crossings } from '../roll3-pieces.js';
 import { COIN_BALLS } from '../roll3-balls.js';
 import { solve, replay } from './roll3-bot.mjs';
 import { hunt } from './roll3-record.mjs';
@@ -61,26 +62,7 @@ for (const def of LEVELS3)
       if (g && replay(track, digits(g.go), { from: g.from }).gems[i]) return;
       assert.ok(hunt(track, i), `gem ${i + 1} can't be reached`);
     });
-    assert.deepEqual(crossings(track), [], 'roads run through each other');
+    assert.deepEqual(crossings(track.roads), [], 'roads run through each other');
   });
 
 test('coin balls cost more and more', () => COIN_BALLS.forEach((b, i) => i && assert.ok(b.price > COIN_BALLS[i - 1].price, b.id)));
-
-/** Where two pieces of road are too close (loops aside: those cross on purpose). */
-function crossings(track) {
-  const all = track.roads.flatMap((r) => r.P.filter((p, i) => i % 2 === 0 && p.seg.kind !== 'gap' && !p.seg.loop).map((p) => ({ p, r }))), cells = new Map(), found = [];
-  const at = (x, y) => `${x},${y}`, cell = (v) => Math.floor(v / 6);
-  for (const q of all) { const k = at(cell(q.p.x), cell(q.p.y)); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(q); }
-  const leaves = (r) => { let d = 1e9, s = 0; for (const p of track.main.P) { const e = Math.hypot(p.x - r.P[0].x, p.y - r.P[0].y, p.z - r.P[0].z); if (e < d) { d = e; s = p.s; } } return s; };
-  for (const a of all) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of cells.get(at(cell(a.p.x) + i, cell(a.p.y) + j)) || []) {
-    if (a.r.n > b.r.n || (a.r === b.r && b.p.s - a.p.s < 14)) continue;
-    if (Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y) > a.p.hw + b.p.hw + 0.6 || Math.abs(b.p.z - a.p.z) > 5.5) continue;
-    if (a.r !== b.r) { // a side road is close to the main one where it leaves and where it comes back
-      if ([b.r.P[0], b.r.P.at(-1)].some((e) => Math.hypot(e.x - b.p.x, e.y - b.p.y) < 12)) continue;
-      if (a.r.n === 0 && Math.abs(a.p.s - leaves(b.r)) < b.r.P.at(-1).s + 12) continue;
-    }
-    const where = `${Math.round(a.p.s / 8) * 8} and ${Math.round(b.p.s / 8) * 8}`;
-    if (!found.includes(where)) found.push(where);
-  }
-  return found;
-}

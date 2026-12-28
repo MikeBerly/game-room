@@ -21,7 +21,7 @@ export const WORLDS3 = [
 
 /* ---------- pieces used again and again ---------- */
 /** A boost pad, a ramp, and a jump over `gap`, with coins where the ball flies (and a gem, `gem` along and a bit higher). */
-const jump = (b, gap = 6, { dz = -0.4, up = 22, run = 5, n = 6, w, boost = true, gem = 0, gx = 0 } = {}) => {
+export const jump = (b, gap = 6, { dz = -0.4, up = 22, run = 5, n = 6, w, boost = true, gem = 0, gx = 0 } = {}) => {
   if (boost) b.put('boost', 1.7, 0, { hx: 1.5 });
   b.go(run).go(4.5, { pitch: up });
   const g = 18 * (b.theme.g || 1), t = Math.tan((up * Math.PI) / 180), v = Math.cos((up * Math.PI) / 180) * 13.9, h = (y) => 0.6 + y * t - (g * y * y) / (2 * v * v) - (dz * y) / gap;
@@ -30,10 +30,10 @@ const jump = (b, gap = 6, { dz = -0.4, up = 22, run = 5, n = 6, w, boost = true,
   return b.gap(gap, dz, w ? { w } : {});
 };
 /** A platform that carries the ball `to` further on. */
-const ferry = (b, to = 8, o = {}) => b.put('mover', 1.7, 0, { to: [0, to, 0], ...o }).gap(to + 3.5);
-const lift = (b, up, o = {}) => b.put('mover', 1.7, 0, { to: [0, 2.6, up], ride: true, rail: 'lr', ...o }).gap(6, up);
+export const ferry = (b, to = 8, o = {}) => b.put('mover', 1.7, 0, { to: [0, to, 0], ...o }).gap(to + 3.5);
+export const lift = (b, up, o = {}) => b.put('mover', 1.7, 0, { to: [0, 2.6, up], ride: true, rail: 'lr', ...o }).gap(6, up);
 /** The end: a run-up, the finish line, and a pile to smash. */
-const end = (b, list, { w = 6.5, at = 7.5, more = 11 } = {}) => b.put('boost', 6, 0, { hx: 2 }).coins(1, 5, { gap: 1 }).go(16, { w }).finish(-1.5).put('bricks', at, 0, { list, final: true }).go(at + more, { rail: '' });
+export const end = (b, list, { w = 6.5, at = 7.5, more = 11 } = {}) => b.put('boost', 6, 0, { hx: 2 }).coins(1, 5, { gap: 1 }).go(16, { w }).finish(-1.5).put('bricks', at, 0, { list, final: true }).go(at + more, { rail: '' });
 /** A second way: leaves to one side (-1 left, 1 right) and comes back; lay(b) puts things on its middle part. */
 const detour = (b, ahead, side, lay, { out = 8, dir = 38, w = 2.4, mid = 10, from = 1.6, ...o } = {}) => b.branch(ahead, side * from, side * dir, -0.02, (q) => {
   q.go(out, { turn: -side * dir, bank: 0 });

@@ -326,10 +326,10 @@ export const KINDS = {
       },
     };
   },
-  hoop(o, f, k) { // fly through it for more coins
+  hoop(o, f, k) { // fly through it for more coins (gate: a rainbow one, the way into the next world)
     const { r = 1.5 } = o, s0 = k.slot();
     return {
-      reach: r + 1, slots: [s0], bodies: [{ pose: fixed(f), still: true, shapes: [], hide: (run) => (run.D[s0] ? clamp(1 - (run.clock - run.D[s0]) * 3, 0, 1) : 1), look: [ring(0, 0, 0, r, '#ffd23f', { mat: MAT.gloss, ...ALONG_Y, s: [r, r, 0.75] })] }],
+      reach: r + 1, slots: [s0], bodies: [{ pose: fixed(f), still: true, shapes: [], hide: (run) => (run.D[s0] ? clamp(1 - (run.clock - run.D[s0]) * 3, 0, 1) : 1), look: o.gate ? ['#ff5f5f', '#ffd93c', '#4fd46a', '#3fa7ff'].map((c, i) => ring(0, i * -0.13, 0, r - i * 0.27, c, { mat: MAT.gloss, ...ALONG_Y, s: [r - i * 0.27, r - i * 0.27, 0.8] })) : [ring(0, 0, 0, r, '#ffd23f', { mat: MAT.gloss, ...ALONG_Y, s: [r, r, 0.75] })] }],
       step(run, dt, ev) {
         if (run.D[s0]) return;
         const b = run.ball, dx = b.x - f.x, dy = b.y - f.y, dz = b.z - f.z, a = dx * f.tx + dy * f.ty + dz * f.tz;
@@ -339,6 +339,10 @@ export const KINDS = {
   },
 
   /* ----- buttons, doors and bridges ----- */
+  flag(o, f, k) { // beside the road: a friend got this far (their name is drawn on top, see roll.js)
+    const c = o.color || k.pal.hot, X = f.hw + 0.55;
+    return { reach: X + 1, bodies: [{ pose: fixed(f), still: true, shapes: [], look: [-1, 1].flatMap((s) => [cyl(s * X, 0, 1.5, 0.09, 1.6, '#ffffff', { mat: MAT.gloss }), ball(s * X, 0, 3.15, 0.17, '#ffd23f', { mat: MAT.gloss }), box(s * (X + 0.62), 0, 2.6, 0.6, 0.05, 0.4, c, { mat: MAT.gloss })]) }] };
+  },
   button(o, f, k) {
     const s0 = k.flag(o.id), C = k.pal;
     return {

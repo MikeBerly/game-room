@@ -39,7 +39,8 @@ export function solve(track, { from = 0, gem = null, width = 36, limit = 150, he
     return ds > 9 ? -ds - 9 : -Math.hypot(r.ball.x - goal.x, r.ball.y - goal.y, (r.ball.z - goal.z) * 0.7);
   };
   const flags = track.things.filter((t) => (t.kind === 'key' || t.kind === 'button') && (!goal || t.s < goal.s)).map((t) => t.slots[0]);
-  const score = (r) => (goal ? toGem(r) : far(r)) + flags.reduce((n, q) => n + (r.D[q] ? 30 : 0), 0) + (r.ball.on ? 0.3 : r.h < 0.2 && r.mode === 'roll' ? -9 : 0) - (Math.abs(r.x) / (r.hw || 1)) * 0.25;
+  // (in a cannon or a tube it is well on its way, even while it isn't moving yet; far below the road it is lost)
+  const score = (r) => (goal ? toGem(r) : far(r) + (r.mode === 'roll' ? 0 : 12)) + flags.reduce((n, q) => n + (r.D[q] ? 30 : 0), 0) + (r.ball.on ? 0.3 : r.mode !== 'roll' || r.h > 0.2 ? 0 : r.h > -1.5 ? -9 : -40) - (Math.abs(r.x) / (r.hw || 1)) * 0.25;
   let beam = [{ r: first, prev: null, m: -1, v: score(first) }];
   const max = Math.ceil(limit / (SLICE * STEP));
   for (let k = 0; k < max; k++) {
@@ -56,7 +57,7 @@ export function solve(track, { from = 0, gem = null, width = 36, limit = 150, he
     if (!next.length) return { ok: false, why: 'fell', at: beam[0]?.r.s, run: beam[0]?.r };
     // the best ones, but not all in the same spot; and a few that hang back, for things that take waiting
     next.sort((a, b) => b.v - a.v);
-    const seen = new Map(), keep = [], lead = next[0].r.road;
+    const seen = new Map(), keep = [], lead = next[0].r.road, back = [];
     let others = 0; // some that took a side road keep going too
     for (const n of next) {
       if (n.r.road !== lead && others >= width / 3) continue;
@@ -64,7 +65,9 @@ export function solve(track, { from = 0, gem = null, width = 36, limit = 150, he
       if (c >= 1) continue;
       seen.set(key, c + 1);
       if (n.r.road !== lead) { others++; keep.push(n); continue; }
-      if (keep.length - others < width * 0.6 || (keep.length - others < width && n.v < next[0].v - (keep.length - others) * 0.35 && n.r.ball.on)) keep.push(n);
+      if (keep.length - others < width * 0.6) { keep.push(n); continue; }
+      const behind = Math.floor((next[0].v - n.v) / 1.3);
+      if (keep.length - others < width && n.r.ball.on && (back[behind] = (back[behind] || 0) + 1) <= 2) keep.push(n);
     }
     beam = keep;
   }
