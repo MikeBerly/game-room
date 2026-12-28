@@ -12,14 +12,9 @@
  */
 
 import { TRACKS } from './roll-tracks.js';
+import { weekOf } from './week.js';
 
 const DAY = 864e5;
-// Monday of the week a date falls in, as 'YYYY-MM-DD' (this device's own calendar)
-export function weekOf(d = new Date()) {
-  const m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
-  return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-${String(m.getDate()).padStart(2, '0')}`;
-}
 const weekNumber = (wk) => Math.round(new Date(`${wk}T12:00:00`).getTime() / (7 * DAY));
 const prevWeek = (wk, n = 1) => weekOf(new Date(new Date(`${wk}T12:00:00`).getTime() - n * 7 * DAY));
 

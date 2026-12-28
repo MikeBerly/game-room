@@ -54,8 +54,8 @@ export function pickerHTML(esc, packs, p, intro) {
       .map((pk, i) => {
         const open = pk.open || packOpen(p, i); // open: true on a pack means nothing in it is ever locked
         const can = (l) => pk.open || levelOpen(p, i, l);
-        return `<section class="pz-pack${open ? '' : ' locked'}"${pk.first ? ' style="order:-1"' : ''}>
-          <h2 class="fun-h">${pk.em} ${esc(pk.name)} <small>${pk.n}×${pk.n} · ${solvedIn(p, i)}/${PER_PACK}</small></h2>${pk.note ? `<p class="pz-note">${pk.note}</p>` : ''}
+        return `<section class="pz-pack${open ? '' : ' locked'}">
+          <h2 class="fun-h">${pk.em} ${esc(pk.name)} <small>${pk.n}×${pk.n} · ${solvedIn(p, i)}/${PER_PACK}</small></h2>
           ${
             open
               ? `<div class="pz-levels">${Array.from({ length: PER_PACK }, (_, l) => {

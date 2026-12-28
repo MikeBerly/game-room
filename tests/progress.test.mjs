@@ -67,3 +67,19 @@ test('other players are left alone', () => {
   assert.deepEqual(a.d.levels.e, { pop: 2 });
   assert.equal(c.recs['progress-e'], undefined);
 });
+test('Worm Genius: crowns, solved puzzles and home-made ones come back, thrown-away ones don’t', () => {
+  const a = ipad({ 'genius.s': { best: { g1: 8, g2: 9 }, done: { g1: 1, g2: 1 }, seen: { start: 1 }, made: { m1: { name: 'One', code: 'x', par: 4, at: 5 }, m2: { name: 'Two', code: 'y', par: 6, at: 6 } }, next: { id: 'g3', at: 10 } }, 'geniuslog.s': [{ tag: 'Hard 1' }] });
+  const b = ipad({ 'genius.s': { best: { g1: 7 }, done: { g1: 1, g4: 1 }, seen: { lid: 1 }, made: { m1: { gone: true, at: 9 } }, next: { id: 'g9', at: 20 } } });
+  const c = cloud(), pa = createProgress({ live: c.live, device: a }), pb = createProgress({ live: c.live, device: b });
+  pa.sync('s'); pb.sync('s'); pa.sync('s');
+  for (const { d } of [a, b]) {
+    const g = d['genius.s'];
+    assert.deepEqual(g.best, { g1: 7, g2: 9 }, 'the fewest moves');
+    assert.deepEqual(g.done, { g1: 1, g2: 1, g4: 1 });
+    assert.deepEqual(g.seen, { start: 1, lid: 1 });
+    assert.equal(g.next.id, 'g9', 'on from the last one played');
+    assert.ok(g.made.m1.gone, 'thrown away stays thrown away');
+    assert.equal(g.made.m2.name, 'Two');
+  }
+  assert.equal(b.d['geniuslog.s'], undefined, 'the grown-ups’ log stays on its own iPad');
+});

@@ -275,7 +275,7 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/worms', 'game/dinohatch', 'game/dinofind', 'game/dinodig', 'game/dinofeed', 'game/dinoshadow', 'game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
+  const NEW_GAMES = new Set(['game/genius', 'game/worms', 'game/dinohatch', 'game/dinofind', 'game/dinodig', 'game/dinofeed', 'game/dinoshadow', 'game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
@@ -283,7 +283,7 @@ export function createGames(ctx) {
   const GROUPS = [
     { id: 'action', emoji: '🚀', name: 'Action', rows: [['', ['roll', 'rescue', 'marble', 'fruithop', 'wobble', 'hoops', 'hockey', 'fishrace', 'tower', 'simon', 'potato', 'race']]] },
     { id: 'make', emoji: '🎨', name: 'Make & care', rows: [['', ['marble', 'garden', 'tank', 'dressup', 'monsters', 'copy']]] },
-    { id: 'puzzles', emoji: '🧩', name: 'Puzzles', rows: [['', ['worms', 'paths', 'pipes', 'island', 'draw', 'ispy', 'fishhunt', 'memory', 'spot', 'hide', 'four', 'ttt']]] },
+    { id: 'puzzles', emoji: '🧩', name: 'Puzzles', rows: [['', ['genius', 'worms', 'paths', 'pipes', 'island', 'draw', 'ispy', 'fishhunt', 'memory', 'spot', 'hide', 'four', 'ttt']]] },
     { id: 'learn', emoji: '🔢', name: 'Numbers & letters', rows: [['Numbers', ['count', 'next', 'fill', 'more', 'pop', 'add']], ['Letters', ['letter', 'sound', 'words', 'spell', 'read']]] },
     { id: 'dino', emoji: '🦕', name: 'Dinosaurs', rows: [['', ['dinohatch', 'dinofind', 'dinodig', 'dinofeed', 'dinoshadow']]] },
   ];
@@ -415,6 +415,7 @@ export function createGames(ctx) {
     rescue: { name: 'Rescue Team', emoji: '🚒', run: (kid) => open(RESCUE, (g) => g(kid)) },
     marble: { name: 'Marble Run', emoji: '🔮', run: (kid) => open(MARBLE, (g) => g(kid)) },
     paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => open(PUZZLES, (g) => g.colorPaths(kid)) },
+    genius: { name: 'Worm Genius', emoji: '🧠', run: (kid) => open(GENIUS, (g) => g(kid)) },
     worms: { name: 'Wiggly Worms', emoji: '🪱', run: (kid) => open(WORMS, (g) => g(kid)) },
     pipes: { name: 'Pipe Spin', emoji: '🚰', run: (kid) => open(PUZZLES, (g) => g.pipeSpin(kid)) },
     adventure: { name: 'My adventure', emoji: '🗺️', run: (kid) => open(ADVENTURE, (g) => g(kid)) },
@@ -874,7 +875,8 @@ export function createGames(ctx) {
     return rescueGame({ roll, won, live: roomLive, device, esc, say, chime, celebrate, others: roomOthers, onCleanup: (fn) => cur?.cleanup.push(fn), backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play') });
   });
   const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, won, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
-  const WORMS = once(async () => (await import('./worms.js')).wormGame({ app, won, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const GENIUS = once(async () => (await import('./genius.js')).geniusGame({ app, won, esc, say, chime, celebrate, device, live, kidById, kids: () => ctx.data().kids, getAudio, soundOn, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  const WORMS = once(async () => (await import('./worms.js')).wormGame({ app, won, esc, say, chime, celebrate, device, getAudio, soundOn, href: kidHref, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, won, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
 
   const DRESSUP = once(async () => (await import('./dressup.js')).dressUpGame({ app, device, esc, say, chime, celebrate, listen, soloShell }));
