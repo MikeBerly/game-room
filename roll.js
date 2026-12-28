@@ -1,7 +1,9 @@
 /*
- * roll.js — Roll Along (Play menu): press anywhere and slide a finger to roll a ball along a track in the sky
- * without rolling off. Three worlds of tracks (roll-tracks.js), Surprise tracks made fresh each time, and a
- * Track of the Day that is the same for everyone.
+ * roll.js — Roll Along (Play menu): roll a ball along a track in the sky without rolling off. Worlds of tracks
+ * (roll-tracks.js), Surprise tracks made fresh each time, and a Track of the Day that is the same for everyone.
+ * Each player picks how their finger rolls the ball (roll-steer.js), and can switch on 🛟 the helper: the ball can't
+ * roll off the edge, goes a little slower, and tiles don't fall or blink away. A track finished with the helper
+ * counts as done, but only times without it are kept as best times.
  *
  * Track things: stars, checkpoints, speed pads, moving islands, ice, mud, moving belts, crumbling tiles,
  * keys that build bridges, springs that jump gaps, bumpers, magic doors, buttons that switch bridges,
@@ -23,6 +25,7 @@
  */
 
 import { getAudio } from './sound.js';
+import { WAYS, wayById, steering } from './roll-steer.js';
 import { TRACKS, WORLDS, TOGETHER_TRACKS, rect, surprise, dailyTrack, dayKey, LEVELS, SWITCH_COLORS } from './roll-tracks.js';
 export { TRACKS, WORLDS, surprise, dailyTrack };
 
@@ -145,6 +148,7 @@ const blinkLeft = (run, p) => {
   return f < on ? (on - f) * per : -(1 - f) * per;
 };
 function isSolid(run, p) {
+  if (run.help && (p.blink || p.kind === 'crumble')) return true;
   if (p.gone != null) return false;
   if (p.gate && !run.keys.has(p.gate)) return false;
   if (p.sw && !!run.sw[p.sw.id] !== p.sw.on) return false;
@@ -262,6 +266,17 @@ export function supportAt(run, x, y, top = Infinity) {
   run.sz = bz;
   return best;
 }
+/** The helper: if there's nothing under the ball any more, slide along the edge instead. True if it had to. */
+function stayOn(run, x0, y0) {
+  const b = run.ball, on = (x, y) => supportAt(run, x, y, run.track.hilly ? b.gz : undefined);
+  if (on(b.x, b.y)) return false;
+  if (on(b.x, y0)) { b.y = y0; b.vy = 0; }
+  else if (on(x0, b.y)) { b.x = x0; b.vx = 0; }
+  else { b.x = x0; b.y = y0; b.vx = b.vy = 0; }
+  b.mx = b.x - x0;
+  b.my = b.y - y0;
+  return true;
+}
 function collect(run, ev) {
   const def = run.track.def, b = run.ball;
   def.stars.forEach((s, i) => {
@@ -281,7 +296,10 @@ function collect(run, ev) {
   }
 }
 
-/** One small step of the game. ev(name) is told about stars, falls, keys and so on. */
+/**
+ * One small step of the game. ev(name) is told about stars, falls, keys and so on.
+ * run.help: the helper is on. run.free: keep rolling when nobody pushes (swiping). run.brake: slow right down.
+ */
 export function stepRun(run, ix, iy, dt, ev = () => {}) {
   const { track } = run, def = track.def, b = run.ball;
   run.clock += dt;
@@ -309,7 +327,7 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
   for (const p of track.spinners) p.ang += p.spin * dt;
   if (rideAt) [b.x, b.y] = wpt(ride, rideAt);
   if (ride?.m && ride.dz) { b.z += ride.dz; b.gz += ride.dz; }
-  for (const p of track.crumbles) if (p.touch != null && p.gone == null && run.clock - p.touch > 0.65) { p.gone = run.clock; ev('crumble'); }
+  for (const p of track.crumbles) if (!run.help && p.touch != null && p.gone == null && run.clock - p.touch > 0.65) { p.gone = run.clock; ev('crumble'); }
   if (run.state !== 'play' && run.state !== 'won') return;
   if (run.started && run.state === 'play') run.time += dt;
   b.pop = Math.min(1, b.pop + dt * 4);
@@ -324,6 +342,7 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
     if (b.fallT > 1.0) { respawn(run); ev('respawn'); }
     return;
   }
+  const x0 = b.x, y0 = b.y; // (with the helper, the ball never goes from here to nowhere)
   for (const w of track.winds) if (inPoly(w.pts, b.x, b.y)) { b.x += w.push[0] * dt; b.y += w.push[1] * dt; }
   if (run.state !== 'play') ix = iy = 0;
   if (ix || iy) run.started = true;
@@ -332,9 +351,10 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
     // flying after a spring: a little steering, then land (or miss)
     b.vz -= G * dt;
     b.z += b.vz * dt;
-    b.vx += ix * 4 * dt; b.vy += iy * 4 * dt;
+    if (!run.help || !b.jumped) { b.vx += ix * 4 * dt; b.vy += iy * 4 * dt; }
     b.mx = b.vx * dt; b.my = b.vy * dt;
     b.x += b.mx; b.y += b.my;
+    if (run.help && !b.jumped) stayOn(run, x0, y0);
     collect(run, ev);
     if (b.vz < 0) {
       const bottom = b.z - R, s = supportAt(run, b.x, b.y, bottom - b.vz * dt + 0.05 - STEP); // anything it fell past this step
@@ -356,14 +376,14 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
   const slope = track.hilly && under?.hz ? under.hz : null;
   if (under) {
     if (under.push) { b.x += under.push[0] * dt; b.y += under.push[1] * dt; }
-    if (under.kind === 'crumble' && under.touch == null) { under.touch = run.clock; ev('crack'); }
+    if (under.kind === 'crumble' && under.touch == null && !run.help) { under.touch = run.clock; ev('crack'); }
   }
   const S = SURF[under?.kind] || SURF.normal;
   const pushing = ix || iy;
   b.vx += ix * S.acc * dt;
   b.vy += iy * S.acc * dt;
   if (slope) { b.vx -= SLOPE * slope[1] * dt; b.vy -= SLOPE * slope[2] * dt; } // downhill pulls, uphill holds back
-  const k = pushing ? S.kp : S.ki;
+  const k = run.brake ? Math.max(5, S.ki) : pushing ? S.kp : run.free ? Math.min(0.35, S.ki) : S.ki;
   b.vx -= b.vx * k * dt;
   b.vy -= b.vy * k * dt;
   if (pushing) {
@@ -395,7 +415,7 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
     }
   }
   const sp = Math.hypot(b.vx, b.vy);
-  let top = run.boostT > 0 ? BOOST : S.max;
+  let top = (run.boostT > 0 ? BOOST : S.max) * (run.help ? 0.75 : 1);
   if (slope && sp > 0.1) top = Math.max(2.5, top - (SLOPE_TOP * (b.vx * slope[1] + b.vy * slope[2])) / sp); // faster downhill
   if (sp > top) {
     const f = 1 - Math.min(1, (run.boostT > 0 ? 1 : 3) * dt) * (1 - top / sp);
@@ -430,6 +450,7 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
     }
   }
 
+  if (run.help && stayOn(run, x0, y0) && run.clock - (run.edgeAt ?? -9) > 0.5) { run.edgeAt = run.clock; ev('edge'); }
   if (track.hilly) {
     const s = supportAt(run, b.x, b.y, b.gz);
     if (!s && supportAt(run, b.x, b.y)) {
@@ -482,7 +503,8 @@ export function rollGame(k) {
       }
     };
     // { best: {trackId: seconds}, ghost: {trackId: [x,y,z,...]}, allStars: {trackId: true}, dice: n,
-    //   daily: {date, best}, ball, hat, trail, sky, world, level, ghostOn, picked }
+    //   daily: {date, best}, ball, hat, trail, sky, world, level, ghostOn, picked,
+    //   steer: how the finger rolls the ball, help: the helper is on, done: {trackId: 1} finished, maybe with the helper }
     const saved = load();
     saved.best = saved.best || {};
     saved.ghost = saved.ghost || {};
@@ -490,6 +512,7 @@ export function rollGame(k) {
     saved.dice = saved.dice || 0;
     saved.gems = saved.gems || {}; // { trackId: [index of each gem found] }
     saved.chests = saved.chests || {}; // { trackId: true }
+    saved.done = saved.done || {};
     // an iPad already in use keeps its own choices (only a fresh iPad takes them from the backup)
     if (saved.picked == null) saved.picked = !!saved.ball || Object.keys(saved.best).length > 0;
     const OLD_ORDER = ['sunny', 'zigzag', 'islands']; // best times were saved by position before there were more tracks
@@ -523,8 +546,8 @@ export function rollGame(k) {
     const BK = `roll-${kid.id}`;
     let heard = false, pending = false;
     const pack = () => ({
-      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests,
-      picks: { ball: saved.ball, hat: saved.hat, trail: saved.trail, sky: saved.sky }, at: Date.now(),
+      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests, done: saved.done,
+      picks: { ball: saved.ball, hat: saved.hat, trail: saved.trail, sky: saved.sky, steer: saved.steer || '', help: !!saved.help }, at: Date.now(),
     });
     function absorb(rec) {
       let changed = false, missing = false;
@@ -537,11 +560,13 @@ export function rollGame(k) {
         for (const g of list) if (typeof g === 'number' && !(saved.gems[id] || []).includes(g)) { (saved.gems[id] ||= []).push(g); changed = true; }
       }
       for (const id of Object.keys(rec.chests || {})) if (!saved.chests[id]) { saved.chests[id] = true; changed = true; }
+      for (const id of Object.keys(rec.done || {})) if (!saved.done[id]) { saved.done[id] = 1; changed = true; }
       const d = rec.daily;
       if (d?.date && (!saved.daily || d.date > saved.daily.date || (d.date === saved.daily.date && d.best < saved.daily.best))) { saved.daily = d; changed = true; }
       if (rec.picks && !saved.picked) {
         // a fresh iPad: bring back the ball they had picked
         Object.assign(saved, { ball: rec.picks.ball || saved.ball, hat: rec.picks.hat || '', trail: rec.picks.trail || '', sky: rec.picks.sky || '' });
+        if (rec.picks.steer && !saved.steer) Object.assign(saved, { steer: rec.picks.steer, help: !!rec.picks.help });
         saved.picked = true;
         changed = true;
       }
@@ -551,6 +576,7 @@ export function rollGame(k) {
       if (saved.dice > (rec.dice || 0)) missing = true;
       for (const [id, list] of Object.entries(saved.gems)) if (list.some((g) => !(rec.gems?.[id] || []).includes(g))) missing = true;
       for (const id of Object.keys(saved.chests)) if (!rec.chests?.[id]) missing = true;
+      for (const id of Object.keys(saved.done)) if (!rec.done?.[id]) missing = true;
       if (saved.daily && (saved.daily.date !== d?.date || saved.daily.best !== d?.best)) missing = true;
       return { changed, missing };
     }
@@ -685,7 +711,8 @@ export function rollGame(k) {
           <button class="roll-round" data-r="restart" aria-label="Start this track again">↺</button>
           <button class="roll-round" data-r="menu" aria-label="Pick a track">☰</button>
         </div>
-        <div class="roll-hint hidden">👆 Put your finger down and slide it the way you want to roll</div>
+        <div class="roll-hint hidden"></div>
+        <button class="roll-big roll-helpme hidden" data-r="helpMe">🛟 Help me</button>
         <div class="roll-race hidden" data-r="race"></div>
         <div class="roll-count hidden" data-r="count"></div>
         <div class="roll-screen hidden" data-r="lobbyScreen">
@@ -703,7 +730,7 @@ export function rollGame(k) {
             <a class="roll-round roll-back" href="${backHref}" aria-label="Back">‹</a>
             <h2>Roll Along</h2>
             <button class="roll-go" data-r="go"></button>
-            <div class="roll-side"><button class="roll-mine" data-r="mine"></button>
+            <div class="roll-side"><button class="roll-mine" data-r="mine"></button><button class="roll-mine roll-steerbtn" data-r="steer"></button>
             ${togetherHref(kid) ? `<a class="roll-together-link" href="${togetherHref(kid)}">🤝 Roll with friends </a>` : ''}</div>
             <div class="roll-worlds" data-r="worlds"></div>
             <div data-r="tracks"></div>
@@ -715,6 +742,14 @@ export function rollGame(k) {
             <h2>My Ball</h2>
             <div data-r="dress"></div>
             <div class="roll-row"><button class="roll-big" data-r="dressDone">Done ✓</button></div>
+          </div>
+        </div>
+        <div class="roll-screen hidden" data-r="steerScreen">
+          <div class="roll-panel">
+            <h2>How do you want to roll?</h2>
+            <div class="roll-ways" data-r="ways"></div>
+            <button class="roll-help" data-r="help"></button>
+            <div class="roll-row"><button class="roll-big" data-r="steerDone"></button></div>
           </div>
         </div>
         <div class="roll-screen hidden" data-r="winScreen">
@@ -767,6 +802,7 @@ export function rollGame(k) {
       boost: () => tone(300, 0.35, 'sawtooth', 0.05, 900),
       win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, 'triangle', 0.14, 0, i * 0.12)),
       respawn: () => tone(400, 0.12, 'sine', 0.1, 800),
+      edge: () => tone(300, 0.1, 'sine', 0.07, 420),
       crack: () => tone(180, 0.08, 'square', 0.04, 120),
       key: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.15, 'triangle', 0.12, 0, i * 0.07)),
       spring: () => tone(220, 0.35, 'sine', 0.18, 880),
@@ -850,8 +886,19 @@ export function rollGame(k) {
     let track = null, run = null, ti = 0, hintShown = false, mode = 'track'; // mode: track | surprise | daily
     let surpriseLevel = saved.level || 2;
     let spots = [], trail = [], confetti = [], rec = [], recT = 0, trailT = 0;
-    const input = { id: null, ox: 0, oy: 0, x: 0, y: 0 };
     let menuClock = 0;
+    const steer = steering(cv, {
+      way: () => wayById(saved.steer).id,
+      on: () => state === 'play',
+      touched: () => audio(),
+      ball() {
+        const c = run && toCam(run.ball.x, run.ball.y, run.ball.z);
+        if (!c || c[2] < 0.5) return null;
+        const [x, y] = scr(c);
+        return { x, y, r: (R * F) / c[2] };
+      },
+    });
+    onCleanup(() => steer.stop());
 
     function fib(n) {
       const out = [];
@@ -866,22 +913,25 @@ export function rollGame(k) {
     function begin(def) {
       track = buildTrack(def);
       run = newRun(track);
+      run.help = !!saved.help && !pt.on;
+      helped = run.help;
+      stumbles = 0;
       spots = fib(spotCount());
       trail = []; confetti = []; rec = []; recT = 0;
       cam.x = run.ball.x;
       cam.y = run.ball.y - 7.5;
       cam.z = 5 + run.ball.gz;
       state = 'play';
-      for (const n of ['menuScreen', 'winScreen', 'dressScreen']) show($(n), false);
+      for (const n of ['menuScreen', 'winScreen', 'dressScreen', 'steerScreen', 'helpMe']) show($(n), false);
       show(hud, true);
       watchGhosts();
       show($('keys'), !!(def.keys || []).length);
       show($('gems'), !!def.gems);
+      hintEl.textContent = { point: '👉 Put your finger where you want the ball to go', swipe: '👋 Swipe to push the ball along', stick: '👆 Put your finger down and slide it the way you want to roll' }[wayById(saved.steer).id];
       show(hintEl, true);
       hintEl.style.opacity = 1;
       hintShown = true;
-      input.id = null;
-      input.x = input.y = 0;
+      steer.clear();
       updateHud();
     }
     // a little burst of sparkles from the ball (finding a gem or the present)
@@ -895,14 +945,16 @@ export function rollGame(k) {
       }
     }
     let atStart = null; // what had been found before this run (to show what's new, and what it unlocks)
+    let helped = false, stumbles = 0; // was the helper on at any time in this run; falls since the last checkpoint
     function startTrack(i) {
       if (!trackOpen(TRACKS[i])) return;
+      if (!saved.steer) return askSteer(() => startTrack(i)); // the first time: pick how to roll
       ti = i;
       mode = 'track';
       const def = TRACKS[i];
       atStart = { counts: counts(), gems: [...(saved.gems[def.id] || [])], chest: !!saved.chests[def.id] };
       begin(def);
-      if (def.id === 'sunny' && !saved.best.sunny) say('Put your finger down and slide it the way you want to roll!');
+      if (def.id === 'sunny' && !saved.best.sunny) say(wayById(saved.steer).say);
       else if (def.tip && !saved.best[def.id]) say(`${def.name}. ${def.tip}`);
       else say(ghosts.length ? `${def.name}. ${ghostWords()}` : def.name);
     }
@@ -920,8 +972,10 @@ export function rollGame(k) {
     }
     const onEvent = (name) => {
       sfx[name]?.();
+      if (name === 'check') stumbles = 0;
+      if (name === 'fall' && !pt.on && ++stumbles === 3) { show($('helpMe'), true); say('Do you want some help?'); }
       if (RS) {
-        if (name === 'finish') { state = 'won'; input.id = null; input.x = input.y = 0; sfx.win(); }
+        if (name === 'finish') { state = 'won'; steer.clear(); sfx.win(); }
         return RS.event(name, run);
       }
       if (name === 'star' && pt.on) partyStar();
@@ -1025,7 +1079,7 @@ export function rollGame(k) {
         return t < 0.6 ? -2 * (1 - t / 0.6) ** 2 : 0;
       }
       if (p.sw && !isSolid(run, p)) return 'ghost';
-      if (p.blink && blinkLeft(run, p) < 0) return 'ghost';
+      if (p.blink && !run.help && blinkLeft(run, p) < 0) return 'ghost';
       return 0;
     }
     function drawPieceSides(p, z, shake) {
@@ -1046,7 +1100,7 @@ export function rollGame(k) {
       let [c1, c2] = lookOf(p);
       if (ramp) { const k = 1 + Math.max(-0.3, Math.min(0.25, ramp[2] * 0.8)); c1 = shade(c1, k); c2 = shade(c2, k); } // climbs lighter, drops darker
       const clock = run.clock;
-      if (p.blink && blinkLeft(run, p) < 0.7 && Math.floor(clock * 8) % 2) {
+      if (p.blink && !run.help && blinkLeft(run, p) < 0.7 && Math.floor(clock * 8) % 2) {
         poly(pts.map((q) => [q[0], q[1], z]), '#ffffffaa');
         return;
       }
@@ -1107,6 +1161,18 @@ export function rollGame(k) {
           if (inPoly(p.pts, gx, gy)) poly(pts2, '#5a3a1c');
         }
       }
+    }
+    // The helper's edges: a bright line where the ball can't go over. It lights up when the ball touches it.
+    function drawSafeEdges(p) {
+      const n = p.pts.length, lit = run.clock - (run.edgeAt ?? -9) < 0.25;
+      ctx.globalAlpha = lit ? 1 : 0.8;
+      for (const i of p.sides) {
+        const a = wpt(p, p.pts[i]), b = wpt(p, p.pts[(i + 1) % n]), L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = 0.17;
+        const nx = (-(b[1] - a[1]) / L) * w, ny = ((b[0] - a[0]) / L) * w, z = (q) => zOf(p, q[0], q[1]) + 0.02;
+        const za = z(p.pts[i]), zb = z(p.pts[(i + 1) % n]);
+        poly([[a[0], a[1], za], [b[0], b[1], zb], [b[0] + nx, b[1] + ny, zb], [a[0] + nx, a[1] + ny, za]], lit ? '#ffd23f' : '#ffffff');
+      }
+      ctx.globalAlpha = 1;
     }
     // Where a lift is going: a dotted outline at the other end of its trip.
     function drawLiftEnd(p) {
@@ -1437,6 +1503,7 @@ export function rollGame(k) {
           drawPieceTop(p, z, shake, near, far);
         }
       }
+      if (run.help) for (const p of vis) if (!p.spin && zs.get(p)[0] === 0) drawSafeEdges(p);
       for (const q of track.boosts) {
         flat(q.pts, 0.01, def.pad || '#ff8a3d');
         const xs = q.pts.map((v) => v[0]), ys = q.pts.map((v) => v[1]);
@@ -1487,14 +1554,7 @@ export function rollGame(k) {
       if (!b.falling) things.push({ y: b.y, draw: () => drawBall(b.x, b.y, b.z, { shadow: true, pop: b.pop, ...(RS?.driver ? { rider: RS.driver() } : {}) }) });
       things.sort((p, q) => q.y - p.y);
       for (const t of things) t.draw();
-      if (input.id !== null && state === 'play') {
-        ctx.fillStyle = '#ffffff40';
-        ctx.strokeStyle = '#ffffffaa';
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(input.ox, input.oy, DRAG_FULL, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ffffffdd';
-        ctx.beginPath(); ctx.arc(input.ox + input.x * DRAG_FULL, input.oy - input.y * DRAG_FULL, 26, 0, 7); ctx.fill();
-      }
+      if (state === 'play') steer.draw(ctx);
       for (const c of confetti) {
         ctx.save();
         ctx.translate(c.x, c.y);
@@ -1525,45 +1585,71 @@ export function rollGame(k) {
       });
     }
 
-    /* ---------- input: press anywhere and drag ---------- */
-    const local = (e) => {
-      const r = cv.getBoundingClientRect();
-      return [e.clientX - r.left, e.clientY - r.top];
-    };
-    cv.addEventListener('pointerdown', (e) => {
-      if (state !== 'play' || input.id !== null) return;
-      audio();
-      input.id = e.pointerId;
-      [input.ox, input.oy] = local(e);
-      input.x = input.y = 0;
-      try { cv.setPointerCapture(e.pointerId); } catch {}
-    });
-    cv.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== input.id) return;
-      const [px, py] = local(e);
-      let dx = (px - input.ox) / DRAG_FULL, dy = -(py - input.oy) / DRAG_FULL;
-      const m = Math.hypot(dx, dy);
-      if (m > 1) { dx /= m; dy /= m; }
-      if (m < 0.08) dx = dy = 0;
-      input.x = dx;
-      input.y = dy;
-    });
-    const lift = (e) => {
-      if (e.pointerId === input.id) { input.id = null; input.x = input.y = 0; }
-    };
-    cv.addEventListener('pointerup', lift);
-    cv.addEventListener('pointercancel', lift);
-    const keys = new Set();
-    const kd = (e) => { if (e.key.startsWith('Arrow') && state === 'play') { keys.add(e.key); e.preventDefault(); audio(); } };
-    const ku = (e) => { keys.delete(e.key); if (!keys.size && input.id === null) input.x = input.y = 0; };
-    addEventListener('keydown', kd);
-    addEventListener('keyup', ku);
-    onCleanup(() => { removeEventListener('keydown', kd); removeEventListener('keyup', ku); });
-    function keyInput() {
-      if (!keys.size || input.id !== null) return;
-      input.x = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0);
-      input.y = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
+    // A swipe: some speed the way the finger went, and less of what isn't going that way.
+    function pushBall([px, py]) {
+      const b = run.ball, d = Math.hypot(px, py), c = b.air || b.falling ? 0.2 : 1, m = Math.min(d, 2.5) * c;
+      if (d < 0.01) return;
+      const ux = px / d, uy = py / d, along = b.vx * ux + b.vy * uy, keepSide = Math.exp(-m * 0.22);
+      b.vx = along * ux + (b.vx - along * ux) * keepSide + ux * m;
+      b.vy = along * uy + (b.vy - along * uy) * keepSide + uy * m;
+      run.started = true;
     }
+
+    /* ---------- how to roll ---------- */
+    let afterSteer = null; // what to do once they've picked (the first time: start the track they tapped)
+    const SCENE = `<span class="rw-road"></span><span class="rw-ball"></span><span class="rw-ring"></span><span class="rw-hand">👆</span>`;
+    function renderSteer() {
+      const w = wayById(saved.steer).id;
+      $('ways').innerHTML = WAYS.map((q) => `<button class="roll-way" data-way="${q.id}" aria-pressed="${q.id === w}"><span class="rw-scene rw-${q.id}">${SCENE}</span><b>${q.name}</b><small>${q.about}</small></button>`).join('');
+      $('help').setAttribute('aria-pressed', !!saved.help);
+      $('help').innerHTML = `<span class="rh-em">🛟</span><span><b>Helper</b><small>The ball can't fall off the edge</small></span><span class="rh-switch"><i></i></span>`;
+      $('steerDone').textContent = afterSteer ? "▶ Let's roll!" : 'Done ✓';
+    }
+    function askSteer(then) {
+      afterSteer = then || null;
+      const first = !saved.steer;
+      renderSteer();
+      show($('menuScreen'), false);
+      show($('steerScreen'), true);
+      if (first) say('How do you want to roll? Point, swipe, or stick?');
+    }
+    $('steer').onclick = () => { audio(); askSteer(); };
+    $('ways').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-way]');
+      if (!b) return;
+      audio();
+      saved.steer = b.dataset.way;
+      keep();
+      sfx.click();
+      renderSteer();
+      say(wayById(saved.steer).say);
+    });
+    $('help').onclick = () => {
+      audio();
+      saved.help = !saved.help;
+      keep();
+      sfx.click();
+      renderSteer();
+      say(saved.help ? "Helper on! The ball can't fall off." : 'Helper off. Watch the edges!');
+    };
+    $('steerDone').onclick = () => {
+      saved.steer ||= WAYS[0].id;
+      keep();
+      backup();
+      show($('steerScreen'), false);
+      const then = afterSteer;
+      afterSteer = null;
+      if (then) return then();
+      renderMenu();
+      show($('menuScreen'), true);
+    };
+    $('helpMe').onclick = () => {
+      audio();
+      run.help = helped = true;
+      show($('helpMe'), false);
+      sfx.key();
+      say("Helper on! You can't fall off now.");
+    };
 
     /* ---------- screens ---------- */
     const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -1578,7 +1664,7 @@ export function rollGame(k) {
     const need = (it) => `${BY[it.by]}${it.need}`;
     // The big Play button: the next track they haven't finished, starting from the world they were last in.
     function upNext() {
-      const todo = (list) => list.find((i) => trackOpen(TRACKS[i]) && saved.best[TRACKS[i].id] == null);
+      const todo = (list) => list.find((i) => trackOpen(TRACKS[i]) && saved.best[TRACKS[i].id] == null && !saved.done[TRACKS[i].id]);
       const all = TRACKS.map((_, i) => i), here = all.filter((i) => TRACKS[i].world === (world || 1));
       return todo(here) ?? todo(all) ?? here[0];
     }
@@ -1590,6 +1676,8 @@ export function rollGame(k) {
       const tr = TRAILS.find((s) => s.id && s.id === saved.trail);
       const bg = saved.ball.startsWith('#') ? saved.ball : STYLES.find((s) => s.id === saved.ball)?.bg || COLORS[0];
       $('mine').innerHTML = `<span class="roll-mine-ball" style="background:${bg}">${hat ? `<i>${hat.em}</i>` : ''}</span><span><b>🎨 My Ball</b><small>${[tr?.em, sk?.em].filter(Boolean).join(' ') || 'Balls, hats, trails & skies'}</small></span>`;
+      const way = wayById(saved.steer);
+      $('steer').innerHTML = `<span class="roll-way-em">${way.em}</span><span><b>🎮 ${way.name}</b><small>${saved.help ? '🛟 Helper is on' : 'How to roll'}</small></span>`;
       $('worlds').innerHTML = WORLDS.map((w) => {
         const list = TRACKS.filter((t) => t.world === w.n && !t.bonus), got = list.reduce((n, t) => n + medalFor(t, saved.best[t.id]), 0);
         const gems = list.reduce((n, t) => n + (t.gems?.length || 0), 0);
@@ -1611,7 +1699,7 @@ export function rollGame(k) {
           <div class="roll-row"><button class="roll-big" data-go="1">🎲 Surprise me!</button></div>
           <p class="roll-sub roll-note">Finish surprise tracks to unlock new skies.</p>`;
       } else {
-        const timeBit = (t) => (saved.best[t.id] ? `<span class="roll-medal">${saved.allStars[t.id] ? '⭐' : ''}${MEDAL[medalFor(t, saved.best[t.id])]}</span>${fmt(saved.best[t.id])}` : '');
+        const timeBit = (t) => (!saved.best[t.id] && saved.done[t.id] ? '<span class="roll-medal">🛟</span>✓' : saved.best[t.id] ? `<span class="roll-medal">${saved.allStars[t.id] ? '⭐' : ''}${MEDAL[medalFor(t, saved.best[t.id])]}</span>${fmt(saved.best[t.id])}` : '');
         // tracks with gems lead with what's been found: 💎💎💎 and 🎁 (faded until found), the time below
         const finds = (t) => `<span class="roll-finds">${t.gems.map((_, g) => `<i class="${(saved.gems[t.id] || []).includes(g) ? '' : 'roll-dim'}">💎</i>`).join('')}${t.chest ? `<i class="${saved.chests[t.id] ? '' : 'roll-dim'}">🎁</i>` : ''}</span>`;
         $('tracks').innerHTML = `<div class="roll-tracks">${TRACKS.map((t, i) => {
@@ -1703,7 +1791,7 @@ export function rollGame(k) {
     });
     function toMenu() {
       state = 'menu';
-      for (const n of ['winScreen', 'dressScreen']) show($(n), false);
+      for (const n of ['winScreen', 'dressScreen', 'helpMe']) show($(n), false);
       show(hud, false); show(hintEl, false);
       world = mode === 'track' ? track?.def.world || world : 0;
       renderMenu();
@@ -1751,14 +1839,17 @@ export function rollGame(k) {
     }
     function win() {
       state = 'won';
-      input.id = null;
-      input.x = input.y = 0;
+      steer.clear();
       const def = track.def, time = Math.round(run.time * 10) / 10;
       const n = run.got.filter(Boolean).length, all = n === run.got.length;
       const before = mode === 'track' && atStart ? atStart.counts : counts();
       if (mode !== 'party') k.won?.();
       let medal = 0, isBest = false, old = null, newBadge = false, words = '';
-      if (mode === 'track') {
+      if (mode === 'track' && helped) {
+        saved.done[def.id] = 1;
+        if (all && !saved.allStars[def.id]) { saved.allStars[def.id] = true; newBadge = true; }
+      } else if (mode === 'track') {
+        saved.done[def.id] = 1;
         old = saved.best[def.id];
         isBest = old == null || time < old;
         if (isBest) {
@@ -1773,7 +1864,7 @@ export function rollGame(k) {
         words = ['', 'Bronze medal!', 'Silver medal!', 'Gold medal!'][medal];
       } else if (mode !== 'party') {
         saved.dice++;
-        if (mode === 'daily') {
+        if (mode === 'daily' && !helped) {
           const today = dayKey();
           old = saved.daily?.date === today ? saved.daily.best : null;
           isBest = old == null || time < old;
@@ -1790,7 +1881,7 @@ export function rollGame(k) {
       backup();
       // The record board: where this run puts you, and whose time you just beat.
       let boardHTML = '', beatWords = '';
-      if (mode === 'track' || mode === 'daily') {
+      if (!helped && (mode === 'track' || mode === 'daily')) {
         const id = mode === 'daily' ? 'daily' : def.id;
         const rows = board(id);
         const beat = rows.filter((r) => r.p.id !== kid.id && time < r.t && (old == null || old >= r.t)).map((r) => r.p.name);
@@ -1808,21 +1899,24 @@ export function rollGame(k) {
       for (let i = 0; i < 120; i++)
         confetti.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.5, vx: (Math.random() - 0.5) * 80, vy: 120 + Math.random() * 160, a: Math.random() * 6, va: (Math.random() - 0.5) * 8, col: cols[i % 6] });
       if (pt.on) return partyFinish(time, n, unlocked, isBest && old != null);
-      $('winTime').textContent = `${mode === 'track' ? MEDAL[medal] : mode === 'daily' ? '📅' : '🎲'} ${fmt(time)}`;
+      show($('helpMe'), false);
+      $('winTime').textContent = helped ? '🛟 You did it!' : `${mode === 'track' ? MEDAL[medal] : mode === 'daily' ? '📅' : '🎲'} ${fmt(time)}`;
       $('winStars').textContent = `⭐ ${n} of ${run.got.length} stars`;
       const finds = mode === 'track' && def.gems ? foundWords(def) : null;
       if (finds) {
         // what she found comes first; the time and medal sit underneath
         $('winTime').innerHTML = finds.html;
-        $('winStars').innerHTML = `⭐ ${n} of ${run.got.length} stars · ⏱ ${fmt(time)} ${MEDAL[medal]}`;
+        $('winStars').innerHTML = `⭐ ${n} of ${run.got.length} stars · ${helped ? '🛟' : `⏱ ${fmt(time)} ${MEDAL[medal]}`}`;
         $('winTargets').innerHTML = finds.hint;
+      } else if (mode === 'track' && helped) {
+        $('winTargets').innerHTML = '<div>Switch the helper off to go for a medal</div>' + (newBadge ? '<div class="roll-unlock">⭐ Star badge! You got every star.</div>' : '');
       } else if (mode === 'track') {
         $('winTargets').innerHTML = (medal === 3 ? 'Gold medal! 🌟' : `Next medal: ${medal === 2 ? '🥇' : '🥈'} under ${fmt(def.medals[medal === 2 ? 0 : 1])}`) +
           (newBadge ? '<div class="roll-unlock">⭐ Star badge! You got every star.</div>' : saved.allStars[def.id] ? '' : '<div>Get every ⭐ for a star badge</div>');
       } else {
         $('winTargets').textContent = mode === 'daily' ? "Today's track" : surpriseDef.name;
       }
-      $('winBest').innerHTML = isBest && old != null ? '<span class="roll-newbest">🏆 New best time!</span>' : old != null ? `<span class="roll-sub">Best: ${fmt(mode === 'daily' ? saved.daily.best : saved.best[def.id])}</span>` : '';
+      $('winBest').innerHTML = isBest && old != null ? '<span class="roll-newbest">🏆 New best time!</span>' : old != null && !helped ? `<span class="roll-sub">Best: ${fmt(mode === 'daily' ? saved.daily.best : saved.best[def.id])}</span>` : '';
       $('winBest').innerHTML += boardHTML;
       $('winUnlock').innerHTML = unlocked.map((s) => `<div class="roll-unlock">🎁 New unlocked: ${s.em} ${s.name}!</div>`).join('');
       $('next').textContent = mode === 'track' ? (ti === TRACKS.length - 1 ? 'First track ➜' : 'Next track ➜') : '🎲 New track';
@@ -2175,13 +2269,16 @@ export function rollGame(k) {
       last = now;
       menuClock += dt;
       if (run && (state === 'play' || state === 'won' || state === 'watch')) {
-        keyInput();
+        const go = steer.read();
         RS?.tick(run);
+        run.free = !!go.free;
+        run.brake = !!go.brake;
+        if (go.push && state === 'play') pushBall(go.push);
         for (let i = 0; i < 3; i++) {
-          stepRun(run, input.x, input.y, dt / 3, onEvent);
+          stepRun(run, go.x, go.y, dt / 3, onEvent);
           rotateSpots(run.ball.mx, run.ball.my);
         }
-        if (input.x || input.y) { if (hintShown) { hintShown = false; hintEl.style.opacity = 0; } }
+        if (go.x || go.y || go.push) { if (hintShown) { hintShown = false; hintEl.style.opacity = 0; } }
         // record this run, for racing it next time
         if (run.started && state === 'play') {
           recT += dt;
