@@ -43,8 +43,8 @@ const solvedIn = (p, pack) => Object.keys(p.done).filter((id) => id.startsWith(`
 const packOpen = (p, pack) => pack === 0 || solvedIn(p, pack - 1) >= PACK_OPENS;
 const levelOpen = (p, pack, level) => packOpen(p, pack) && level < solvedIn(p, pack) + SKIP_AHEAD;
 export function nextLevel(p, packs, pack, level) {
-  if (level + 1 < PER_PACK && levelOpen(p, pack, level + 1)) return [pack, level + 1];
-  for (let q = pack; q < packs.length; q++) for (let l = 0; l < PER_PACK; l++) if (!p.done[`${q}-${l}`] && levelOpen(p, q, l)) return [q, l];
+  if (level + 1 < PER_PACK && (packs[pack].open || levelOpen(p, pack, level + 1))) return [pack, level + 1];
+  for (let q = pack; q < packs.length; q++) for (let l = 0; l < PER_PACK; l++) if (!p.done[`${q}-${l}`] && (packs[q].open || levelOpen(p, q, l))) return [q, l];
   return null;
 }
 
@@ -52,14 +52,15 @@ export function pickerHTML(esc, packs, p, intro) {
   return `<p class="dg-say">${intro}</p>
     <div class="pz-packs">${packs
       .map((pk, i) => {
-        const open = packOpen(p, i);
+        const open = pk.open || packOpen(p, i); // open: true on a pack means nothing in it is ever locked
+        const can = (l) => pk.open || levelOpen(p, i, l);
         return `<section class="pz-pack${open ? '' : ' locked'}">
           <h2 class="fun-h">${pk.em} ${esc(pk.name)} <small>${pk.n}×${pk.n} · ${solvedIn(p, i)}/${PER_PACK}</small></h2>
           ${
             open
               ? `<div class="pz-levels">${Array.from({ length: PER_PACK }, (_, l) => {
                   const d = p.done[`${i}-${l}`];
-                  return `<button class="pz-lv${d ? ' done' : ''}" data-lv="${i}-${l}" ${levelOpen(p, i, l) ? '' : 'disabled'}>${l + 1}<small>${d === 'star' ? '⭐' : d ? '✅' : levelOpen(p, i, l) ? '' : '🔒'}</small></button>`;
+                  return `<button class="pz-lv${d ? ' done' : ''}" data-lv="${i}-${l}" ${can(l) ? '' : 'disabled'}>${l + 1}<small>${d === 'star' ? '⭐' : d ? '✅' : can(l) ? '' : '🔒'}</small></button>`;
                 }).join('')}</div>`
               : `<p class="pz-lock">🔒 Solve ${PACK_OPENS} in ${esc(packs[i - 1].name)} to open these!</p>`
           }
