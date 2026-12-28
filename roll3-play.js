@@ -6,11 +6,13 @@
  *   canPlay3()                               can this device draw it?
  *   const st = new Stage(box, { audio, calm })   puts its canvas at the back of the box; throws if it can't
  *   st.start(def, { ball, trail, help })     builds a level, ball at the start; gives the run
- *   st.preview(def)                          flies along a level (behind the menu)
+ *   st.preview(def, { from, to, part })      flies along a level (behind the menu), or round and round one piece of it;
+ *                                            part: how much of the height the picture gets (the road maker is below it)
  *   st.move(dt, go, ev)                      steers and rolls; ev(name, data) hears what happens
  *   st.draw(dt, { ghosts })                  one picture
  *   st.over(ctx, w, h, { ... })              what goes on top: the hat, names, how far along, coins flying to the purse
  *   st.finger()                              where the ball is on the screen: { x, y, r }
+ *   st.fade                                  0 to 1: how white the picture is (between two worlds)
  *   st.stop()                                lets go of everything
  */
 import { Draw, Camera } from './roll3-draw.js';
@@ -59,6 +61,7 @@ export class Stage {
     this.cv.className = 'roll3-canvas';
     this.cv.setAttribute('aria-hidden', 'true');
     this.host.prepend(this.cv);
+    this.fill(this.part || 1);
     try { this.d = new Draw(this.cv); } catch (e) { this.cv.remove(); throw e; }
   }
   /** The iPad took the drawing away (it does that to apps in the background): start again with a new canvas. */
@@ -85,6 +88,7 @@ export class Stage {
     this.flakes = null;
   }
   start(def, { ball = '#ff6b4a', trail = '', help = false } = {}) {
+    this.fill(1);
     this.load(def);
     this.wear(ball);
     this.trail = ball === 'fire' && !trail ? 'fire' : trail;
@@ -104,17 +108,26 @@ export class Stage {
     this.look();
     return run;
   }
+  /** Out of the rainbow ring and straight into this level: already rolling. */
+  dash(v = 9) {
+    const run = this.run, b = run.ball, f = this.track.main.at(run.s);
+    Object.assign(b, { x: f.x + f.nx * R, y: f.y + f.ny * R, z: f.z + f.nz * R, vx: f.tx * v, vy: f.ty * v, vz: f.tz * v });
+    run.started = true;
+    this.cam.pull = 0;
+  }
   /** Behind the menu: glides along the level by itself. */
-  preview(def) {
+  preview(def, { from = 5, to = 0, part = 1 } = {}) {
     this.load(def);
     this.run = newRun(this.track);
-    this.fly = { s: 5 };
+    this.fly = { s: from, from, to: to || this.track.finish, near: part < 1 };
+    this.fill(part);
     this.wipe = 0;
     this.bits.length = this.pieces.length = this.coins2d.length = 0;
     this.cam.snap();
     this.snd.hush();
   }
-  size() { return [this.host.clientWidth || innerWidth, this.host.clientHeight || innerHeight]; }
+  size() { return [this.host.clientWidth || innerWidth, Math.round((this.host.clientHeight || innerHeight) * (this.part || 1))]; }
+  fill(part) { this.part = part; this.cv.style.height = part < 1 ? `${part * 100}%` : ''; }
   /** Turns the ball so its picture faces you. */
   face() { const f = this.track.main.at(this.run.s); this.M = [f.rx, f.ry, f.rz, f.tx, f.ty, f.tz, f.nx, f.ny, f.nz]; }
 
@@ -378,15 +391,19 @@ export class Stage {
     if (this.d.lost) { this.revive(); if (this.d.lost) return false; }
     const cam = this.cam, soft = this.calm;
     if (this.fly) { // behind the menu: half as often, and not so sharp
-      this.skip = !this.skip;
+      const F = this.fly, v = F.near ? 7.5 : 4.5;
+      this.skip = !F.near && !this.skip;
       this.held = (this.held || 0) + dt;
       if (this.skip) return true;
       dt = Math.min(0.1, this.held); this.held = 0;
-      const L = this.track.main, f = L.at((this.fly.s = this.fly.s + dt * 4.5 > this.track.finish ? 5 : this.fly.s + dt * 4.5)), b = run.ball, m = f.seg.surf === 'magnet';
-      run.clock += dt; run.s = this.fly.s; run.i = L.index(run.s); run.seg = f.seg; run.x = 0; run.road = 0;
-      Object.assign(b, { x: f.x + f.nx * R, y: f.y + f.ny * R, z: f.z + f.nz * R, vx: f.tx * 4.5, vy: f.ty * 4.5, vz: f.tz * 4.5, on: true });
+      F.s += dt * v;
+      const back = F.s > F.to;
+      if (back) F.s = F.from;
+      const L = this.track.main, f = L.at(F.s), b = run.ball, m = f.seg.surf === 'magnet';
+      run.clock += dt; run.s = F.s; run.i = L.index(run.s); run.seg = f.seg; run.x = 0; run.road = 0;
+      Object.assign(b, { x: f.x + f.nx * R, y: f.y + f.ny * R, z: f.z + f.nz * R, vx: f.tx * v, vy: f.ty * v, vz: f.tz * v, on: true });
       run.dir = [f.tx, f.ty, f.tz]; run.up = m ? [f.nx, f.ny, f.nz] : [0, 0, 1];
-      if (this.fly.s === 5) cam.snap();
+      if (back) cam.snap();
     } else {
       this.follow(dt * (this.slow > 0 ? 0.4 : 1));
       this.drift(dt * (this.slow > 0 ? 0.4 : 1));
@@ -396,7 +413,7 @@ export class Stage {
     // the ball drops out of the picture: stay, and watch it go
     if (run.wait > 0) { const b = [run.ball.x, run.ball.y, run.ball.z], k = 1 - Math.exp(-5 * dt); for (let i = 0; i < 3; i++) cam.look[i] += (b[i] - cam.look[i]) * k; this.wipe = smooth((0.3 - run.wait) / 0.26); } else { cam.follow(run, dt, W, H, soft); this.wipe = Math.max(0, this.wipe - dt * 3.4); }
     // how sharp: less so when this iPad can't keep up
-    const k = Math.min(window.devicePixelRatio || 1, this.fly ? 1 : SHARP[this.sharp]);
+    const k = Math.min(window.devicePixelRatio || 1, this.fly && !this.fly.near ? 1 : SHARP[this.sharp]);
     this.d.resize(W, H, k);
     this.look();
     this.flat = Math.max(0, this.flat - dt * 3.2);
@@ -438,7 +455,8 @@ export class Stage {
       const [x, y, w] = this.spot(b.x, b.y, b.z), [x2, y2] = this.spot(b.x + u[0] * R, b.y + u[1] * R, b.z + u[2] * R), r = this.d.scale(w) * R;
       if (w > 0.5) o.top(x + (x2 - x) * 0.86, y + (y2 - y) * 0.86, r, Math.atan2(x2 - x, y - y2));
     }
-    if (this.wipe > 0.01) { ctx.globalAlpha = Math.min(1, this.wipe); ctx.fillStyle = this.track.theme.cloud || '#8d7fe0'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+    const wipe = Math.max(this.wipe, this.fade || 0);
+    if (wipe > 0.01) { ctx.globalAlpha = Math.min(1, wipe); ctx.fillStyle = this.fade ? '#ffffff' : this.track.theme.cloud || '#8d7fe0'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     this.hint(ctx, W, H, o.way);
     // coins on their way to the purse
     const T = o.purse || { x: W / 2, y: 30 };

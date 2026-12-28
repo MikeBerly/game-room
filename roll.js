@@ -33,6 +33,8 @@ import { getAudio } from './sound.js';
 import { WAYS, wayById, steering } from './roll-steer.js';
 import { TRACKS, WORLDS, TOGETHER_TRACKS, rect, surprise, dailyTrack, dayKey, LEVELS, SWITCH_COLORS } from './roll-tracks.js';
 import { LEVELS3, WORLDS3 } from './roll3-levels.js';
+import { foreverRoad } from './roll3-pieces.js';
+import { Maker, newRoad, madeRoad, card, LOOKS } from './roll3-maker.js';
 import { COIN_BALLS, coinBall, ballPic, ballTint } from './roll3-balls.js';
 import { Stage, canPlay3 } from './roll3-play.js';
 export { TRACKS, WORLDS, surprise, dailyTrack };
@@ -513,7 +515,10 @@ export function rollGame(k) {
     // { best: {trackId: seconds}, ghost: {trackId: [x,y,z,...]}, allStars: {trackId: true}, dice: n,
     //   daily: {date, best}, ball, hat, trail, sky, world, level, ghostOn, picked,
     //   steer: how the finger rolls the ball, help: the helper is on, done: {trackId: 1} finished, maybe with the helper,
-    //   coins: every coin ever found (3D worlds), bought: [coin balls]; what's left to spend is coins less their prices }
+    //   coins: every coin ever found (3D worlds), bought: [coin balls]; what's left to spend is coins less their prices,
+    //   roads: [{ id, name, theme, mood, k, pile, list, at }] the ones they built ({ id, at, gone: true } once thrown away),
+    //   made: { [level id]: seconds } best times on built roads that are shared,
+    //   far: { date, d, n, s, all } the Forever Road: today's furthest (d), which stretch and where on it, and the best ever }
     const saved = load();
     saved.best = saved.best || {};
     saved.ghost = saved.ghost || {};
@@ -524,6 +529,8 @@ export function rollGame(k) {
     saved.done = saved.done || {};
     saved.coins = saved.coins || 0;
     saved.bought = saved.bought || [];
+    saved.roads = saved.roads || [];
+    saved.made = saved.made || {};
     // an iPad already in use keeps its own choices (only a fresh iPad takes them from the backup)
     if (saved.picked == null) saved.picked = !!saved.ball || Object.keys(saved.best).length > 0;
     const OLD_ORDER = ['sunny', 'zigzag', 'islands']; // best times were saved by position before there were more tracks
@@ -536,7 +543,8 @@ export function rollGame(k) {
         try { saved.ghost = {}; localStorage.setItem(KEY, JSON.stringify(saved)); } catch {}
       }
     };
-    const worldOf3 = (def) => WORLDS3.find((w) => w.n === def.world);
+    const FAR = { n: 17, em: '🌈', name: 'Forever Road' }, MINE = { n: 18, em: '🛠️', name: 'My Roads' }; // (they have their own tabs among the worlds)
+    const worldOf3 = (def) => [...WORLDS3, FAR, MINE].find((w) => w.n === def.world);
     // In Dino Valley getting to the end is gold: nobody is timed there.
     const medalOf = (t) => (t.d3 && worldOf3(t).safe ? (saved.done[t.id] ? 3 : 0) : medalFor(t, saved.best[t.id]));
     const EVERY = [...TRACKS, ...LEVELS3];
@@ -565,7 +573,7 @@ export function rollGame(k) {
     const BK = `roll-${kid.id}`;
     let heard = false, pending = false;
     const pack = () => ({
-      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests, done: saved.done, coins: saved.coins, bought: saved.bought,
+      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests, done: saved.done, coins: saved.coins, bought: saved.bought, far: saved.far || null, roads: saved.roads, made: saved.made,
       picks: { ball: saved.ball, hat: saved.hat, trail: saved.trail, sky: saved.sky, steer: saved.steer || '', help: !!saved.help }, at: Date.now(),
     });
     function absorb(rec) {
@@ -584,6 +592,18 @@ export function rollGame(k) {
       for (const id of Array.isArray(rec.bought) ? rec.bought : []) if (coinBall(id) && !saved.bought.includes(id)) { saved.bought.push(id); changed = true; }
       const d = rec.daily;
       if (d?.date && (!saved.daily || d.date > saved.daily.date || (d.date === saved.daily.date && d.best < saved.daily.best))) { saved.daily = d; changed = true; }
+      for (const q of Array.isArray(rec.roads) ? rec.roads : []) { // of each road, the newest version
+        const i = saved.roads.findIndex((o) => o.id === q.id);
+        if (i >= 0 && saved.roads[i].at >= q.at) continue;
+        if (i >= 0) saved.roads[i] = q; else saved.roads.push(q);
+        changed = true;
+      }
+      for (const [id, t] of Object.entries(rec.made || {})) if (!(saved.made[id] <= t)) { saved.made[id] = t; changed = true; }
+      const f = rec.far, mineF = saved.far;
+      if (f?.date) {
+        const later = !mineF || f.date > mineF.date || (f.date === mineF.date && f.d > mineF.d), all = Math.max(f.all || 0, mineF?.all || 0);
+        if (later || all > (mineF.all || 0)) { saved.far = { ...(later ? f : mineF), all }; changed = true; }
+      }
       if (rec.picks && !saved.picked) {
         // a fresh iPad: bring back the ball they had picked
         Object.assign(saved, { ball: rec.picks.ball || saved.ball, hat: rec.picks.hat || '', trail: rec.picks.trail || '', sky: rec.picks.sky || '' });
@@ -600,6 +620,8 @@ export function rollGame(k) {
       for (const id of Object.keys(saved.done)) if (!rec.done?.[id]) missing = true;
       if (saved.coins > (rec.coins || 0) || saved.bought.some((id) => !(rec.bought || []).includes(id))) missing = true;
       if (saved.daily && (saved.daily.date !== d?.date || saved.daily.best !== d?.best)) missing = true;
+      if (saved.roads.some((q) => !((rec.roads || []).find((o) => o.id === q.id)?.at >= q.at)) || Object.entries(saved.made).some(([id, t]) => !(rec.made?.[id] <= t))) missing = true;
+      if (saved.far && (saved.far.date !== f?.date || saved.far.d !== f.d || saved.far.all !== f.all)) missing = true;
       return { changed, missing };
     }
     function backup() {
@@ -621,12 +643,21 @@ export function rollGame(k) {
     if (live?.shared && !RS) {
       for (const o of others(kid)) {
         const stop = live.watch(`roll-${o.id}`, (rec) => {
-          sibs[o.id] = { name: o.name, daily: rec?.daily, best: rec?.best || {} };
+          sibs[o.id] = { name: o.name, daily: rec?.daily, best: rec?.best || {}, far: rec?.far };
           if (state === 'menu') renderMenu();
         }, () => {});
         onCleanup(() => stop?.());
       }
     }
+    // Built roads that are shared: `rollroads` { [road id]: { by, name, theme, mood, k, pile, list, at } }
+    let shelf3 = {};
+    if (live?.shared && can3) {
+      const stop = live.watch('rollroads', (rec) => { shelf3 = rec || {}; if (state === 'menu' && world === MINE.n) renderMenu(); }, () => {});
+      onCleanup(() => stop?.());
+    }
+    const onShelf = (id) => Object.values(shelf3).some((r) => r?.list?.length && madeRoad(r).id === id);
+    const theirRoads = () => Object.entries(shelf3).filter(([, r]) => r?.list?.length && r.by !== kid.id && personOf(r.by)).map(([id, r]) => ({ ...r, id })).sort((x, y) => y.at - x.at).slice(0, 12);
+    const myRoads = () => saved.roads.filter((r) => !r.gone && r.list?.length).sort((x, y) => y.at - x.at);
     // Everyone's best time on a track (or 'daily': today's track), fastest first: [{ p, t }]
     function board(id) {
       const today = dayKey();
@@ -653,7 +684,7 @@ export function rollGame(k) {
     // sets a new best time, and watched only while that track is open.
     if (saved.ghostPick == null) saved.ghostPick = saved.ghostOn === false ? 'off' : 'all';
     let shared = {}, sharedKey = null, stopShared = null, ghosts = [];
-    const ghostKey = () => (pt.on ? null : mode === 'track' || (mode === 'd3' && !worldOf3(track.def).safe) ? track?.def.id : mode === 'daily' ? `day-${dayKey()}` : null);
+    const ghostKey = () => (pt.on ? null : mode === 'track' || (mode === 'd3' && !worldOf3(track.def).safe && (!track.def.made || onShelf(track.def.id))) ? track?.def.id : mode === 'daily' ? `day-${dayKey()}` : null);
     const personOf = (id) => [kid, ...others(kid)].find((x) => x.id === id);
     // Every ghost there is on this track, fastest first: [{ id, t, g, p, ball, hat }]
     function ghostsHere() {
@@ -661,7 +692,7 @@ export function rollGame(k) {
       if (!key) return [];
       const list = [];
       const own = saved.ghost[key];
-      const ownT = mode === 'daily' ? (saved.daily?.date === dayKey() ? saved.daily.best : null) : saved.best[key];
+      const ownT = mode === 'daily' ? (saved.daily?.date === dayKey() ? saved.daily.best : null) : saved.best[key] ?? saved.made[key];
       if (own?.length > 5) list.push({ id: kid.id, t: ownT, g: own, p: kid });
       for (const [id, v] of Object.entries(shared)) {
         if (id === kid.id && list.length) continue;
@@ -1052,53 +1083,249 @@ export function rollGame(k) {
       st?.hush();
       if (track?.d3) { track = buildTrack(TRACKS.find((t) => t.world === world) || TRACKS[0]); run = newRun(track); mode = 'track'; } // (behind the menu)
     }
+    const SAMPLE = { theme: 'dream', mood: '', k: 0.5, pile: 'pyramid', list: ['loop<', 'spinner', 'wiggle', 'jump'] };
     /** Behind the menu: glides along the level they'd play next. */
     function peek() {
       if (world < 11) return use3(false);
       if (!stage()) return renderMenu();
-      const def = LEVELS3[upNext3()];
-      if (!st.fly || st.def !== def) st.preview(def);
+      const id = world === FAR.n ? `forever-${dayKey()}-0` : world === MINE.n ? 'mine' : LEVELS3[upNext3()].id;
+      if (!st.fly || st.fly.near || id === 'mine' || st.def?.id !== id) st.preview(world === FAR.n ? foreverRoad(dayKey(), 0) : world === MINE.n ? madeRoad(myRoads()[0] || SAMPLE) : LEVELS3[upNext3()]);
       use3(true);
     }
     const coins3 = () => (run && track?.d3 ? run.nCoins + (run.bonus || 0) + run.smashed : 0);
     /** The coins from this run go in the purse, even if the level isn't finished. */
     function bank() {
+      keepFar();
       const n = coins3() - banked;
       if (n > 0) { saved.coins += n; banked += n; keep(); }
     }
     function start3(i) {
       if (!saved.steer) return askSteer(() => start3(i)); // the first time: pick how to roll
       if (!stage()) return toMenu();
-      bank();
-      clearTimeout(peekT);
       const def = LEVELS3[i], safe = !!worldOf3(def).safe;
       l3 = i;
-      mode = 'd3';
       atStart = { counts: counts(), gems: [...(saved.gems[def.id] || [])], done: !!saved.done[def.id] };
-      track = { def, d3: true };
-      run = st.start(def, { ball: saved.ball, trail: saved.trail, help: !!saved.help || safe });
-      banked = 0;
+      begin3('d3', def, !!saved.help || safe);
       helped = !!saved.help && !safe;
+      show($('time'), !safe);
+      showHint();
+      steer.clear();
+      if (def.tip && !saved.done[def.id]) say(`${def.name}. ${def.tip}`);
+      else say(ghosts.length && !safe ? `${def.name}. ${ghostWords()}` : def.name);
+    }
+    /** Everything ready to roll on this level. */
+    function begin3(m, def, help) {
+      bank();
+      clearTimeout(peekT);
+      mode = m;
+      track = { def, d3: true };
+      run = st.start(def, { ball: saved.ball, trail: saved.trail, help });
+      banked = 0;
       stumbles = 0; wonFor = hitFor = 0; won3 = false; purseAt = null;
       trail = []; confetti = []; rec = []; recT = 0;
       state = 'play';
       use3(true);
       for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'steerScreen', 'helpMe', 'ask3', 'keys']) show($(n), false);
       show(hud, true);
-      show($('time'), !safe);
+      show($('time'), true);
       show($('gems'), true);
-      const T = st.track;
-      $('way3').innerHTML = `<i></i>${T.checks.slice(1).map((c) => `<u style="left:${((c.s / T.finish) * 100).toFixed(1)}%"></u>`).join('')}<b>🏁</b>`;
+      const T = st.track, at = (q) => ((q / T.finish) * 100).toFixed(1);
+      $('way3').innerHTML = `<i></i>${T.checks.slice(1).map((c) => `<u style="left:${at(c.s)}%"></u>`).join('')}${T.things.filter((t) => t.kind === 'flag').map((t) => `<em style="left:${at(t.s)}%">${esc(personOf(t.o.id)?.avatar || '🚩')}</em>`).join('')}<b>${m === 'forever' ? '🌈' : '🏁'}</b>`;
       show($('way3'), true);
       watchGhosts();
+      updateHud();
+    }
+
+    /* ---------- roads they build themselves (roll3-maker.js) ---------- */
+    let maker = null, built = null; // built: { road, mine } the one they're rolling on
+    function openMaker(road) {
+      if (!stage()) return toMenu();
+      bank();
+      clearTimeout(peekT);
+      state = 'making';
+      for (const n of ['menuScreen', 'win3Screen', 'helpMe', 'ask3']) show($(n), false);
+      show(hud, false); show(hintEl, false);
+      use3(true);
+      maker ||= new Maker(root, {
+        stage: () => st, say, esc, canShare: !!live?.shared,
+        save(r) { saved.roads = [...saved.roads.filter((o) => o.id !== r.id), { ...r }]; keep(); },
+        ride: (r) => rideRoad(r, true),
+        share(r, on) {
+          const { id, name, theme, mood, k: hard, pile, list } = r;
+          live.update('rollroads', { [id]: on ? { by: kid.id, name, theme, mood, k: hard, pile, list, at: Date.now() } : null }).catch(() => {});
+          say(on ? `${name} is on the shelf for everyone!` : 'Taken off the shelf.');
+        },
+        bin(r) {
+          saved.roads = [...saved.roads.filter((o) => o.id !== r.id), { id: r.id, at: Date.now(), gone: true }];
+          keep();
+          if (shelf3[r.id]?.by === kid.id) live.update('rollroads', { [r.id]: null }).catch(() => {});
+          roadsMenu();
+        },
+        done: roadsMenu,
+      });
+      maker.open(road, { shared: shelf3[road.id]?.by === kid.id && madeRoad(shelf3[road.id]).id === madeRoad(road).id });
+    }
+    function roadsMenu() {
+      backup();
+      state = 'menu';
+      world = saved.world = MINE.n;
+      keep();
+      renderMenu();
+      show($('menuScreen'), true);
+      peek();
+    }
+    function buildNew() {
+      const list = myRoads();
+      if (list.length >= 12) return say('You have 12 roads! Throw one away to build a new one.');
+      const r = newRoad('');
+      buildName(r);
+      openMaker(r);
+    }
+    function rideRoad(road, mine) {
+      if (!saved.steer) return askSteer(() => rideRoad(road, mine));
+      if (!stage()) return toMenu();
+      maker?.hide();
+      if (mine) backup();
+      built = { road, mine };
+      const def = madeRoad(road);
+      def.world = MINE.n;
+      atStart = null;
+      begin3('d3', def, !!saved.help);
+      helped = !!saved.help;
+      show($('gems'), false);
       showHint();
       steer.clear();
-      updateHud();
-      if (def.tip && !saved.done[def.id]) say(`${def.name}. ${def.tip}`);
-      else say(ghosts.length && !safe ? `${def.name}. ${ghostWords()}` : def.name);
+      say(`${mine ? road.name : `${road.name}, by ${personOf(road.by)?.name || 'a friend'}`}! ${ghosts.length ? ghostWords() : 'Here we go!'}`);
     }
+    function winMade() {
+      const { road, mine } = built, time = Math.round(run.time * 10) / 10, total = coins3(), key = ghostKey(), old = key ? saved.made[key] : null, isBest = !!key && !helped && (old == null || time < old);
+      bank();
+      if (isBest) {
+        saved.made[key] = time;
+        rec.push(Math.round(run.ball.x * 10), Math.round(run.ball.y * 10), Math.round(run.ball.z * 10));
+        saved.ghost[key] = rec;
+        shareGhost(key, time, rec);
+        const now = new Set([...myRoads(), ...Object.values(shelf3)].filter((r) => r?.list).map((r) => madeRoad(r).id)); // (forget the runs on roads that are gone)
+        for (const id of Object.keys(saved.ghost)) if (id.startsWith('made-') && !now.has(id)) delete saved.ghost[id];
+      }
+      keep();
+      backup();
+      const rows = key ? ghostsHere().filter((g) => g.t != null) : [], beat = isBest ? rows.filter((r) => r.id !== kid.id && time < r.t && (old == null || old >= r.t)).map((r) => r.p.name) : [];
+      $('win3').innerHTML = `<h2>${mine ? 'Your road works! 🎉' : 'You made it! 🎉'}</h2>
+        <div class="r3-count"><span>🪙</span><b data-r="tally">0</b></div>
+        <div class="r3-time">${helped ? '🛟' : '⏱'} ${fmt(time)}${isBest && old != null ? ' <span class="roll-newbest">🏆 New best!</span>' : ''}</div>
+        ${rows.length > 1 ? `<ol class="r3-rows">${rows.slice(0, 5).map((r, i) => `<li${r.id === kid.id ? ' class="me"' : ''}><span>${PLACE[i] || i + 1}</span><span>${esc(r.p.avatar || '')} ${r.id === kid.id ? 'You' : esc(r.p.name)}</span><b>${fmt(r.t)}</b></li>`).join('')}</ol>` : ''}
+        <div class="roll-row"><button class="roll-big" data-do="again">↺ Again</button><button class="roll-big ghost" data-do="edit">${mine ? '🛠️ Change it' : '🧩 Make my own'}</button><button class="roll-big ghost" data-do="menu">☰</button></div>`;
+      show(hud, false);
+      show($('win3Screen'), true);
+      countUp($('tally'), total);
+      say(`${mine ? 'Your road works!' : 'You made it!'} ${total} coins!${beat.length ? ` You beat ${beat.join(' and ')}!` : isBest && old != null ? ' New best time!' : ''}`);
+    }
+    /** Somebody else's road, to change as they like. */
+    const copyRoad = (r) => { const { theme, mood, k: hard, pile, list } = r, n = newRoad(''); buildName(n); return { ...n, theme, mood: mood || '', k: hard, pile, list: [...list] }; };
+    const buildName = (r) => { r.name = `Road ${1 + Math.max(0, ...saved.roads.map((q) => +(/^Road (\d+)$/.exec(q.name || '')?.[1] || 0)))}`; };
+
+    /* ---------- the Forever Road: how far can you get, on a road that's new every day? ---------- */
+    // Stretch after stretch, each another world. A fall costs a heart, a new world gives one back. The same road for
+    // everybody, with a flag where each friend got to today. With the helper on nothing is lost, and nothing counts.
+    let far = null; // { day, n: which stretch, base: how far the ones before came to, max: how far on this one, hearts, coins, help, out, was }
+    const farNow = () => far.base + Math.max(0, Math.round(far.max - 2.5));
+    /** Everyone's furthest today (or ever), furthest first: [{ p, d, n, s }] */
+    function farBoard(ever = false) {
+      const today = dayKey(), rows = [[kid, saved.far], ...others(kid).map((o) => [o, sibs[o.id]?.far])];
+      return rows.map(([p, f]) => (ever ? { p, d: f?.all || 0 } : { p, d: f?.date === today ? f.d : 0, n: f?.n, s: f?.s })).filter((r) => r.d > 0).sort((a, b) => b.d - a.d);
+    }
+    function startForever() {
+      if (!saved.steer) return askSteer(startForever);
+      if (!stage()) return toMenu();
+      keepFar();
+      const day = dayKey();
+      far = { day, n: 0, base: 0, max: 0, hearts: 3, coins: 0, help: !!saved.help, out: 0, in: 0, was: saved.far?.date === day ? saved.far.d : 0, wasAll: saved.far?.all || 0, past: new Set() };
+      stretch();
+      showHint();
+      steer.clear();
+      say(far.help ? 'The Forever Road! How far can you roll?' : 'The Forever Road! You have three hearts. How far can you roll?');
+    }
+    function stretch() {
+      const def = foreverRoad(far.day, far.n, farBoard().filter((r) => r.n === far.n && r.d > far.base).map((r) => ({ s: r.s, id: r.p.id, color: r.p.color || '#ff6b4a' })));
+      def.world = FAR.n;
+      begin3('forever', def, far.help);
+      helped = far.help;
+      far.max = far.out = 0;
+      far.past.clear();
+    }
+    /** Remembers how far this run came, if it's further than before today. */
+    function keepFar() {
+      if (mode !== 'forever' || !far || far.help) return false;
+      const d = farNow(), f = saved.far;
+      if (d < 1 || (f?.date === far.day && f.d >= d)) return false;
+      saved.far = { date: far.day, d, n: far.n, s: Math.round(far.max * 10) / 10, all: Math.max(f?.all || 0, d) };
+      keep();
+      return true;
+    }
+    function farFrame(dt) {
+      if (state === 'play' && run.road === 0 && run.mode !== 'fly' && run.s > far.max && !run.wait) far.max = run.s;
+      for (const t of st.track.things) if (t.kind === 'flag' && far.max > t.s && !far.past.has(t)) {
+        far.past.add(t);
+        const mine = t.o.id === kid.id, p = personOf(t.o.id);
+        for (const sd of [-1, 1]) st.party(t.f, sd * t.f.hw, 2.4, 26, -sd);
+        st.snd.play('check');
+        if (!far.help) say(mine ? 'You beat your record!' : `You passed ${p?.name || 'a friend'}!`);
+      }
+      far.in = Math.max(0, far.in - dt * 2.6);
+      if (state === 'won' && far.hearts > 0) { // through the rainbow ring: white, and then the next world
+        far.out += dt;
+        if (far.out > 0.5) {
+          far.base += Math.round(st.track.finish - 2.5);
+          far.max = 0;
+          far.coins += coins3() + 10;
+          saved.coins += 10;
+          far.n++;
+          const back = far.hearts < 3 && !far.help;
+          if (back) far.hearts++;
+          stretch();
+          st.dash();
+          far.in = 1.3;
+          say(`${track.def.name}!${back ? ' You got a heart back!' : ''}`);
+        }
+      }
+      st.fade = Math.max(far.in, smooth3(far.out / 0.45));
+    }
+    const smooth3 = (u) => { const q = Math.min(1, Math.max(0, u)); return q * q * (3 - 2 * q); };
+    /** The last heart is gone. */
+    function overForever() {
+      state = 'won'; won3 = true;
+      steer.clear();
+      const d = farNow(), was = far.was, ever = far.wasAll, all = coins3() + far.coins, extra = Math.floor(d / 10);
+      const ahead = farBoard().filter((r) => r.p.id !== kid.id), beat = ahead.filter((r) => d > r.d && was <= r.d).map((r) => r.p.name);
+      const best = d > was;
+      keepFar();
+      bank();
+      saved.coins += extra;
+      keep();
+      backup();
+      k.won?.();
+      const rows = farBoard(), next = rows.filter((r) => r.d > d).at(-1);
+      $('win3').innerHTML = `<h2>${best && ever && d > ever ? 'Your best ever! 🏆' : best && was ? 'Further than before! 🎉' : 'What a ride! 🌈'}</h2>
+        <div class="r3-count r3-metres"><span>🛣️</span><b data-r="tally">0</b><i>m</i></div>
+        <div class="roll-targets">${far.n ? `${far.n + 1} worlds · ` : ''}🪙 ${all} + ${extra} for going so far</div>
+        ${farRowsHtml(rows)}
+        ${next ? `<div class="roll-targets">${next.d - d} m more to catch ${next.p.id === kid.id ? 'your best' : `${esc(next.p.avatar || '')} ${esc(next.p.name)}`}</div>` : ''}
+        <div class="roll-row"><button class="roll-big" data-do="again">↺ Again</button><button class="roll-big ghost" data-do="menu">☰</button></div>`;
+      show(hud, false); show(hintEl, false);
+      show($('win3Screen'), true);
+      countUp($('tally'), d);
+      say(`You rolled ${d} metres! ${best && ever && d > ever ? 'Your best ever! ' : ''}${beat.length ? `You went further than ${beat.length > 1 ? `${beat.slice(0, -1).join(', ')} and ${beat.at(-1)}` : beat[0]}! ` : ''}`);
+    }
+    const farRowsHtml = (rows, none = '') => (rows.length ? `<ol class="r3-rows">${rows.slice(0, 5).map((r, i) => `<li${r.p.id === kid.id ? ' class="me"' : ''}><span>${PLACE[i] || i + 1}</span><span>${esc(r.p.avatar || '')} ${r.p.id === kid.id ? 'You' : esc(r.p.name)}</span><b>${r.d} m</b></li>`).join('')}</ol>` : none);
+
     const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
     function event3(name, d) {
+      if (mode === 'forever' && (name === 'fall' || name === 'respawn')) {
+        if (name === 'fall' && !far.help) { far.hearts--; $('gems').animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 300 }); }
+        if (name === 'respawn' && far.hearts < 1) overForever();
+        return;
+      }
       if (name === 'check') stumbles = 0;
       else if (name === 'fall') { if (!run.help && ++stumbles === 3) { show($('helpMe'), true); say('Do you want some help?'); } } else if (name === 'gem') {
         const id = track.def.id, n = run.gems.filter(Boolean).length;
@@ -1116,13 +1343,14 @@ export function rollGame(k) {
       } else if (name === 'right') { show($('ask3'), false); say(`Yes! ${WORDS[d.n] || d.n}!`); } else if (name === 'wrong') say(`That's ${WORDS[d.got] || d.got}. Find ${WORDS[d.want] || d.want}!`);
       else if (name === 'finish') {
         state = 'won';
-        steer.clear();
+        if (mode !== 'forever') steer.clear(); // (there, the finger keeps steering into the next world)
         show($('helpMe'), false); show($('ask3'), false); show(hintEl, false);
-        k.won?.();
+        if (mode !== 'forever') k.won?.();
       }
     }
     // Over the line, through the blocks: now the coins are counted, and what was new is shown.
     function win3() {
+      if (track.def.made) return winMade();
       const def = track.def, safe = !!worldOf3(def).safe, time = Math.round(run.time * 10) / 10, first = !saved.done[def.id], had = atStart;
       let medal = 0, isBest = false, old = null;
       saved.done[def.id] = 1;
@@ -1180,7 +1408,8 @@ export function rollGame(k) {
       const b = e.target.closest('[data-do]');
       if (!b) return;
       audio();
-      if (b.dataset.do === 'again') start3(l3);
+      if (b.dataset.do === 'again') again();
+      else if (b.dataset.do === 'edit') openMaker(built.mine ? built.road : copyRoad(built.road));
       else if (b.dataset.do === 'next') start3(next3(l3));
       else { toMenu(); if (b.dataset.do === 'shop') openDress(); }
     });
@@ -1209,7 +1438,8 @@ export function rollGame(k) {
           recT += dt;
           while (recT >= 0.15 && rec.length < 6000) { recT -= 0.15; rec.push(Math.round(run.ball.x * 10), Math.round(run.ball.y * 10), Math.round(run.ball.z * 10)); }
         }
-        if (state === 'won' && !won3) {
+        if (mode === 'forever') farFrame(dt);
+        else if (state === 'won' && !won3) {
           wonFor += dt;
           if (st.hitAt != null) hitFor += dt;
           if (hitFor > 2 || wonFor > 4.2) { won3 = true; win3(); }
@@ -1223,6 +1453,10 @@ export function rollGame(k) {
         if (w > 0.5 && w < 60) nameTag(x, y, Math.max(13, Math.min(22, st.d.scale(w) * 0.9)), `👻 ${g.p.avatar} ${g.p.name}`, 0.75);
       }
       if (st.fly) return;
+      if (mode === 'forever') for (const t of st.track.things) if (t.kind === 'flag' && t.s > run.s - 4 && t.s < run.s + 60) { // whose flag is it?
+        const [x, y, w] = st.spot(t.f.x, t.f.y, t.f.z + 3.6), p = personOf(t.o.id);
+        if (w > 0.5 && p) nameTag(x, y, Math.max(12, Math.min(26, st.d.scale(w) * 0.8)), `🚩 ${p.avatar || ''} ${p.id === kid.id ? 'Your best' : p.name}`, 0.95);
+      }
       purseAt ||= (() => { const r = $('stars').getBoundingClientRect(), q = root.getBoundingClientRect(); return r.width ? { x: r.left - q.left + 24, y: r.top - q.top + r.height / 2 } : null; })();
       st.over(ctx, W, H, { dt, purse: purseAt, way: wayById(saved.steer).id, top: onTop, landed: () => $('stars').animate?.([{ transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 170 }) });
       if (state !== 'play') return;
@@ -1914,9 +2148,10 @@ export function rollGame(k) {
     function updateHud() {
       if (RS) return RS.hud($, run);
       if (three) {
-        put($('time'), '⏱ ' + fmt(run.time));
-        put($('stars'), `🪙 ${coins3()}`);
-        put($('gems'), `💎 ${run.gems.filter(Boolean).length}/3`);
+        const ever = mode === 'forever';
+        put($('time'), ever ? `🛣️ ${farNow()} m` : '⏱ ' + fmt(run.time));
+        put($('stars'), `🪙 ${coins3() + (ever ? far.coins : 0)}`);
+        put($('gems'), ever ? (far.help ? '🛟' : '❤️'.repeat(Math.max(0, far.hearts)) + '🤍'.repeat(3 - Math.max(0, far.hearts))) : `💎 ${run.gems.filter(Boolean).length}/3`);
         if (run.road === 0) $('way3').firstChild.style.width = `${(Math.min(1, run.s / st.track.finish) * 100).toFixed(1)}%`;
         return;
       }
@@ -1937,8 +2172,8 @@ export function rollGame(k) {
       const in3 = world > 10 && can3;
       if (!in3 && world > 10) world = 1;
       $('menuPanel').classList.toggle('r3-panel', in3);
-      const up = in3 ? LEVELS3[upNext3()] : TRACKS[upNext()];
-      $('go').innerHTML = `<span>${up.em}</span><span><b>▶ Play</b><small>${up.name}</small></span>`;
+      const up = in3 ? (world === FAR.n ? FAR : world === MINE.n ? { em: '🛠️', name: 'Your own road', go: 'Build!' } : LEVELS3[upNext3()]) : TRACKS[upNext()];
+      $('go').innerHTML = `<span>${up.em}</span><span><b>${up.go || '▶ Play'}</b><small>${up.name}</small></span>`;
       const hat = HATS.find((h) => h.id && h.id === saved.hat);
       const sk = SKIES.find((s) => s.id && s.id === saved.sky);
       const tr = TRAILS.find((s) => s.id && s.id === saved.trail);
@@ -1991,7 +2226,24 @@ export function rollGame(k) {
       $('worlds').innerHTML = WORLDS3.map((w) => {
         const list = LEVELS3.filter((l) => l.world === w.n), n = list.filter((l) => saved.done[l.id]).length;
         return `<button class="r3-tab" aria-pressed="${w.n === world}" data-w="${w.n}"><span>${w.em}</span><b>${esc(w.name)}</b><small>${n === 6 ? '✅' : `${n}/6`} 💎${gemCount(list)}</small></button>`;
-      }).join('') + '<button class="r3-tab r3-old" data-w="1"><span>🟠</span><b>Classic</b><small>More tracks</small></button>';
+      }).join('') + `<button class="r3-tab" aria-pressed="${world === FAR.n}" data-w="${FAR.n}"><span>${FAR.em}</span><b>Forever</b><small>${saved.far?.date === dayKey() ? `${saved.far.d} m` : 'New today'}</small></button>` + `<button class="r3-tab" aria-pressed="${world === MINE.n}" data-w="${MINE.n}"><span>${MINE.em}</span><b>${MINE.name}</b><small>${myRoads().length ? `${myRoads().length} built` : 'Build one!'}</small></button>` + '<button class="r3-tab r3-old" data-w="1"><span>🟠</span><b>Classic</b><small>More tracks</small></button>';
+      if (world === MINE.n) {
+        const pic = (r) => { const n = [...r.id].reduce((q, c) => (q * 31 + c.charCodeAt(0)) % 997, 3); return r.theme === 'dream' ? `background-image:url(./roll3-more.webp);background-size:200% auto;background-position:${(n % 2) * 100}% 0` : `background-image:url(./roll3-${r.theme}.webp);background-position:${(n % 3) * 50}% ${n % 2 ? 0 : 100}%`; };
+        const one = (r, own) => `<div class="r3-card r3-road"><button class="r3-pic" data-ride="${r.id}" style="${pic(r)}" aria-label="Roll on ${esc(r.name)}">${own ? (shelf3[r.id]?.by === kid.id ? '<u>🎁</u>' : '') : `<u>${esc(personOf(r.by)?.avatar || '')} ${esc(personOf(r.by)?.name || '')}</u>`}<em>▶️</em></button>
+          <span class="r3-name">${LOOKS.find((l) => l[0] === r.theme)?.[1] || ''} ${esc(r.name)}</span><span class="r3-bits">${card(r)}</span><button class="r3-edit" data-edit="${r.id}">${own ? '✏️ Change' : '🧩 Make my own'}</button></div>`;
+        const theirs = theirRoads();
+        $('tracks').innerHTML = `<div class="r3-cards"><button class="r3-card r3-new" data-new="1"><span class="r3-pic r3-minepic"></span><span class="r3-name">🛠️ Build a road</span><span class="r3-rules">Join up jumps, loops and spinners, then roll on it!</span></button>${myRoads().map((r) => one(r, true)).join('')}</div>
+          ${theirs.length ? `<div class="roll-label">Friends' roads</div><div class="r3-cards">${theirs.map((r) => one(r, false)).join('')}</div>` : ''}`;
+        return;
+      }
+      if (world === FAR.n) {
+        const none = '<p class="roll-sub">Nobody yet. Be the first!</p>';
+        $('tracks').innerHTML = `<div class="r3-far"><button class="r3-card" data-far="1" aria-label="Forever Road"><span class="r3-pic r3-farpic"></span><span class="r3-name">How far can you roll today?</span>
+            <span class="r3-rules">A new road every day. ❤️❤️❤️ A fall costs a heart, a new world gives one back.</span></button>
+          <div class="r3-board"><b>Today</b>${farRowsHtml(farBoard(), none)}</div>
+          <div class="r3-board"><b>Best ever</b>${farRowsHtml(farBoard(true), none)}</div></div>`;
+        return;
+      }
       const w = WORLDS3.find((q) => q.n === world);
       $('tracks').innerHTML = `${w.about ? `<p class="roll-sub r3-about">${w.about}</p>` : ''}<div class="r3-cards">${LEVELS3.map((l, i) => {
         if (l.world !== world) return '';
@@ -2090,16 +2342,24 @@ export function rollGame(k) {
       keep();
       audio();
       renderMenu();
-      if (world > 10) say(WORLDS3.find((w) => w.n === world)?.name);
+      if (world > 10) say(worldOf3({ world })?.name);
       clearTimeout(peekT);
       peekT = setTimeout(() => state === 'menu' && peek(), 60); // (the menu first: building a level takes a moment)
     });
-    $('go').onclick = () => { audio(); if (world > 10) start3(upNext3()); else startTrack(upNext()); };
+    $('go').onclick = () => { audio(); if (world === FAR.n) startForever(); else if (world === MINE.n) buildNew(); else if (world > 10) start3(upNext3()); else startTrack(upNext()); };
     $('tracks').addEventListener('click', (e) => {
       audio();
       const b = e.target.closest('[data-t]'), c = e.target.closest('[data-3]');
       if (b) return startTrack(+b.dataset.t);
       if (c) return start3(+c.dataset[3]);
+      if (e.target.closest('[data-far]')) return startForever();
+      if (e.target.closest('[data-new]')) return buildNew();
+      const rd = e.target.closest('[data-ride]'), ed = e.target.closest('[data-edit]');
+      if (rd || ed) {
+        const id = rd?.dataset.ride || ed.dataset.edit, own = myRoads().find((r) => r.id === id), road = own || theirRoads().find((r) => r.id === id);
+        if (!road) return;
+        return rd ? rideRoad(road, !!own) : openMaker(own || copyRoad(road));
+      }
       const lk = e.target.closest('[data-lock-track]');
       if (lk) {
         const t = TRACKS[+lk.dataset.lockTrack], left = t.need - worldGems(t.world);
@@ -2117,15 +2377,16 @@ export function rollGame(k) {
       state = 'menu';
       for (const n of ['winScreen', 'win3Screen', 'dressScreen', 'helpMe', 'ask3']) show($(n), false);
       show(hud, false); show(hintEl, false);
-      world = mode === 'track' || mode === 'd3' ? track?.def.world || world : 0;
-      if (mode === 'd3') { saved.world = world; keep(); }
+      const d3 = mode === 'd3' || mode === 'forever';
+      world = mode === 'track' || d3 ? track?.def.world || world : 0;
+      if (d3) { saved.world = world; keep(); }
       renderMenu();
       show($('menuScreen'), true);
-      if (mode === 'd3') peek();
+      if (d3) peek();
     }
     $('menu').onclick = RS ? () => { show(hud, false); show(hintEl, false); RS.toMenu(); } : toMenu;
     $('toMenu').onclick = toMenu;
-    const again = () => { audio(); mode === 'd3' ? start3(l3) : mode === 'track' ? startTrack(ti) : mode === 'daily' ? startDaily() : startSurprise(true); };
+    const again = () => { audio(); mode === 'forever' ? startForever() : mode === 'd3' ? (track.def.made ? rideRoad(built.road, built.mine) : start3(l3)) : mode === 'track' ? startTrack(ti) : mode === 'daily' ? startDaily() : startSurprise(true); };
     $('restart').onclick = again;
     $('again').onclick = again;
     const nextTrack = (i) => { let j = (i + 1) % TRACKS.length; while (!trackOpen(TRACKS[j])) j = (j + 1) % TRACKS.length; return j; };

@@ -1,5 +1,6 @@
 // The 3D worlds in the real Roll Along: from the menu into a level, over the finish, coins into the purse, a ball from
-// the shop, and a device that can't draw 3D still gets the older tracks.
+// the shop; the Forever Road until the hearts are gone; building a road and rolling on it; and a device that can't draw
+// 3D still gets the older tracks.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -23,6 +24,11 @@ async function open({ saved = {}, no3d = false } = {}) {
     const kid = { id: 'ana', name: 'Ana', avatar: '🦄', color: '#ff5fa2', sticker: '⭐', jobs: [], prizes: [], wishes: [] };
     localStorage.setItem('stickerBoard.v1', JSON.stringify({ kids: [kid], events: [] }));
     localStorage.setItem('stickerBoard.roll.ana', JSON.stringify({ steer: 'point', ...saved }));
+    // (a machine without a graphics card draws slowly: here it paints a picture now and then, the game itself goes on as usual)
+    let n = 0;
+    const G = WebGL2RenderingContext.prototype, clear = G.clear;
+    G.clear = function (bits) { n++; return clear.call(this, bits); }; // (twice for each picture: the shadows, then the world)
+    for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const draw = G[f]; G[f] = function (...a) { const picture = (n - 1) >> 1; if (picture < 4 || picture % 60 === 0) draw.apply(this, a); }; }
     if (no3d) { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; }
   }, [saved, no3d]);
   await page.goto(`${site.url}#/p/ana/game/roll`);
@@ -32,7 +38,7 @@ async function open({ saved = {}, no3d = false } = {}) {
 
 test('a 3D level, from the menu to a new ball', async () => {
   const { page, errors, kept } = await open({ saved: { coins: 90 } });
-  assert.equal(await page.locator('.r3-tab').count(), 7);
+  assert.equal(await page.locator('.r3-tab').count(), 9);
   assert.equal(await page.locator('.r3-card').count(), 6);
   await page.click('[data-w="16"]');
   await page.click('[data-3="30"]');
@@ -66,6 +72,61 @@ test('a 3D level, from the menu to a new ball', async () => {
   await page.locator('[data-t="0"]').click();
   await page.waitForTimeout(300);
   assert.ok(await page.locator('.roll3-canvas').evaluate((c) => c.classList.contains('hidden')), 'the 3D picture is put away');
+  assert.deepEqual(errors, []);
+});
+
+/** Puts the ball this far before the end, rolling. */
+const nearly = (page, before) => page.evaluate((before) => {
+  const s = window.stage, r = s.run, T = s.track, at = T.finish - before, f = T.main.at(at);
+  Object.assign(r.ball, { x: f.x + f.nx * 0.55, y: f.y + f.ny * 0.55, z: f.z + f.nz * 0.55, vx: f.tx * 9, vy: f.ty * 9, vz: f.tz * 9 });
+  Object.assign(r, { s: at, i: T.main.index(at), road: 0, started: true });
+}, before);
+
+test('the Forever Road: into the next world, and three falls end it', async () => {
+  const { page, errors, kept } = await open({ saved: { seen3: true, world: 17, coins: 5 } });
+  await page.click('[data-r="go"]');
+  await page.waitForFunction(() => window.stage?.run && !window.stage.fly);
+  const first = await page.evaluate(() => window.stage.def.id);
+  await nearly(page, 6);
+  await page.waitForFunction((first) => window.stage.def.id !== first, first);
+  const base = await page.evaluate(() => parseInt(document.querySelector('[data-r="time"]').textContent.replace(/\D/g, ''), 10));
+  assert.ok(base > 100, `${base} m after the first stretch`);
+  for (let i = 0; i < 3; i++) {
+    await page.waitForFunction(() => window.stage.run.wait === 0);
+    await page.evaluate(() => { const r = window.stage.run; r.started = true; r.ball.x += 9; r.ball.z -= 9; });
+    await page.waitForFunction((n) => window.stage.run.falls > n, i);
+  }
+  await page.waitForSelector('[data-r="win3Screen"]:not(.hidden) .r3-metres');
+  const now = await kept();
+  assert.ok(now.far.d >= base && now.far.d < base + 30 && now.far.n === 1 && now.far.all === now.far.d, JSON.stringify(now.far));
+  assert.ok(now.coins > 5, 'coins for going so far');
+  await page.click('[data-do="menu"]');
+  assert.match(await page.locator('.r3-board').first().innerText(), new RegExp(`You\\s+${now.far.d} m`));
+  assert.deepEqual(errors, []);
+});
+
+test('building a road and rolling on it', async () => {
+  const { page, errors, kept } = await open({ saved: { seen3: true, world: 18 } });
+  await page.click('[data-new]');
+  for (const id of ['curve', 'jump', 'curve']) await page.click(`[data-m="add"][data-v="${id}"]`);
+  assert.deepEqual((await kept()).roads[0].list, ['curve', 'jump', 'curve<'], 'the second bend goes the other way');
+  await page.click('[data-m="pick"][data-v="1"]');
+  await page.click('[data-m="cut"]');
+  await page.click('[data-m="tab"][data-v="look"]');
+  await page.click('[data-m="look"][data-v="theme:snow"]');
+  await page.click('[data-m="ride"]');
+  await page.waitForFunction(() => window.stage?.run && !window.stage.fly);
+  await nearly(page, 5);
+  await page.waitForSelector('[data-r="win3Screen"]:not(.hidden) [data-do="edit"]');
+  await page.click('[data-do="menu"]');
+  assert.equal(await page.locator('.r3-road').count(), 1);
+  // thrown away
+  await page.click('[data-edit]');
+  await page.click('[data-m="bin"]');
+  await page.click('[data-m="bin"]');
+  assert.equal(await page.locator('.r3-road').count(), 0);
+  const [road] = (await kept()).roads;
+  assert.ok(road.gone && !road.list, 'only remembers that it is gone');
   assert.deepEqual(errors, []);
 });
 

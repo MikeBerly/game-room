@@ -33,6 +33,9 @@ export async function studio(browser, url) {
     window.shot = (id, moves, t, w, h, ball) => {
       if (at !== id) { run = st.start(LEVELS3.find((l) => l.id === id), { ball }); at = id; k = 0; }
       while (run.clock < t) { const m = moves[Math.floor(k / 4)]; st.move(5 * STEP + 1e-7, m == null ? { x: 0, y: 0 } : { x: MOVES[m][0], y: MOVES[m][1] }); st.follow(5 * STEP); st.drift(5 * STEP); if (!run.wait) st.cam.follow(run, 5 * STEP, w, h, false); k++; }
+      return window.snap(w, h);
+    };
+    window.snap = (w, h) => {
       st.sharp = 0;
       const dpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
       Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true }); // drawn at double size, for smooth edges
@@ -42,6 +45,17 @@ export async function studio(browser, url) {
       g.imageSmoothingQuality = 'high';
       g.drawImage(st.cv, 0, 0, w, h);
       return c;
+    };
+    // the ball rolling at `at` on a road made of pieces (from the end, if minus)
+    window.scene = async (road, at, w, h, ball) => {
+      const { pieceRoad } = await import('/roll3-pieces.js'), run = st.start(pieceRoad({ id: 'scene', pile: null, k: 0.6, ...road }), { ball }), T = st.track;
+      const f = T.main.at((run.s = at < 0 ? T.finish + at : at));
+      run.i = T.main.index(run.s);
+      st.dash(7);
+      run.clock = 3.1;
+      st.cam.snap();
+      for (let i = 0; i < 12; i++) { st.move(1 / 60, { x: 0, y: 1 }); st.draw(1 / 60); }
+      return window.snap(w, h);
     };
   });
   return page;
@@ -61,6 +75,19 @@ if (process.argv[1]?.endsWith('roll3-pics.mjs')) {
     writeFileSync(new URL(`../roll3-${theme}.webp`, import.meta.url), file);
     console.log(`roll3-${theme}.webp`, Math.round(file.length / 1024) + ' KB');
   }));
+  if (!only.length || only.includes('more')) { // the cards for the Forever Road and for roads they build
+    const page = await studio(browser, site.url);
+    await page.setViewportSize({ width: 720, height: 360 });
+    const data = await page.evaluate(async () => {
+      const sheet = Object.assign(document.createElement('canvas'), { width: 1440, height: 360 }), g = sheet.getContext('2d');
+      g.drawImage(await window.scene({ theme: 'dream', list: [['spinner', 1], ['wiggle', 1]] }, -36, 720, 360, 'beach'), 0, 0);
+      g.drawImage(await window.scene({ theme: 'dream', list: [['loop', -1], ['spinner', 1]] }, 24, 720, 360, 'beach'), 720, 0);
+      return sheet.toDataURL('image/webp', 0.8);
+    });
+    const file = Buffer.from(data.split(',')[1], 'base64');
+    writeFileSync(new URL('../roll3-more.webp', import.meta.url), file);
+    console.log('roll3-more.webp', Math.round(file.length / 1024) + ' KB');
+  }
   await browser.close();
   site.close();
 }

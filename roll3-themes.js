@@ -2,7 +2,7 @@
  * roll3-themes.js — how each 3D world of Roll Along looks: its sky, road, colours and scenery. A level can ask for
  * another time of day (mood: 'dusk' | 'night' | 'dawn').
  *
- * road.style is painted in roll3-draw.js: 0 planks, 1 icing, 2 snow, 3 metal plates, 4 glowing lines, 5 squares, 6 sand.
+ * road.style is painted in roll3-draw.js: 0 planks, 1 icing, 2 snow, 3 metal plates, 4 glowing lines, 5 xylophone bars, 6 sand.
  * big and small are the scenery (roll3-props.js) standing on the islands beside the road; g is how strong gravity is.
  */
 export const THEMES = {
@@ -55,7 +55,7 @@ export const THEMES = {
   },
   dream: {
     sky: { top: '#6f8bff', mid: '#ffe6fb', low: '#c9b8ff' }, cloud: '#ffffff', fog: 0.0095,
-    road: { style: 5, a: '#ffffff', b: '#dcd6ff', side: '#9a8be0', under: '#7567c0', rail: '#ff8fd0', railtop: '#ffb8e2', edge: '#ffd84a' },
+    road: { style: 5, a: '#ffffff', b: '#b9aef0', side: '#9a8be0', under: '#7567c0', rail: '#ff8fd0', railtop: '#ffb8e2', edge: '#ffd84a' },
     pal: { hot: '#ff5f9e', trim: '#ffd84a', post: '#7a6bff', wall: '#fff6ff', steel: '#b8b4dc', wood: '#c99ad0', lift: '#4fd0b0', rail: '#ffffff', rock: '#b8a8d8', crack: '#ffc98a', crack2: '#ffe0b0', boost: '#ff7a3d', tube: '#c8e8ff' },
     land: { top: '#c8f0b8', rock: '#a894d8' }, pillars: 'post', pillarColors: ['#ff8fd0', '#7fb8ff', '#ffd84a', '#8fe0b8'],
     big: ['mushroom', 'rainbow', 'castle', 'tree', 'crystal', 'balloon'], small: ['flower', 'mushroom', 'crystal', 'bush'], air: ['balloon', 'star'],

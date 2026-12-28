@@ -1860,7 +1860,7 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
 .r3-panel .roll-go { margin: 4px auto 12px; min-height: 88px; }
 .r3-panel .roll-go b { font-size: 32px; }
 .roll-mine-ball { background-size: 100%; box-shadow: none; }
-.r3-tabs.roll-worlds { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.r3-tabs.roll-worlds { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .r3-tab { border: 0; border-radius: 18px; padding: 7px 2px; min-height: 84px; background: #e3e7f5; color: #56608a; font: inherit; display: grid; justify-items: center; align-content: center; }
 .r3-tab span { font-size: 31px; line-height: 1.1; }
 .r3-tab b { font-size: 15px; line-height: 1.15; color: #1d2142; }
@@ -1882,10 +1882,62 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
 .r3-way i { position: absolute; left: 0; top: 0; bottom: 0; min-width: 12px; border-radius: 999px; background: #ff9a1f; }
 .r3-way u { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #1d214266; }
 .r3-way b { position: absolute; right: -26px; top: 50%; transform: translateY(-54%); font-size: 23px; }
+.r3-way em { position: absolute; top: 50%; transform: translate(-50%, -50%); font-style: normal; font-size: 20px; line-height: 1; filter: drop-shadow(0 1px 2px #0005); }
 .r3-ask { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 80px); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: #fffffff2; border-radius: 30px; padding: 4px 30px; font-weight: 800; font-size: 32px; box-shadow: 0 6px 20px #0003; pointer-events: none; animation: roll-popx 0.4s ease-out; }
 .r3-ask b { font-size: 78px; line-height: 1.05; color: #ff4d6a; }
 .r3-count { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 54px; font-weight: 900; line-height: 1; margin: 8px 0; flex-wrap: wrap; }
 .r3-count small { font-size: 18px; font-weight: 800; color: #3a1f80; background: #e6dcff; border-radius: 999px; padding: 5px 14px; }
+.r3-metres i { font-style: normal; font-size: 30px; color: #56608a; align-self: end; padding-bottom: 5px; }
+.r3-rows { list-style: none; margin: 8px auto; padding: 0; width: min(420px, 100%); display: grid; gap: 5px; }
+.r3-rows li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 6px; background: #eef1fa; border-radius: 14px; padding: 6px 14px 6px 8px; font-size: 18px; font-weight: 700; text-align: left; }
+.r3-rows li.me { background: #fff4c7; }
+.r3-rows b { font-size: 20px; }
+.r3-far { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 14px; align-items: start; }
+.r3-farpic, .r3-minepic { background-image: url(./roll3-more.webp); background-size: 200% auto; background-position: 0 0; }
+.r3-minepic { background-position: 100% 0; }
+.r3-rules { display: block; margin: 2px 12px 6px; font-size: 15.5px; line-height: 1.35; font-weight: 600; color: #3d4670; }
+.r3-road { box-shadow: 0 4px 0 #0002; }
+.r3-road .r3-pic { width: 100%; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.r3-road em { left: 50%; right: auto; top: 50%; transform: translate(-50%, -50%); font-size: 46px; }
+.r3-bits { display: block; height: 28px; overflow: hidden; margin: 2px 8px; font-size: 19px; line-height: 28px; }
+.r3-bits i { font-style: normal; margin: 0 1px; }
+.r3-maker .flip, .r3-bits .flip { display: inline-block; transform: scaleX(-1); }
+.r3-edit { border: 0; border-radius: 999px; background: #fff; color: #1d2142; font: inherit; font-weight: 800; font-size: 15.5px; padding: 8px 16px; min-height: 40px; margin-top: 2px; }
+.r3-maker { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; background: #f3f5fc; border-radius: 26px 26px 0 0; box-shadow: 0 -6px 24px #0003; display: grid; grid-template-rows: auto auto minmax(0, 1fr); color: #1d2142; }
+.r3-maker.hidden { display: none; }
+.r3-maker button { font-family: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.r3-top { position: absolute; left: 0; right: 0; bottom: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 14px 12px; pointer-events: none; }
+.r3-top > * { pointer-events: auto; }
+.r3-top > b { background: #fffffff0; border-radius: 999px; padding: 6px 18px; font-size: 19px; }
+.r3-top .r3-ride { background: #16803d; font-size: 25px; font-weight: 800; padding: 12px 28px; }
+.r3-strip { display: flex; align-items: center; gap: 7px; padding: 10px 14px 6px; overflow-x: auto; scrollbar-width: none; }
+.r3-strip::-webkit-scrollbar { display: none; }
+.r3-strip button { flex: none; width: 56px; height: 52px; border: 3px solid #fff; border-radius: 15px; font-size: 27px; line-height: 1; padding: 0; box-shadow: 0 2px 6px #0002; }
+.r3-strip button[aria-pressed=true] { border-color: #1d2142; transform: scale(1.1); }
+.r3-strip i, .r3-pieces i { font-style: normal; }
+.r3-end { flex: none; font-size: 30px; padding: 0 2px; }
+.r3-tools { display: flex; align-items: center; gap: 8px; padding: 2px 14px 8px; overflow-x: auto; scrollbar-width: none; }
+.r3-tools > b { font-size: 19px; margin-right: 4px; white-space: nowrap; }
+.r3-tools button { flex: none; border: 0; border-radius: 999px; background: #dfe4f4; color: #1d2142; font-weight: 800; font-size: 16px; padding: 9px 16px; min-height: 42px; }
+.r3-tools button[aria-pressed=true] { background: #1d2142; color: #fff; }
+.r3-tools button:disabled { opacity: 0.35; }
+.r3-share { margin-left: auto; background: #ffe9b8 !important; }
+.r3-share + .r3-bin, .r3-tools > .r3-bin { background: #ffe0e0; }
+.r3-body { overflow-y: auto; padding: 2px 14px calc(12px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+.r3-pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 7px; }
+.r3-pieces button { border: 0; border-radius: 15px; padding: 5px 2px 6px; font-size: 13px !important; font-weight: 800 !important; color: #1d2142; line-height: 1.15; min-height: 60px; }
+.r3-pieces button:active { transform: scale(0.94); }
+.r3-pieces span { display: block; font-size: 27px; line-height: 1.15; }
+.r3-g0 { background: #d8f5d6; } .r3-g1 { background: #ffe6b3; } .r3-g2 { background: #ffd9dc; } .r3-g3 { background: #d3ebff; } .r3-g4 { background: #e8dcff; }
+.r3-looks { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+.r3-looks button { border: 0; border-radius: 16px; background: #dfe4f4; color: #1d2142; font-weight: 800; font-size: 14px; padding: 6px 12px; min-width: 92px; min-height: 58px; }
+.r3-looks button span { display: block; font-size: 27px; line-height: 1.15; }
+.r3-looks button[aria-pressed=true] { background: #1d2142; color: #fff; }
+.r3-board { background: #e3e7f5; border-radius: 20px; padding: 10px 12px 12px; text-align: center; }
+.r3-board > b { font-size: 19px; }
+.r3-board .r3-rows li { background: #fff; font-size: 16px; padding-right: 10px; }
+.r3-board .r3-rows li.me { background: #fff4c7; }
+.r3-board .r3-rows b { font-size: 17px; white-space: nowrap; }
 .r3-time { font-size: 28px; font-weight: 800; margin: 8px 0 2px; }
 .r3-time small { font-size: 18px; color: #56608a; }
 .r3-time .roll-newbest { font-size: 18px; vertical-align: 3px; }
@@ -1916,8 +1968,22 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
 }
 @media (min-width: 760px) and (max-height: 780px) { .r3-card .r3-pic { aspect-ratio: 2.4 / 1; } }
 @media (max-width: 640px) {
-  .r3-tabs.roll-worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .r3-tabs.roll-worlds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .r3-tab { min-height: 66px; }
+  .r3-pieces { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .r3-far { grid-template-columns: 1fr; }
   .r3-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .r3-way { display: none; }
   .r3-name { font-size: 15px; }
+  /* a phone held upright: everything in the top row fits */
+  .roll-hud { gap: 4px; left: 6px; right: 6px; flex-wrap: wrap; }
+  .roll-hud .roll-round { width: 40px; height: 40px; font-size: 20px; }
+  .roll-hud .roll-pill { font-size: 14px; padding: 6px 7px; }
+  .roll-hud .roll-grow { flex: 1 1 0; min-width: 0; margin: 0 -4px 0 0; }
+  .r3-panel .roll-side { gap: 8px; }
+  .r3-panel .roll-side .roll-mine { padding: 6px 12px 6px 8px; gap: 8px; min-height: 52px; }
+  .r3-panel .roll-side .roll-mine b { font-size: 16px; }
+  .r3-panel .roll-side .roll-mine-ball { width: 34px; height: 34px; }
+  .r3-panel .roll-side .roll-together-link { padding: 12px 16px; }
+  .r3-tools button { padding: 9px 12px; font-size: 15px; }
 }
