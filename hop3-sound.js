@@ -39,7 +39,7 @@ const BOOK = {
   double(s) { s.tone(480, 0.2, 'triangle', 0.09, 1050); s.hiss(0.14, 900, 1, 0.05, 'bandpass', 0, 2200); },
   land(s) { s.tone(140, 0.07, 'sine', 0.1, 80); s.hiss(0.05, 700, 1, 0.05); },
   /** k: how big the fruit is. */
-  squash(s, k = 1) { s.hiss(0.16, 620 - k * 160, 0.8, 0.34, 'lowpass', 0, 260); s.hiss(0.07, 2600, 0.9, 0.1, 'bandpass', 0.015, 1200); s.tone(250 - k * 60, 0.13, 'sine', 0.22, 80); if (k > 1.2) { s.tone(110, 0.22, 'sine', 0.24, 50); s.hiss(0.22, 900, 0.7, 0.16, 'bandpass', 0.03, 300); } },
+  squash(s, k = 1) { s.hiss(0.18, 900 - k * 200, 0.8, 0.6, 'lowpass', 0, 260); s.hiss(0.09, 2600, 0.9, 0.24, 'bandpass', 0.015, 1000); s.tone(290 - k * 60, 0.14, 'sine', 0.3, 80); if (k > 1.2) { s.tone(110, 0.22, 'sine', 0.24, 50); s.hiss(0.22, 900, 0.7, 0.16, 'bandpass', 0.03, 300); } },
   super(s) { s.tone(260, 0.4, 'sine', 0.2, 1250); s.tone(520, 0.34, 'triangle', 0.08, 1900, 0.03); s.hiss(0.3, 800, 1, 0.08, 'bandpass', 0, 3000); },
   tramp(s) { s.tone(170, 0.42, 'sine', 0.24, 900); s.tone(340, 0.3, 'triangle', 0.08, 1400, 0.02); },
   splash(s, k = 1) { s.hiss(0.32, 900, 0.7, 0.2 * k, 'bandpass', 0, 2300); s.hiss(0.5, 2600, 0.8, 0.09 * k, 'highpass', 0.05); s.tone(320, 0.16, 'sine', 0.1 * k, 120); },

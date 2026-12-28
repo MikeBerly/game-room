@@ -167,8 +167,8 @@ export function layersOf(d, P, layers, { k = 1, mix = 0, into = '#ff8fa0', t = 0
   const stir = mix > 0 && mix < 1;
   layers.forEach((q, i) => {
     const h = q.h * GLASS.h, wob = stir ? Math.sin(t * 22 + i * 1.7) * 0.05 * h : 0;
-    const lo = i ? 0.1 : 0; // (their edges are round: each one starts a bit inside the one below)
-    if (h > 0.004) d.add(P, { m: 'cyl', p: [0, 0, z + (h - lo) / 2 + wob], s: [GLASS.r * 0.93, GLASS.r * 0.93, (h + lo) / 2], c: mix > 0 ? blend(q.c, into, mix) : q.c, mat: G }, k, null, 0.1);
+    const lo = i ? 0.1 : 0, r = GLASS.r * (0.935 - i * 0.0018); // (their edges are round: each one starts a bit inside the one below, and is a hair thinner, so that the two don't flicker)
+    if (h > 0.004) d.add(P, { m: 'cyl', p: [0, 0, z + (h - lo) / 2 + wob], s: [r, r, (h + lo) / 2], c: mix > 0 ? blend(q.c, into, mix) : q.c, mat: G }, k, null, 0.1);
     z += h;
   });
   return z;

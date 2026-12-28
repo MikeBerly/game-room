@@ -34,6 +34,7 @@ export function heroCell(kid, name = `me:${kid.id}`, size = 420) {
     draw(g, s) {
       const a = document.createElement('canvas'), b = document.createElement('canvas'); a.width = a.height = b.width = b.height = s;
       const p = a.getContext('2d'), q = b.getContext('2d'), edge = s * 0.018;
+      if (h.kind === 'emoji') { p.translate(s, 0); p.scale(-1, 1); } // (animals and cars look to the left there, and we run to the right)
       drawHero(p, h, kid.avatar, s / 2, s * (h.kind === 'emoji' ? 1.0 : 0.975), s * (h.kind === 'emoji' ? 1.24 : 0.95));
       q.drawImage(a, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#ffffff'; q.fillRect(0, 0, s, s);
       for (let i = 0; i < 16; i++) g.drawImage(b, Math.sin((i / 16) * TAU) * edge, Math.cos((i / 16) * TAU) * edge);

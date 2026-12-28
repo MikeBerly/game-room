@@ -159,7 +159,7 @@ export function hop3Game(k) {
     function toMenu(told = false) {
       if (cur && !told) duo?.leave();
       if (state === 'play' && cur?.kind === 'far') tally();
-      state = 'menu'; cur = null; shout('');
+      state = 'menu'; cur = null; shout(''); book.refresh();
       for (const n of ['hud', 'ask', 'throws']) show(n, false);
       $('pops').innerHTML = '';
       open('menuScreen');
@@ -452,6 +452,7 @@ export function hop3Game(k) {
       let n = 0;
       [true, clean, gold].forEach((on, i) => { if (on) st.after(0.25 + i * 0.45, () => st.snd.play('star', n++)); });
       if (fresh & CROWN) st.after(1.8, () => { st.snd.play('crown'); say('All three stars, and fast! A crown!'); }); else if (news.length) st.after(1.7, () => say(news[0].name)); else st.after(1.7, () => say(all ? pick(WOW) : clean ? 'Not one bump! Can you find the golden apple?' : 'Well done!'));
+      if (cur.kind === 'throw') st.after(4.4, () => { st.snd.play('swap'); say('Now swap! The other one throws!'); });
       duo?.done();
     }
 
@@ -465,7 +466,7 @@ export function hop3Game(k) {
       if (!still.length || !(still.some(hurts) || g.backs < 3)) return farOver();
       const r = st.runners[i];
       r.float = r.wait = true; r.dizzy = 0;
-      st.snd.play('pop'); say(`${i || !duo ? still[0].p.name : still[0].p.name}! Ten in a row brings ${g.players[i].p.name} back!`); paint();
+      st.snd.play('pop'); say(`${still[0].p.name}! Ten in a row brings ${g.players[i].p.name} back!`); paint();
       return undefined;
     }
     /** They are back, with one heart. who: which runners. */

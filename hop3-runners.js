@@ -130,7 +130,7 @@ function puppet(d, P, { t, w, run, air, up, k, pic, sit }) {
   const h = (pic.h || 1.62) * k, tilt = run * Math.sin(w) * 0.12 + (air ? up * 0.13 : 0), C = d.card || (d.card = new Float64Array(12)), wide = Math.hypot(P[3], P[4], P[5]), high = Math.hypot(P[9], P[10], P[11]);
   // (how far it is turned over, in a somersault)
   const over = Math.atan2(P[9], P[11]), c = Math.cos(over - tilt), s = Math.sin(over - tilt);
-  C[0] = P[0]; C[1] = P[1]; C[2] = P[2] + (sit ? -0.1 : 0) + run * Math.abs(Math.sin(w)) * 0.05;
+  C[0] = P[0]; C[1] = P[1]; C[2] = P[2] + (sit === 1 ? -0.1 : sit ? (h < 1.3 ? 0.3 : 0.12) : 0) + run * Math.abs(Math.sin(w)) * 0.05;
   C[3] = c * wide; C[4] = 0; C[5] = -s * wide; C[6] = 0; C[7] = 1; C[8] = 0; C[9] = s * high; C[10] = 0; C[11] = c * high;
   d.later.push({ pose: Float64Array.from(C), q: { m: 'pic', p: [0, 0, h / 2 - 0.03], s: [h / 2, 1, h / 2], c: '#ffffff', pic: pic.name, mat: MAT.pic }, glow: 0.3 + 0.04 * Math.sin(t) });
 }
