@@ -299,6 +299,8 @@ function squash(run, th, ev, by = null) {
   run.chain++;
   run.best = Math.max(run.best, run.chain);
   ev('squash', th, by);
+  // ten in a row without touching the ground: a heart back (or coins, when they have them all)
+  if (run.hearts != null && run.chain % 10 === 0) { if (run.hearts < 3) run.hearts++; else run.coins += 10; ev('ten', run.chain, run.hearts); }
 }
 function touch(run, ev, py) {
   const c = run.course, D = c.D(run.b);
