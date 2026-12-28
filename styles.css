@@ -1852,3 +1852,72 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
   .wg-btns .btn { min-height: 48px; padding: 0 14px; font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) { .wg-pulse, .wg-prize { animation: none; } }
+
+/* ---------- Roll Along's 3D worlds (roll3-*.js) ---------- */
+.roll3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.r3-panel { width: min(1000px, 100%); padding: 16px 20px 20px; }
+.r3-panel > h2 { font-size: 34px; margin: 0 0 14px; }
+.r3-panel .roll-go { margin: 4px auto 12px; min-height: 88px; }
+.r3-panel .roll-go b { font-size: 32px; }
+.roll-mine-ball { background-size: 100%; box-shadow: none; }
+.r3-tabs.roll-worlds { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.r3-tab { border: 0; border-radius: 18px; padding: 7px 2px; min-height: 84px; background: #e3e7f5; color: #56608a; font: inherit; display: grid; justify-items: center; align-content: center; }
+.r3-tab span { font-size: 31px; line-height: 1.1; }
+.r3-tab b { font-size: 15px; line-height: 1.15; color: #1d2142; }
+.r3-tab small { font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.r3-tab[aria-pressed=true], .r3-tab[aria-pressed=true] b { background: #1d2142; color: #fff; }
+.r3-old { background: #fff1dc; }
+.r3-back { background: #1d2142 !important; color: #fff !important; }
+.r3-about { margin: -2px 0 10px; }
+.r3-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.r3-card { border: 0; border-radius: 20px; padding: 0 0 8px; background: #e3e7f5; color: #1d2142; font: inherit; overflow: hidden; box-shadow: 0 4px 0 #0002; text-align: center; -webkit-tap-highlight-color: transparent; }
+.r3-card:active { transform: translateY(3px); box-shadow: 0 1px 0 #0002; }
+.r3-card .roll-finds { justify-content: center; font-size: 18px; }
+.r3-pic { display: block; position: relative; aspect-ratio: 2 / 1; background-size: 300% auto; background-color: #a9d4f5; }
+.r3-card em { position: absolute; right: 8px; top: 6px; font-style: normal; font-size: 36px; line-height: 1; filter: drop-shadow(0 2px 3px #0006); }
+.r3-card u { position: absolute; left: 8px; top: 8px; text-decoration: none; background: #fffffff2; border-radius: 999px; padding: 1px 9px; font-size: 16px; font-weight: 800; }
+.r3-name { display: block; font-weight: 800; font-size: 18px; margin: 7px 6px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.r3-name b { display: inline-grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #1d2142; color: #fff; font-size: 15px; vertical-align: 1px; margin-right: 2px; }
+.r3-way { position: relative; height: 12px; border-radius: 999px; background: #ffffffb8; box-shadow: 0 2px 8px #0003; margin: 0 28px 0 8px; }
+.r3-way i { position: absolute; left: 0; top: 0; bottom: 0; min-width: 12px; border-radius: 999px; background: #ff9a1f; }
+.r3-way u { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #1d214266; }
+.r3-way b { position: absolute; right: -26px; top: 50%; transform: translateY(-54%); font-size: 23px; }
+.r3-ask { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 80px); transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: #fffffff2; border-radius: 30px; padding: 4px 30px; font-weight: 800; font-size: 32px; box-shadow: 0 6px 20px #0003; pointer-events: none; animation: roll-popx 0.4s ease-out; }
+.r3-ask b { font-size: 78px; line-height: 1.05; color: #ff4d6a; }
+.r3-count { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 54px; font-weight: 900; line-height: 1; margin: 8px 0; flex-wrap: wrap; }
+.r3-count small { font-size: 18px; font-weight: 800; color: #3a1f80; background: #e6dcff; border-radius: 999px; padding: 5px 14px; }
+.r3-time { font-size: 28px; font-weight: 800; margin: 8px 0 2px; }
+.r3-time small { font-size: 18px; color: #56608a; }
+.r3-time .roll-newbest { font-size: 18px; vertical-align: 3px; }
+.r3-next { background: #16803d; display: inline-flex; align-items: center; gap: 12px; padding: 7px 22px 7px 7px; text-align: left; }
+.r3-next .r3-pic { width: 100px; border-radius: 14px; flex: none; }
+.r3-next small { display: block; font-size: 15px; font-weight: 700; }
+.r3-newball { display: flex; align-items: center; gap: 6px; margin: 12px auto 0; border: 0; border-radius: 22px; padding: 8px 20px 8px 12px; background: #fff4c7; color: #3b2a00; font: inherit; box-shadow: 0 4px 0 #0002; animation: roll-pop 0.6s ease-out; }
+.r3-newball img { width: 52px; height: 52px; }
+.r3-newball span { text-align: left; margin-left: 6px; }
+.r3-newball b { display: block; font-size: 21px; line-height: 1.15; }
+.r3-newball small { font-weight: 700; color: #8a6d1a; }
+.roll-opt.r3-ball { width: 60px; height: 60px; background-size: 100%; background-origin: border-box; background-color: transparent; box-shadow: none; position: relative; }
+.r3-balls { gap: 12px 9px; }
+.r3-balls .roll-opt small { position: absolute; left: 50%; bottom: -7px; transform: translateX(-50%); background: #fff; color: #56608a; border-radius: 999px; padding: 1px 8px; font-size: 12.5px; font-weight: 800; white-space: nowrap; box-shadow: 0 1px 4px #0003; }
+.r3-shop .can small { background: #16803d; color: #fff; }
+.r3-shop .on { transform: scale(1.14); }
+.r3-offer { display: flex; align-items: center; justify-content: center; gap: 18px; width: fit-content; margin: 4px auto 16px; background: #fff4c7; border-radius: 24px; padding: 10px 26px 10px 14px; }
+.r3-offer img { width: 108px; height: 108px; }
+.r3-offer span { text-align: left; }
+.r3-offer b { display: block; font-size: 26px; margin-bottom: 4px; }
+.r3-offer small { font-size: 18px; font-weight: 700; color: #8a6d1a; }
+.r3-offer .roll-big { background: #16803d; }
+@media (min-width: 760px) {
+  .r3-panel { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; }
+  .r3-panel > h2, .r3-panel > .roll-worlds, .r3-panel > [data-r=tracks] { grid-column: 1 / -1; }
+  .r3-panel .roll-go { margin: 0; }
+  .r3-panel .roll-side { margin: 0; justify-content: flex-start; }
+}
+@media (min-width: 760px) and (max-height: 780px) { .r3-card .r3-pic { aspect-ratio: 2.4 / 1; } }
+@media (max-width: 640px) {
+  .r3-tabs.roll-worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .r3-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .r3-way { display: none; }
+  .r3-name { font-size: 15px; }
+}
