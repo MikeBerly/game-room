@@ -7,6 +7,12 @@ permissions:
   contents: read
 jobs:
   test:
+    # Three parts side by side, so that it doesn't take long. (npm test runs them all.)
+    name: Tests, part ${{ matrix.part }} of 3
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -16,4 +22,4 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-package-lock playwright@1
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+      - run: node --test --test-shard=${{ matrix.part }}/3 tests/*.test.mjs

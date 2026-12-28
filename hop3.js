@@ -292,12 +292,12 @@ export function hop3Game(k) {
       aside(`${q.say || `${q.name}!`}`);
       if (cur.out.length && !duo) backIn();
     }
-    /** A number (or a picture) jumps up where the runner is. */
+    /** A number (or a picture) jumps up just behind the runner, so that it doesn't cover their face. */
     function pop(text, r = st.runners[0], cls = '') {
       const [x, y, w] = st.headOf(r?.i || 0);
       if (!(w > 0)) return;
       const el = document.createElement('b');
-      el.className = `fh-pop ${cls}`; el.textContent = text; el.style.left = `${Math.round(x)}px`; el.style.top = `${Math.round(y - 26)}px`;
+      el.className = `fh-pop ${cls}`; el.textContent = text; el.style.left = `${Math.round(Math.max(30, x - Math.min(74, root.clientWidth * 0.075)))}px`; el.style.top = `${Math.round(y - 14)}px`;
       $('pops').append(el);
       setTimeout(() => el.remove(), 950);
       while ($('pops').children.length > 14) $('pops').firstChild.remove();
