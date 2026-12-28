@@ -16,7 +16,7 @@ const WHEN = {
   toy1: 2, toy2: 2.1, toy3: 26.2, toy4: 16.6, toy5: 22.1, toy6: 19.2, sweet1: 2.6, sweet2: 10.6, sweet3: 26, sweet4: 19.4, sweet5: 2.9, sweet6: 3.1,
   snow1: 2.1, snow2: 15.6, snow3: 7.2, snow4: 9.8, snow5: 13.5, snow6: 8.1, bots1: 10.3, bots2: 3.1, bots3: 26.8, bots4: 8, bots5: 3, bots6: 18.5,
   space1: 3, space2: 7.2, space3: 16.5, space4: 26.1, space5: 9.8, space6: 5, dino1: 1.8, dino2: 7.3, dino3: 8.4, dino4: 4.5, dino5: 2.9, dino6: 2.9,
-  dream1: 7, dream2: 6.9, dream3: 4.6, dream4: 14, dream5: 37.5, dream6: 66.7,
+  dream1: 7, dream2: 6.9, dream3: 4.6, dream4: 14, dream5: 32, dream6: 35,
 };
 const BALL = { toy: 'beach', sweet: 'melon', snow: 'bug', bots: 'bee', space: 'numbers', dino: 'dinoegg', dream: 'beach' };
 

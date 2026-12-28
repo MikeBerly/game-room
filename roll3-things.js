@@ -180,13 +180,18 @@ export const KINDS = {
   },
 
   /* ----- things to ride on ----- */
-  mover(o, f, k) { // goes from here to `to` and back. ride: waits for the ball
-    const { to = [0, 6, 0], P = 6, ph = 0, hx = 1.6, hy = 1.6, ride = false, rail = '' } = o, C = k.pal, s0 = ride ? k.slot() : -1, T = o.T || P * 0.36, th = 0.28;
+  mover(o, f, k) { // goes from here to `to` and back. ride: waits for the ball, and shuts its gates for the ride, like a boat
+    const { to = [0, 6, 0], P = 6, ph = 0, hx = 1.6, hy = 1.6, ride = false, rail = 'lr' } = o, C = k.pal, s0 = ride ? k.slot() : -1, T = o.T || P * 0.36, th = 0.28;
     const u = (t, run) => { if (!ride) return ferry(t, P, ph); const t0 = run.D[s0]; return t0 > 0 ? smooth((t - t0 - 0.35) / T) : t0 < 0 ? 1 - smooth((t + t0 - 0.2) / T) : 0; };
-    const railed = [...(rail.includes('l') ? [-1] : []), ...(rail.includes('r') ? [1] : [])].map((s) => ({ k: 'box', x: s * (hx - 0.14), z: 0.3, hx: 0.14, hy, hz: 0.3 }));
+    const railed = [...(rail.includes('l') ? [-1] : []), ...(rail.includes('r') ? [1] : [])].map((s) => ({ k: 'box', x: s * (hx + 0.12), z: 0.3 - th, hx: 0.12, hy, hz: 0.3 })); // (outside it, so there's all of its width to roll on to)
+    // the gate at the back is down while it waits, the one in front once it's there
+    const gate = (y, open) => ({
+      pose: (t, run, q) => { const w = u(t, run); return setPose(q, f, to[0] * w, to[1] * w + y * (hy + 0.1), to[2] * w + 0.29 - 0.62 * open(w)); }, surf: 'mover',
+      shapes: [{ k: 'box', hx, hy: 0.09, hz: 0.3 }], look: [box(0, 0, 0, hx, 0.09, 0.3, C.trim, { mat: MAT.gloss }), box(0, 0, 0.12, hx + 0.01, 0.1, 0.07, '#ffffff', { mat: MAT.gloss })],
+    });
     return {
       reach: Math.hypot(...to) / 2 + Math.max(hx, hy) + 2, mid: to.map((v) => v / 2), slots: ride ? [s0] : [], path: to,
-      bodies: [{ pose: (t, run, q) => { const w = u(t, run); return setPose(q, f, to[0] * w, to[1] * w, to[2] * w - th); }, shapes: [{ k: 'box', hx, hy, hz: th }, ...railed.map((q) => ({ ...q, z: q.z + th }))], surf: 'mover', look: [box(0, 0, 0, hx, hy, th, ride ? C.trim : C.lift, { mat: MAT.gloss }), box(0, 0, th + 0.005, hx - 0.22, hy - 0.22, 0.015, '#ffffff', { mat: MAT.flat }), box(0, 0, th + 0.01, hx - 0.34, hy - 0.34, 0.02, ride ? C.trim : C.lift), ...(ride ? [pic(0, 0, th + 0.05, 0.75, 0.75, 'go', { flat: true })] : []), ...railed.map((q) => box(q.x, 0, 0.3 + th, 0.14, hy, 0.3, C.rail, { mat: MAT.gloss }))] }],
+      bodies: [{ pose: (t, run, q) => { const w = u(t, run); return setPose(q, f, to[0] * w, to[1] * w, to[2] * w - th); }, shapes: [{ k: 'box', hx, hy, hz: th }, ...railed.map((q) => ({ ...q, z: q.z + th }))], surf: 'mover', look: [box(0, 0, 0, hx, hy, th, ride ? C.trim : C.lift, { mat: MAT.gloss }), box(0, 0, th + 0.005, hx - 0.22, hy - 0.22, 0.015, '#ffffff', { mat: MAT.flat }), box(0, 0, th + 0.01, hx - 0.34, hy - 0.34, 0.02, ride ? C.trim : C.lift), ...(ride ? [pic(0, 0, th + 0.05, 0.75, 0.75, 'go', { flat: true })] : []), ...railed.map((q) => box(q.x, 0, 0.3, 0.12, hy, 0.3, C.rail, { mat: MAT.gloss }))] }, ...(ride && to[1] >= 0 ? [gate(-1, (w) => clamp((0.08 - w) / 0.05, 0, 1)), gate(1, (w) => clamp((w - 0.95) / 0.04, 0, 1))] : [])],
       // starts when the ball is on it, comes back for it when it has gone
       step(run) {
         if (!ride) return;
@@ -199,11 +204,11 @@ export const KINDS = {
     };
   },
   swing(o, f, k) { // a platform on ropes
-    const { L = 6, A = 26, P = 4.2, ph = 0, hx = 1.6, hy = 1.5, across = false } = o, C = k.pal, mv = across ? lean : nod, dip = L * (1 - Math.cos(A * DEG)); // (level with the road at the ends of its swing)
+    const { L = 6, A = 26, P = 4.8, ph = 0, hx = 1.8, hy = 1.9, across = false } = o, C = k.pal, rims = [-1, 1].map((s) => ({ x: s * (hx - 0.1), z: 0.45, hx: 0.1, hy, hz: 0.2 })), mv = across ? lean : nod, dip = L * (1 - Math.cos(A * DEG)); // (level with the road at the ends of its swing)
     return {
       reach: L * Math.sin(A * DEG) + Math.max(hx, hy) + 2.5, bodies: [{
         pose(t, run, q) { const a = A * DEG * Math.sin(TAU * (t / P + ph)); mv(setPose(q, f, 0, 0, L - dip), a); for (let i = 0; i < 3; i++) q[i] -= q[9 + i] * (L + 0.25); return mv(q, -a * 0.75); },
-        shapes: [{ k: 'box', hx, hy, hz: 0.25 }], surf: 'mover', look: [box(0, 0, 0, hx, hy, 0.25, C.lift, { mat: MAT.gloss }), box(0, 0, 0.255, hx - 0.2, hy - 0.2, 0.012, '#ffffff'), box(0, 0, 0.26, hx - 0.3, hy - 0.3, 0.014, C.lift), ...[-1, 1].flatMap((x) => [-1, 1].map((y) => cyl(x * (hx - 0.1), y * (hy - 0.1), L / 2, 0.05, L / 2, C.steel)))],
+        shapes: [{ k: 'box', hx, hy, hz: 0.25 }, ...rims.map((q) => ({ k: 'box', ...q }))], surf: 'mover', look: [box(0, 0, 0, hx, hy, 0.25, C.lift, { mat: MAT.gloss }), ...rims.map((q) => box(q.x, 0, q.z, q.hx, hy, q.hz, C.rail, { mat: MAT.gloss })), box(0, 0, 0.255, hx - 0.2, hy - 0.2, 0.012, '#ffffff'), box(0, 0, 0.26, hx - 0.3, hy - 0.3, 0.014, C.lift), ...[-1, 1].flatMap((x) => [-1, 1].map((y) => cyl(x * (hx - 0.1), y * (hy - 0.1), L / 2, 0.05, L / 2, C.steel)))],
       }],
       deco: [],
     };
@@ -221,21 +226,20 @@ export const KINDS = {
     const { r = 1.2, len = 6, rate = 60, across = false } = o, C = k.pal;
     return { reach: Math.max(len / 2, r) + 1, bodies: [{ pose: (t, run, q) => (across ? nod : lean)(setPose(q, f, 0, 0, -r), rate * t * DEG), surf: 'mover', shapes: [{ k: 'cyl', axis: across ? 0 : 1, r, l: across ? f.hw : len / 2 }], look: [cyl(0, 0, 0, r, across ? f.hw : len / 2, C.lift, { mat: MAT.swirl, ...(across ? ALONG_X : ALONG_Y) })] }] };
   },
-  tilt(o, f, k) { // a floor that tips where the ball is
-    const { hx = 1.8, hy = 3.2, side = false, max = 17, soft = 1 } = o, C = k.pal, a0 = k.slot(), w0 = k.slot(), th = 0.22, turnIt = side ? lean : nod;
+  tilt(o, f, k) { // a floor that tips where the ball is: sideways, or a see-saw, whose low end always rests on the road
+    const { hx = 1.8, hy = 3.2, side = false, max = 17, soft = 1 } = o, C = k.pal, a0 = k.slot(), w0 = k.slot(), th = 0.22, turnIt = side ? lean : nod, m = max * DEG, rest = side ? 0 : m, up = side ? 0 : hy * Math.sin(m) - 0.02;
     return {
       reach: Math.max(hx, hy) + 1.5, slots: [a0, w0], bodies: [{
-        pose: (t, run, q, before) => turnIt(setPose(q, f, 0, 0, -th), run.D[a0] - (before ? run.D[w0] / 120 : 0)), surf: 'mover', shapes: [{ k: 'box', hx, hy, hz: th }],
+        pose: (t, run, q, before) => turnIt(setPose(q, f, 0, 0, up - th), rest + run.D[a0] - (before ? run.D[w0] / 120 : 0)), surf: 'mover', shapes: [{ k: 'box', hx, hy, hz: th }],
         look: [box(0, 0, 0, hx, hy, th, C.lift, { mat: MAT.gloss }), box(0, 0, th + 0.004, 0.06, side ? hy : 0.06, 0.01, '#ffffff'), box(0, 0, th + 0.004, side ? 0.06 : hx, 0.06, 0.01, '#ffffff'), ...(side ? [-1, 1].map((x) => box(x * (hx - 0.2), 0, th + 0.01, 0.2, hy, 0.02, C.hot)) : [-1, 1].map((y) => box(0, y * (hy - 0.25), th + 0.01, hx, 0.25, 0.02, C.hot)))],
       }],
-      deco: [side ? cyl(0, 0, -0.75, 0.3, hy + 0.15, C.post, { mat: MAT.gloss, ...ALONG_Y }) : cyl(0, 0, -0.75, 0.3, hx + 0.15, C.post, { mat: MAT.gloss, ...ALONG_X })],
+      deco: [side ? cyl(0, 0, -0.75, 0.3, hy + 0.15, C.post, { mat: MAT.gloss, ...ALONG_Y }) : cyl(0, 0, up - 0.75, 0.3, hx + 0.15, C.post, { mat: MAT.gloss, ...ALONG_X })],
       step(run, dt) {
         const D = run.D, b = run.ball, on = run.on === this, dx = b.x - f.x, dy = b.y - f.y, dz = b.z - f.z, y = side ? dx * f.rx + dy * f.ry + dz * f.rz : dx * f.tx + dy * f.ty + dz * f.tz;
-        const pull = on ? (-y / (side ? hx : hy)) * 5.5 * soft : 0; // the ball's side goes down
-        D[w0] += (pull - D[a0] * 9 - D[w0] * 2.6) * dt;
+        const pull = on ? (-y / (side ? hx : hy)) * (side ? 5.5 : 9) * soft : 0; // the ball's side goes down
+        D[w0] += (pull - (on && !side ? 0 : D[a0] * 9) - D[w0] * 2.6) * dt;
         D[a0] += D[w0] * dt;
-        const m = max * DEG;
-        if (Math.abs(D[a0]) > m) { D[a0] = Math.sign(D[a0]) * m; D[w0] = 0; }
+        if (Math.abs(rest + D[a0]) > m) { D[a0] = Math.sign(rest + D[a0]) * m - rest; D[w0] = 0; }
       },
       reset(run) { run.D[a0] = run.D[w0] = 0; },
     };
@@ -304,7 +308,7 @@ export const KINDS = {
         if (!b.on || Math.abs(dx * f.rx + dy * f.ry + dz * f.rz) > hx + 0.2 || Math.abs(dx * f.tx + dy * f.ty + dz * f.tz) > hy || dx * f.nx + dy * f.ny + dz * f.nz > 1.2) return;
         const a = b.vx * f.tx + b.vy * f.ty + b.vz * f.tz, top = v * (run.help ? 0.75 : 1);
         if (a < top) { const q = Math.min(70 * dt, top - a); b.vx += f.tx * q; b.vy += f.ty * q; b.vz += f.tz * q; }
-        run.fast = run.clock + 0.9;
+        run.fast = run.zoom = run.clock + 0.9;
         run.started = true;
         if (run.clock - run.D[s0] > 0.8) ev('boost');
         run.D[s0] = run.clock;
