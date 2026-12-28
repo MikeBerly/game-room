@@ -159,7 +159,7 @@ function tap(run, ev) {
   // off a fruit a moment ago: that was meant to be a big bounce
   if (run.lastSquash && run.b - run.lastSquash.b < SUPER && run.jumps < 2 && !run.way.help) { const { th, n } = run.lastSquash; run.lastSquash = null; run.jumps = 1; return bounce(run, n + 1, ev, th, true); }
   if (run.way.help) { // every tap is a good one: a somersault, unless one more hop is needed
-    if (run.jumps < 2 && lost(run)) return again(run, ev);
+    if (lost(run)) return again(run, ev);
     return ev('flip');
   }
   const soon = whenDown(run);
@@ -192,20 +192,22 @@ function lost(run) {
 function bump(run, th, ev) {
   if (run.safe > 0) return;
   if (th) run.gone.add(th.id);
+  if (run.way.help) { run.jumps = 1; go(run, aim(run, leap(run, 1, run.y, run.y + 1.5))); ev('double'); return; } // (with the helper nothing hurts: a somersault over it at the last moment)
   run.bumps++;
   run.chain = 0;
   run.safe = 2.4;
   run.lastSquash = null;
-  if (run.hearts != null && !run.way.help) run.hearts--;
+  if (run.hearts != null) run.hearts--;
   if (run.on && !run.ride) go(run, leap(run, 0.8, run.y, run.y + 0.7));
   run.jumps = 1;
   ev('bump', th);
   if (run.hearts === 0) { run.state = 'over'; ev('over'); }
 }
-/** Into the water, or down a hole: a bubble brings them to the next piece of ground. */
+/** Into the water, or down a hole: a bubble brings them to the next piece of ground. (With the helper they jump out again, like a dolphin.) */
 function fell(run, ev) {
   const c = run.course, next = c.floor.find((f) => f.a > run.b - 0.2 && f.b - f.a > 0.8) || { a: run.b + 1 };
-  if (run.safe <= 0) { run.bumps++; if (run.hearts != null && !run.way.help) run.hearts--; }
+  if (run.way.help) { const z = next.z0 || 0; run.y = SEA; run.jumps = 1; run.lastSquash = null; go(run, leap(run, clamp(next.a + 0.4 - run.b, 0.7, 4), z, z + 1.6)); ev('dip'); return; }
+  if (run.safe <= 0) { run.bumps++; if (run.hearts != null) run.hearts--; }
   run.chain = 0;
   ev('fall');
   if (run.hearts === 0) { run.state = 'over'; ev('over'); return; }
@@ -371,7 +373,7 @@ function riding(run, db, ev) {
     if (f) run.low = zOf(f, run.b); else { run.on = false; run.left = run.b; run.arc = { b0: run.b, y0: run.low, vy: 0, g: G }; }
   } else {
     run.low = yOn(run.arc, run.b); run.vy = vOn(run.arc, run.b);
-    if (f && run.vy < 0 && run.low <= zOf(f, run.b)) { run.low = zOf(f, run.b); run.on = true; run.arc = null; run.vy = 0; run.jumps = 0; ev('clunk', r); if (run.buf > 0) tap(run, ev); } else if (run.low < SEA - 0.1) { run.ride = null; run.y = run.low; return fell(run, ev); }
+    if (f && run.vy < 0 && run.low <= zOf(f, run.b)) { run.low = zOf(f, run.b); run.on = true; run.arc = null; run.vy = 0; run.jumps = 0; ev('clunk', r); if (run.buf > 0) tap(run, ev); } else if (run.way.help && run.vy < 0 && !f && r.k !== 'board' && run.low < r.z - 2.6) { run.arc = leap(run, 1.15, run.low, run.low + 1.4, run.low); ev('hop'); } else if (run.low < SEA - 0.1) { run.ride = null; run.y = run.low; return fell(run, ev); }
   }
   const u = (run.b - r.a) / 0.45; // (climbing on takes a moment)
   run.y = u < 1 ? lerp(run.from, run.low + seat, smooth(u)) + Math.sin(Math.PI * u) * 0.45 : run.low + seat;
@@ -384,7 +386,7 @@ function riding(run, db, ev) {
     const bad = th.k === 'spike' || s.spiky, reach = bad && r.k !== 'dino' ? long * 0.45 : long; // (what is spiky is let off lightly)
     if (dx > reach + s.r * 0.7 || dx < -reach - s.r * 0.3 || low > z + s.h - (bad ? 0.25 : 0.1) || run.y + PH < z) continue;
     if (th.k === 'fruit' && (!s.spiky || r.k === 'dino')) squash(run, th, ev, r.k);
-    else if (th.k === 'spike' || th.k === 'fruit') { if (r.k === 'dino') { run.gone.add(th.id); ev('crunch', th); } else bump(run, th, ev); }
+    else if (th.k === 'spike' || th.k === 'fruit') { if (r.k === 'dino' || run.way.help) { run.gone.add(th.id); ev('crunch', th); } else bump(run, th, ev); }
   }
   if (run.b >= r.b && run.state === 'play') {
     run.ride = null; run.jumps = 1;
@@ -429,5 +431,5 @@ export function autoTap(run) {
     if (f && f.b - b < 0.1) { const g = floorAt(c, f.b + 0.02, run.fi - 1); if (!g || (!run.top && zOf(g, f.b) < z - 3)) return true; }
     return false;
   }
-  return run.jumps < 2 && run.vy < 0 && whenDown(run) < 0.45 && lost(run);
+  return (run.jumps < 2 || run.way.help) && run.vy < 0 && whenDown(run) < 0.45 && lost(run); // (the helper always has one more hop)
 }

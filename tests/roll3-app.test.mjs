@@ -73,8 +73,7 @@ test('a 3D level, from the menu to a new ball', async () => {
   // and the older tracks are still there
   await page.click('[data-w="1"]');
   await page.locator('[data-t="0"]').click();
-  await page.waitForTimeout(300);
-  assert.ok(await page.locator('.roll3-canvas').evaluate((c) => c.classList.contains('hidden')), 'the 3D picture is put away');
+  await page.waitForSelector('.roll3-canvas.hidden', { state: 'attached' }); // the 3D picture is put away
   assert.deepEqual(errors, []);
 });
 
@@ -132,11 +131,11 @@ test('Dream Sky: a painted gate says which colour it wants, and opens for it', a
   await go(20, 0);
   await page.waitForFunction(() => /Make it\s+orange/.test(document.querySelector('.r3-ask:not(.hidden)')?.textContent || ''));
   await go(3, 6);
-  await page.waitForTimeout(700);
+  const near = await page.evaluate(() => window.stage.run.clock);
+  await page.waitForFunction((t) => window.stage.run.clock > t + 0.7, near); // (by the game's own clock: a slow machine plays slower)
   assert.ok(await page.evaluate(() => { const t = window.stage.track.things.filter((q) => q.gate)[1]; return !window.stage.run.D[t.open] && window.stage.run.s < t.s; }), 'green stays outside');
   assert.ok(await page.evaluate(() => window.stage.marks.length) > 0, 'a painted ball leaves a track');
   // still there with the wrong paint a little later: the ball is brought back to where the paint is, and that's no fall
-  // (by the game's own clock: a slow machine plays slower)
   const bumped = await page.evaluate(() => window.stage.run.clock);
   await page.waitForFunction((t) => window.stage.run.clock > t + 3.1, bumped);
   await go(3, 6);

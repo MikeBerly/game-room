@@ -176,8 +176,9 @@ const LIKES = {
   mine: (p) => (/\^|~/.test(p.t) ? 1.8 : 1),
 };
 export const PLACE_LONG = 250; // metres
-/** How hard it is after so many metres. */
-const HARD = { help: (m) => Math.min(2.4, 0.4 + m / 500), easy: (m) => Math.min(9, 0.4 + m / 165 + Math.max(0, m - 350) / 200), fast: (m) => Math.min(10, 0.8 + m / 92) };
+/** How hard it is after so many metres. It climbs quickly at first; from where most children run out of hearts on it climbs slowly, so
+ *  that whoever gets better also gets further. */
+const HARD = { help: (m) => Math.min(2.4, 0.4 + m / 500), easy: (m) => (m < 700 ? 0.4 + m / 165 + Math.max(0, m - 350) / 200 : Math.min(9.4, 6.4 + (m - 700) / 280)), fast: (m) => (m < 570 ? 0.8 + m / 92 : Math.min(10, 7 + (m - 570) / 480)) };
 /** How much faster it goes after so many metres (1: as at the start). */
 const FASTER = { help: () => 1, easy: (m) => 1 - 0.3 * (1 - Math.exp(-m / 1000)), fast: (m) => 1 - 0.34 * (1 - Math.exp(-m / 900)) };
 

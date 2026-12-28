@@ -24,7 +24,7 @@ const twin = (run) => { const c = copy(run); if (c.order) c.wants = (f, n) => c.
 function go(run, tap, dt) { const ev = hear(run); for (let i = 0; i < FINE; i++) step(run, dt * run.course.T(run.b), tap && i === 0, ev); }
 
 const key = (r) => [r.on ? 1 : 0, Math.round(r.y * 6), Math.round(r.vy * 1.5), r.jumps, r.arc ? Math.round(r.arc.g) : 0, r.buf > 0 ? 1 : 0, r.top ? 1 : 0, r.ride ? 1 : 0, r.vine ? 1 : 0, r.bubble ? 1 : 0, r.bumps, r.gold, r.order ? r.order.count : 0, [...r.gone].filter((id) => id > (r.course.things[r.i]?.id || 0)).join()].join('|');
-const worth = (r, w) => -r.bumps * w.bump + r.gold * w.gold + r.squashed * w.squash + (r.order ? r.order.count * w.order : 0) + r.best * w.chain + r.coins * 0.02 - r.nTaps * w.tap;
+const worth = (r, w) => -r.bumps * w.bump + r.gold * w.gold + r.squashed * w.squash + (r.order ? r.order.count * w.order : 0) + r.best * w.chain + (r.chain % 10 || (r.chain ? 10 : 0)) * (r.keep || 0) + r.coins * 0.02 - r.nTaps * w.tap;
 const W = { bump: 100, gold: 40, squash: 0.2, order: 6, chain: 0, tap: 0.03 };
 
 export function best(road, { to = null, wide = 60, weigh = {}, from = null, ...opts } = {}) {
@@ -52,12 +52,13 @@ export function best(road, { to = null, wide = 60, weigh = {}, from = null, ...o
 
 /* ---------- pretend children ---------- */
 /** err: how far off their taps are (seconds); slip: how often they don't see it coming; air: how often they don't think of
- *  tapping in the air when that is needed; far: how many beats they look ahead. */
+ *  tapping in the air when that is needed; far: how many beats they look ahead; keep: how much they want to bounce on and on
+ *  (ten in a row win a heart back, when they play with hearts). */
 export const KIDS = {
   three: { err: 0.3, slip: 0.2, air: 0.7, far: 1.6 },
   four: { err: 0.19, slip: 0.1, air: 0.4, far: 2 },
-  six: { err: 0.085, slip: 0.03, air: 0.08, far: 3 },
-  grown: { err: 0.045, slip: 0.01, air: 0.02, far: 3.5 },
+  six: { err: 0.085, slip: 0.03, air: 0.08, far: 3, keep: 0.8 },
+  grown: { err: 0.045, slip: 0.01, air: 0.02, far: 3.5, keep: 0.8 },
 };
 /** Does a run from here stay safe for a while, with the best taps? */
 function fine(run, to, wide = 14) { const r = best(run.course, { from: run, to, wide }).run; return { ok: r.bumps === run.bumps && r.state !== 'over', worth: worth(r, W), r }; }
@@ -87,9 +88,10 @@ export function nextTap(run, far = 3) {
   return bestRow ? { b: (bestRow.a + bestRow.b) / 2, wide: bestRow.b - bestRow.a + 1 / 8, air: bestRow.air > ((bestRow.b - bestRow.a) * 8 + 1) / 2 } : { b: null, lost: true };
 }
 /** Plays it like a child would. Returns the run, with how often they tapped. */
-export function play(road, { kid = KIDS.six, seed = 1, to = null, ...opts } = {}) {
+export function play(road, { kid = KIDS.six, seed = 1, to = null, watch = null, ...opts } = {}) {
   const run = start(road, opts), r = rng(seed), gauss = () => { let s = 0; for (let i = 0; i < 6; i++) s += r(); return (s - 3) * 1.414; };
   const dt = 1 / 40;
+  if (run.hearts != null) run.keep = kid.keep || 0;
   let plan = null, look = 0, n = 0, slipUntil = -9;
   run.nTaps = 0;
   for (let guard = 0; guard < 40 * 1400 && run.state === 'play' && (to == null || run.b < to); guard++) {
@@ -103,6 +105,7 @@ export function play(road, { kid = KIDS.six, seed = 1, to = null, ...opts } = {}
     const tap = plan && run.b >= plan.b;
     if (tap) { plan = null; look = run.b + 0.12; n++; }
     step(run, dt * T, !!tap, hear(run));
+    watch?.(run);
   }
   run.nTaps = n;
   return run;

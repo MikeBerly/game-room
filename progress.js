@@ -5,7 +5,8 @@
  * The games go on saving with `device` (store.js) as before and don't know about this file. When a player's
  * screen opens or closes, sync(playerId) compares this iPad with the player's shared record,
  * `progress-{playerId}`, and keeps the better of each. Nothing is ever taken away: a score only gets better,
- * a solved puzzle stays solved. (Roll Along, Fruit Hop and the fish tank have their own records.)
+ * a solved puzzle stays solved. (Roll Along and the fish tank have their own records, and so have the distances of Fruit Hop:
+ * here are only the stars of its orders.)
  *
  * To back up another game: add it to PARTS with where it's saved and how two copies are joined.
  */
@@ -83,6 +84,7 @@ const PARTS = {
     join: (a, b) => picks({ stars: each((x, y) => (x || 0) | (y || 0))(a?.stars, b?.stars), ...Object.fromEntries(['crowns', 'num', 'trick', 'streak'].map((k) => [k, each(max)(a?.[k], b?.[k])])), high: max(a?.high, b?.high), kit: newest(a?.kit, b?.kit) }, HOCKEY),
     write: (d, id, v) => own('hockey').write(d, id, { ...(own('hockey').read(d, id) || {}), ...v }),
   },
+  hop3: { ...own('hop3'), join: each((a, b) => (a || 0) | (b || 0)) }, // Fruit Hop's orders: brought, no bump, golden apple, crown (a bit each)
   adventure: {
     read: (d, id) => (d.get(`adventure.${id}`)?.n ? { n: d.get(`adventure.${id}`).n } : null),
     join: each(max),

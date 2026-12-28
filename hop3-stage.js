@@ -197,6 +197,7 @@ export class HopStage {
     else if (name === 'bump') { play('bonk'); r.dizzy = 1; if (loud) this.shake = Math.max(this.shake, 0.75); this.burst(9, () => ({ x: x + 0.3, y: y - 0.2, z: z + 0.8, vx: rnd(3.4), vy: rnd(1.5), vz: rnd(3.4, 0.6), g: 6, s: rnd(0.24, 0.13), c: pick(['#ffd23f', '#ffffff', '#ff9a3c']), k: 2, vr: rnd(9), life: rnd(0.8, 0.5) })); }
     else if (name === 'crunch') { play('crunch'); if (loud) this.shake = Math.max(this.shake, 0.3); this.crumble(road.X(a.b), a.z + 0.4, a.z < -0.5 ? '#7a57b8' : pick(['#8a5a3a', '#5a9e4c', '#b0a090'])); }
     else if (name === 'fall') { play('splash', 1.2); this.splash(x, y, 1.3); if (loud) this.shake = Math.max(this.shake, 0.4); }
+    else if (name === 'dip') { turn(0.9, 1.2); play('splash', 1); this.splash(x, y, 1.1); }
     else if (name === 'pop') { play('pop'); this.burst(10, (i) => ({ x: x + Math.sin(i) * 0.8, y, z: z + 0.7 + Math.cos(i) * 0.8, vx: Math.sin(i) * 2, vz: Math.cos(i) * 2, s: 0.12, c: '#dff4ff', k: 4, life: 0.5 })); }
     else if (name === 'mount') { play({ dino: 'roar', cart: 'rail', sled: 'glide', board: 'splash', fly: 'flap' }[a.k], 0.7); this.twinkle(x, y, z + 0.5, 8); }
     else if (name === 'vine') play('vine');
