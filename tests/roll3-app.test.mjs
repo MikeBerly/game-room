@@ -1,6 +1,6 @@
 // The 3D worlds in the real Roll Along: from the menu into a level, over the finish, coins into the purse, a ball from
-// the shop; the Forever Road until the hearts are gone; building a road and rolling on it; and a device that can't draw
-// 3D still gets the older tracks.
+// the shop; the golden ball to race, and then the champion; a painted gate in Dream Sky; the Forever Road until the
+// hearts are gone; building a road and rolling on it; and a device that can't draw 3D still gets the older tracks.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert';
 import { createRequire } from 'node:module';
@@ -38,10 +38,10 @@ async function open({ saved = {}, no3d = false } = {}) {
 
 test('a 3D level, from the menu to a new ball', async () => {
   const { page, errors, kept } = await open({ saved: { coins: 90 } });
-  assert.equal(await page.locator('.r3-tab').count(), 9);
+  assert.equal(await page.locator('.r3-tab').count(), 10);
   assert.equal(await page.locator('.r3-card').count(), 6);
   await page.click('[data-w="16"]');
-  await page.click('[data-3="30"]');
+  await page.click('[data-3="36"]');
   await page.waitForFunction(() => window.stage?.run && !window.stage.fly);
   // to the last checkpoint, then roll: the finger is where the road goes
   await page.evaluate(() => { const r = window.stage.run; r.checkAt = r.track.checks.length - 1; r.wait = 0.01; });
@@ -81,6 +81,48 @@ const nearly = (page, before) => page.evaluate((before) => {
   Object.assign(r.ball, { x: f.x + f.nx * 0.55, y: f.y + f.ny * 0.55, z: f.z + f.nz * 0.55, vx: f.tx * 9, vy: f.ty * 9, vz: f.tz * 9 });
   Object.assign(r, { s: at, i: T.main.index(at), road: 0, started: true });
 }, before);
+
+test('a ball to race: the golden one, and after that the champion', async () => {
+  const { page, errors, kept } = await open({ saved: { seen3: true, world: 11, done: { toy1: 1 }, best: { toy1: 38 }, coins: 3 } });
+  await page.click('[data-3="0"]');
+  await page.waitForSelector('.r3-rival:not(.hidden)', { state: 'attached' });
+  for (const [ball, medal] of [['🥇', 'golden'], ['🏆', 'champion']]) {
+    await page.waitForFunction((ball) => document.querySelector('.r3-rival:not(.hidden)')?.textContent === ball, ball);
+    await nearly(page, 6);
+    await page.waitForSelector('[data-r="win3Screen"]:not(.hidden) .r3-beat');
+    assert.match(await page.locator('.r3-beat').innerText(), new RegExp(`${ball} You beat the ${medal} ball!`));
+    if (ball === '🥇') { assert.match(await page.locator('[data-do="again"]').innerText(), /🏆/); await page.click('[data-do="again"]'); }
+  }
+  assert.deepEqual((await kept()).champ, { toy1: 1 });
+  await page.click('[data-do="again"]');
+  await page.waitForFunction(() => window.stage.run && !window.stage.run.started && document.querySelector('[data-r="win3Screen"]').classList.contains('hidden'));
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.r3-rival:not(.hidden)').count(), 0, 'nobody left to beat');
+  assert.deepEqual(errors, []);
+});
+
+test('Dream Sky: a painted gate says which colour it wants, and opens for it', async () => {
+  const { page, errors } = await open({ saved: { seen3: true, world: 19 } });
+  await page.click('[data-3="31"]');
+  await page.waitForFunction(() => window.stage?.run && !window.stage.fly);
+  const go = (before, paint) => page.evaluate(([before, paint]) => {
+    const s = window.stage, r = s.run, T = s.track, g = T.things.filter((t) => t.gate)[1], f = T.main.at(g.s - before);
+    Object.assign(r.ball, { x: f.x + f.nx * 0.55, y: f.y + f.ny * 0.55, z: f.z + f.nz * 0.55, vx: f.tx * 6, vy: f.ty * 6, vz: f.tz * 6 });
+    Object.assign(r, { s: g.s - before, i: T.main.index(g.s - before), road: 0, started: true });
+    while (T.checks[r.checkAt + 1]?.s < r.s) r.checkAt++;
+    r.paint = paint;
+  }, [before, paint]);
+  await go(20, 0);
+  await page.waitForFunction(() => /Make it\s+orange/.test(document.querySelector('.r3-ask:not(.hidden)')?.textContent || ''));
+  await go(3, 6);
+  await page.waitForTimeout(700);
+  assert.ok(await page.evaluate(() => { const t = window.stage.track.things.filter((q) => q.gate)[1]; return !window.stage.run.D[t.open] && window.stage.run.s < t.s; }), 'green stays outside');
+  assert.ok(await page.evaluate(() => window.stage.marks.length) > 0, 'a painted ball leaves a track');
+  await go(3, 3);
+  await page.waitForFunction(() => window.stage.run.D[window.stage.track.things.filter((q) => q.gate)[1].open] > 0);
+  assert.ok(await page.locator('.r3-ask').evaluate((e) => e.classList.contains('hidden')));
+  assert.deepEqual(errors, []);
+});
 
 test('the Forever Road: into the next world, and three falls end it', async () => {
   const { page, errors, kept } = await open({ saved: { seen3: true, world: 17, coins: 5 } });

@@ -11,7 +11,7 @@
  * run.help: the helper is on (never rolls off, gaps have a rainbow bridge). run.free: nobody is pushing but keep
  * rolling (swiping). run.brake: slow right down.
  */
-import { R, clamp, lerp, nearest } from './roll3-road.js';
+import { R, clamp, lerp, smooth, nearest } from './roll3-road.js';
 
 export const STEP = 1 / 120; // the rules always move in steps this long, so every iPad plays the same
 export const G = 18;
@@ -32,7 +32,8 @@ export function newRun(track) {
     track, clock: 0, time: 0, started: false, state: 'play', checkAt: 0, falls: 0, help: false, free: false, brake: false,
     coins: new Uint8Array(track.coins.length), nCoins: 0, gems: track.gems.map(() => false), D: new Float64Array(track.slots), smashed: 0,
     road: 0, i: 0, s: 0, x: 0, h: 0, seg: null, near: [], nearT: 0, wait: 0, lost: 0, mode: 'roll', ride: null, on: null, crossed: 0,
-    dir: [0, 1, 0], up: [0, 0, 1],
+    dir: [0, 1, 0], up: [0, 0, 1], paint: 0, pace: 1, // (paint: see roll3-tricks.js; pace: how fast it may roll, for the balls to race)
+    gs: 0, gx: 0, gh: 0, gv: 0, gvx: 0, gvh: 0, // flying: how far along, to the side, up, and how fast
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, on: false, air: 0, nx: 0, ny: 0, nz: 1, sx: 0, sy: 0, sz: 0, surf: SURF.normal, wx: 0, wy: 0, wz: 0, squash: 0 },
   };
   place(run, track.checks[0]);
@@ -194,6 +195,7 @@ function deepest(run, solidN, solid, skip) {
 /** A swipe: more speed that way, and less of what isn't going that way. */
 export function shove(run, px, py) {
   const b = run.ball, d = Math.hypot(px, py);
+  if (d > 0.01 && run.mode === 'glide') { run.gvx += clamp(px, -2.6, 2.6) * 2.4; run.gvh += clamp(py, -2.6, 2.6) * 1.6; return; }
   if (d < 0.01 || run.mode !== 'roll' || run.wait) return;
   const [r, f] = axes(run), m = Math.min(d, 2.6) * (b.on ? 1 : 0.2), ux = (r[0] * px + f[0] * py) / d, uy = (r[1] * px + f[1] * py) / d, uz = (r[2] * px + f[2] * py) / d;
   const along = b.vx * ux + b.vy * uy + b.vz * uz, side = Math.exp(-m * 0.2), room = clamp((FAST - along) / 5, 0, 1);
@@ -239,7 +241,7 @@ export function step(run, ix, iy, ev = nothing) {
   let j = run.i;
   while (j + 1 < P.length && P[j].s < ahead) j++;
   turnTo(run.dir, P[j].tx, P[j].ty, P[j].tz, 1 - Math.exp(-rate * dt));
-  if (run.mode !== 'roll' && special(run, ev)) return finishStep(run, ev);
+  if (run.mode !== 'roll' && special(run, ev, ix, iy)) return finishStep(run, ev);
 
   for (const th of run.near) th.step?.(run, dt, ev);
   // loops and corkscrews: whizz through by itself, in the middle (nobody can steer while the world turns over)
@@ -250,7 +252,7 @@ export function step(run, ix, iy, ev = nothing) {
     ix = 0; iy = 0.01;
   }
   // steering
-  const S = b.surf, [r, f] = axes(run), push = Math.hypot(ix, iy), top = MAX * S.max * (run.help ? 0.78 : 1) * (run.fast > run.clock ? 1.7 : 1);
+  const S = b.surf, [r, f] = axes(run), push = Math.hypot(ix, iy), top = MAX * S.max * (run.help ? 0.78 : 1) * (run.fast > run.clock ? 1.7 : run.pace);
   let ax = gx * g, ay = gy * g, az = gz * g;
   let rx = b.vx - b.sx, ry = b.vy - b.sy, rz = b.vz - b.sz;
   if (push > 0.02) {
@@ -354,8 +356,8 @@ function keepOn(run) {
   if (v * sg > 0) { b.vx -= p.rx * v; b.vy -= p.ry * v; b.vz -= p.rz * v; run.edgeAt = run.clock; }
 }
 
-/** Being fired from a cannon, or whizzing through a tube. True while the usual rules rest. */
-function special(run, ev) {
+/** Being fired from a cannon, whizzing through a tube, or flying. True while the usual rules rest. */
+function special(run, ev, ix, iy) {
   const b = run.ball, m = run.mode;
   if (m === 'load') { // in the cannon, waiting for the bang
     const c = run.ride;
@@ -390,6 +392,39 @@ function special(run, ev) {
     if (out) { run.mode = 'roll'; const k = Math.min(1, 10 / sp); b.vx *= k; b.vy *= k; b.vz *= k; ev('tubeOut'); }
     return true;
   }
+  if (m === 'glide') { // wings on: along the way through the air, steering left, right, up and down
+    const w = run.ride, road = run.track.roads[run.road], left = w.air.s1 - run.gs, was = { x: b.x, y: b.y, z: b.z };
+    run.gv += (w.v - run.gv) * 1.6 * STEP;
+    run.gs += run.gv * STEP;
+    // (near both ends it comes back to the middle, so it always lands on the road)
+    const room = smooth(Math.min((run.gs - w.air.s0) / 9, (left - 3) / 15)), X = lerp(1, w.W, room), Z = w.V * room;
+    run.gvx += (ix * 8.5 - run.gvx) * 5 * STEP;
+    run.gvh += (iy * 6.5 - run.gvh) * 5 * STEP;
+    if (run.help) { // (the helper pulls to the next ring)
+      const to = w.aim.find((q) => q.s > run.gs + 0.5);
+      if (to && to.s - run.gs < 16) { run.gvx += (clamp((to.x - run.gx) * 2.2, -5, 5) - run.gvx) * 4 * STEP; run.gvh += (clamp((to.h - run.gh) * 2.2, -4, 4) - run.gvh) * 4 * STEP; }
+    }
+    const x = run.gx + run.gvx * STEP, h = run.gh + run.gvh * STEP;
+    run.gx = clamp(x, -X, X); run.gh = clamp(h, -Z, Z);
+    if (run.gx !== x) run.gvx = 0;
+    if (run.gh !== h) run.gvh = 0;
+    const f = road.at(run.gs, run.gx, R + 0.5 * room + run.gh), v = 1 / STEP;
+    b.x = f.x; b.y = f.y; b.z = f.z;
+    b.vx = (f.x - was.x) * v; b.vy = (f.y - was.y) * v; b.vz = (f.z - was.z) * v;
+    b.nx = f.nx; b.ny = f.ny; b.nz = f.nz;
+    b.on = false; b.air = 0.1; b.sx = b.sy = b.sz = 0;
+    b.wx = f.rx * -4 - f.tx * run.gvx; b.wy = f.ry * -4 - f.ty * run.gvx; b.wz = 0;
+    for (const t of run.near) if (t.inAir) t.step(run, STEP, ev);
+    if (left <= 0.2) {
+      const k = Math.min(run.gv, 9.5);
+      run.mode = 'roll';
+      b.vx = f.tx * k; b.vy = f.ty * k; b.vz = f.tz * k;
+      run.nearT = 0;
+      ev('landed', w);
+      w.landed?.(run, ev);
+    }
+    return true;
+  }
   return false;
 }
 export const TUBE = 1.15; // half the width of a tube
@@ -403,6 +438,7 @@ function lose(run, ev) {
 function back(run, ev) {
   const c = run.track.checks[run.checkAt];
   run.wait = 0;
+  run.paint = 0;
   for (const t of run.track.things) t.reset?.(run, c.s);
   place(run, c);
   ev('respawn');
@@ -420,7 +456,7 @@ function finishStep(run, ev) {
   }
   // coins and gems
   if (!(run.nearT & 1)) {
-    const reach = run.mode === 'tube' || run.mode === 'fly' ? 1.7 : 1.02;
+    const reach = run.mode === 'tube' || run.mode === 'fly' ? 1.7 : run.mode === 'glide' ? 1.35 : 1.02;
     for (let i = run.quick ? track.coins.length : 0; i < track.coins.length; i++) {
       const c = track.coins[i];
       if (run.coins[i]) continue;
@@ -433,7 +469,7 @@ function finishStep(run, ev) {
   }
   // checkpoints and the finish (only on the main road)
   if (run.road === 0 && (b.on || run.mode === 'tube')) {
-    while (run.checkAt + 1 < track.checks.length && run.s >= track.checks[run.checkAt + 1].s && run.h > -1 && run.h < 2.5) { run.checkAt++; ev('check', run.checkAt); }
+    while (run.checkAt + 1 < track.checks.length && run.s >= track.checks[run.checkAt + 1].s && run.h > -1 && run.h < 2.5) { run.checkAt++; run.paint = 0; ev('check', run.checkAt); } // (paint washes off: a fall would take it too)
   }
   if (run.state === 'play' && run.road === 0 && run.s >= track.finish && run.h > -2) { run.state = 'won'; ev('finish'); }
   // fell off (or fell onto some other piece of road, far below this one)

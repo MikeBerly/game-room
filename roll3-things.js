@@ -30,7 +30,7 @@ const mix = (o, i, j, a) => { const c = Math.cos(a), s = Math.sin(a); for (let k
 export const lean = (o, a) => mix(o, 3, 9, a); // around forward: the right side goes up
 export const spinUp = (o, a) => mix(o, 3, 6, a); // around up: turns left, seen from above
 export const nod = (o, a) => mix(o, 6, 9, a); // around right: the front goes up
-const fixed = (f, x = 0, y = 0, z = 0) => { const q = setPose(new Float64Array(12), f, x, y, z); return (t, run, o) => { o.set(q); return o; }; };
+export const fixed = (f, x = 0, y = 0, z = 0) => { const q = setPose(new Float64Array(12), f, x, y, z); return (t, run, o) => { o.set(q); return o; }; };
 
 /* ---------- parts ---------- */
 export const box = (x, y, z, sx, sy, sz, c, more) => ({ m: 'box', p: [x, y, z], s: [sx, sy, sz], c, ...more });
@@ -329,7 +329,7 @@ export const KINDS = {
   hoop(o, f, k) { // fly through it for more coins (gate: a rainbow one, the way into the next world)
     const { r = 1.5 } = o, s0 = k.slot();
     return {
-      reach: r + 1, slots: [s0], bodies: [{ pose: fixed(f), still: true, shapes: [], hide: (run) => (run.D[s0] ? clamp(1 - (run.clock - run.D[s0]) * 3, 0, 1) : 1), look: o.gate ? ['#ff5f5f', '#ffd93c', '#4fd46a', '#3fa7ff'].map((c, i) => ring(0, i * -0.13, 0, r - i * 0.27, c, { mat: MAT.gloss, ...ALONG_Y, s: [r - i * 0.27, r - i * 0.27, 0.8] })) : [ring(0, 0, 0, r, '#ffd23f', { mat: MAT.gloss, ...ALONG_Y, s: [r, r, 0.75] })] }],
+      reach: r + 1, slots: [s0], inAir: true, bodies: [{ pose: fixed(f), still: true, shapes: [], hide: (run) => (run.D[s0] ? clamp(1 - (run.clock - run.D[s0]) * 3, 0, 1) : 1), look: o.gate ? ['#ff5f5f', '#ffd93c', '#4fd46a', '#3fa7ff'].map((c, i) => ring(0, i * -0.13, 0, r - i * 0.27, c, { mat: MAT.gloss, ...ALONG_Y, s: [r - i * 0.27, r - i * 0.27, 0.8] })) : [ring(0, 0, 0, r, '#ffd23f', { mat: MAT.gloss, ...ALONG_Y, s: [r, r, 0.75] })] }],
       step(run, dt, ev) {
         if (run.D[s0]) return;
         const b = run.ball, dx = b.x - f.x, dy = b.y - f.y, dz = b.z - f.z, a = dx * f.tx + dy * f.ty + dz * f.tz;
@@ -438,7 +438,7 @@ export const KINDS = {
       step(run, dt, ev) { const b = run.ball; if (!run.D[s0] && b.on && (b.x - f.x) ** 2 + (b.y - f.y) ** 2 < (r + 0.35) ** 2 && Math.abs(b.z - f.z) < 1.6) { run.D[s0] = run.clock; ev('num', o.n); } },
     };
   },
-  choice(o, f, k) { // three ways through: only one has the right number
+  choice(o, f, k) { // three ways through: only one has the right number (sum: [2, 3] asks for 2 + 3)
     const { opts, ok, gap = 2.6 } = o, C = k.pal, n = opts.length, X = opts.map((_, i) => (i - (n - 1) / 2) * gap), done = k.slot(), said = k.slot(), last = k.slot(), hw = gap / 2 - 0.18;
     return {
       reach: (n * gap) / 2 + 2, mid: [0, 0, 1], slots: [done, said, last], quiz: o,
@@ -451,7 +451,7 @@ export const KINDS = {
         const g = c.body.i, since = run.clock - run.D[said];
         if (g == null || vn >= -0.3 || !(since > 5 || (since > 0.7 && run.D[last] !== g + 1))) return;
         run.D[said] = run.clock; run.D[last] = g + 1;
-        ev('wrong', { got: opts[g], want: opts[ok] });
+        ev('wrong', { got: opts[g], want: opts[ok], sum: o.sum });
       },
       step(run, dt, ev) {
         if (run.D[done]) return;

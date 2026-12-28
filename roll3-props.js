@@ -90,7 +90,8 @@ const poseAt = (x, y, z, a) => { const f = frame(a, 0, 0); return [x, y, z, f.rx
 export function* props(track, r) {
   const T = track.theme, all = track.roads.flatMap((q) => q.P.filter((_, i) => i % 2 === 0)), main = track.main;
   // clear of every road? (nothing may stand on it, hide it, or hang in front of the camera)
-  const clear = (x, y, z, k, tall) => all.every((p) => { const d = Math.hypot(p.x - x, p.y - y); return d > k + p.hw + 1.1 || (p.z - z > tall + 1.5 && p.z - z > 5) || z - p.z > 24; });
+  // (a flight needs more room: a big cloud beside it would hide the rings)
+  const clear = (x, y, z, k, tall) => all.every((p) => { const d = Math.hypot(p.x - x, p.y - y), up = p.z - z, air = p.seg.kind === 'air'; return d > k * (air ? 1.65 : 1) + p.hw + 1.1 || (up > tall + 1.5 && up > (air ? 9 : 5)) || up < -24; });
   for (const p of track.props) {
     const f = p.road.at(p.s, p.x, p.h), a = Math.atan2(f.tx, f.ty) + ((p.dir || 0) * Math.PI) / 180, pose = poseAt(f.x, f.y, f.z, a);
     if (p.land) for (const q of island(r, T, p.land)) yield [p.s, pose, q, 1];
@@ -139,7 +140,7 @@ export function pillar(track, r, add) {
   const T = track.theme, kind = T.pillars, all = track.roads.flatMap((q) => q.P);
   for (const road of track.roads) for (let s = 5; s < road.s; s += 10 + r() * 3) {
     const f = road.at(s);
-    if (f.seg.kind === 'gap' || f.seg.kind === 'tube' || f.nz < 0.93 || Math.abs(f.tz) > 0.4) continue;
+    if (f.seg.kind === 'gap' || f.seg.kind === 'air' || f.seg.kind === 'tube' || f.nz < 0.93 || Math.abs(f.tz) > 0.4) continue;
     if (all.some((p) => p.z < f.z - 2 && Math.hypot(p.x - f.x, p.y - f.y) < p.hw + 2.5)) continue;
     const a = Math.atan2(f.tx, f.ty), pose = poseAt(f.x, f.y, f.z - (f.seg.kind === 'pipe' ? 0.2 : 0.55), a), L = 11, at = road === track.main ? s : s + (road.s0 || 0), put = (q) => add(at, pose, q, 1), c = T.pillarColors[Math.floor(r() * T.pillarColors.length)];
     if (kind === 'post') { put(rod(0, 0, -L, 0.42, L, c, T.pillarMat ?? G)); put(rod(0, 0, -0.35, 0.7, 0.35, T.pal.trim, G)); }

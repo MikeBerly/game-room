@@ -12,8 +12,8 @@
  * Every piece starts and ends on plain, flat, straight road, 5 wide. The robot in tests/ plays each of them.
  */
 import { brickWall, pyramid, tower, pins, shiftAll } from './roll3-things.js';
-import { Builder } from './roll3-build.js';
-import { jump, ferry, lift, end } from './roll3-levels.js';
+import { Builder, jump, ferry, lift, end, recall, clouds, colours, maze, fly } from './roll3-build.js';
+import { growMaze } from './roll3-tricks.js';
 import { themeOf } from './roll3-themes.js';
 import { seeded, clamp } from './roll3-road.js';
 
@@ -71,6 +71,15 @@ export const PIECES = [
   { id: 'ice', em: '🧊', name: 'Ice', hard: 1, turns: true, lay: (b, { k, side }) => b.go(20, { surf: 'ice', turn: side * 70, rail: k > 0.8 ? '' : side > 0 ? 'l' : 'r' }).coins(-18, 9).go(7) },
   { id: 'mud', em: '🍫', name: 'Sticky', hard: 1, lay: (b) => b.go(2).go(12, { surf: 'sticky' }).coins(-11, 6, { gap: 1.9 }).go(6) },
   { id: 'belts', em: '📦', name: 'Belts', hard: 1, lay: (b) => b.go(2).go(11, { surf: 'belt', v: 6 }).coins(-10, 6).go(3).go(11, { surf: 'belt', v: -4 }).coins(-10, 6).go(7) },
+  ]),  ...group(5, [ // some thinking (see roll3-tricks.js)
+  { id: 'remember', em: '💡', name: 'Remember', hard: 2, lay: (b, { k, side }) => recall(b.go(8), (k > 0.7 ? [1, 2, 2, 1, 0, 0, 1] : [1, 1, 2, 2, 1]).map((c) => (side > 0 ? c : 2 - c)), { each: 0.42 - 0.08 * clamp(k, 0, 1) }).go(10) },
+  { id: 'clouds', em: '☁️', name: 'Clouds', hard: 1, lay: (b, { k, side }) => { const n = k > 0.7 ? 6 : 4; return clouds(b.go(6), n, { each: quick(4.4, k), xs: [0, side, 0, -side, 0, side].map((x) => x * 1.2 * clamp(k, 0, 1)) }).coins(-12, 4, { gap: 3.5, h: 1 }).go(10); } },
+  { id: 'paint', em: '🎨', name: 'Paint', hard: 1, lay: (b, { k, side, r }) => {
+    const C = side > 0 ? ['red', 'blue', 'yellow'] : ['yellow', 'red', 'blue'], i = Math.floor(r() * 3);
+    return k < 0.35 ? colours(b.go(2), C[i], [C], { ask: 16 }).go(3) : colours(b.go(2), ['orange', 'green', 'purple'][i], [C, [C[1], C[2], C[0]]], { hint: k < 0.9, ask: 22 }).go(3);
+  } },
+  { id: 'maze', em: '🌿', name: 'Maze', hard: 2, lay: (b, { k, r }) => maze(b, k < 0.5 ? growMaze(r, 3, 3) : growMaze(r, k > 1 ? 4 : 3, 4, { key: true }), { id: name(b, 'z') }).go(3) },
+  { id: 'wings', em: '🦋', name: 'Wings', hard: 1, lay: (b, { k, side }) => { const w = (0.5 + 0.5 * clamp(k, 0, 1)) * side; return fly(b.go(4), [[46, { dz: 5 }]], [[12], [20, 2 * w, 0.5], [28, -2.2 * w, 1], [34, 2.6 * w, 0, 'pop'], [38]]).go(4); } },
   ]),
 ];
 export const pieceById = (id) => PIECES.find((p) => p.id === id);
@@ -114,7 +123,7 @@ export function layout(def) {
 }
 /** Where two stretches of road are too close to each other (loops aside: those cross on purpose). */
 export function crossings(roads) {
-  const all = roads.flatMap((r) => r.P.filter((p, i) => i % 2 === 0 && p.seg.kind !== 'gap' && !p.seg.loop).map((p) => ({ p, r }))), cells = new Map(), found = [];
+  const all = roads.flatMap((r) => r.P.filter((p, i) => i % 2 === 0 && p.seg.kind !== 'gap' && p.seg.kind !== 'air' && !p.seg.loop).map((p) => ({ p, r }))), cells = new Map(), found = [];
   const at = (x, y) => `${x},${y}`, cell = (v) => Math.floor(v / 6);
   for (const q of all) { const key = at(cell(q.p.x), cell(q.p.y)); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(q); }
   const leaves = new Map(roads.slice(1).map((r) => { let d = 1e9, s = 0; for (const p of roads[0].P) { const e = Math.hypot(p.x - r.P[0].x, p.y - r.P[0].y, p.z - r.P[0].z); if (e < d) { d = e; s = p.s; } } return [r, s]; }));
@@ -133,7 +142,7 @@ export function crossings(roads) {
 
 /* ---------- the Forever Road ---------- */
 const SKY = ['dream', 'toy', 'sweet', 'snow', 'bots', 'space'], TIME = ['', 'dawn', '', 'dusk', '', 'night'];
-const WORLD_NAME = { dream: 'Dream Land', toy: 'Toy Town', sweet: 'Sweet Hills', snow: 'Snowy Peaks', bots: 'Robot Works', space: 'Star Station' };
+const WORLD_NAME = { dream: 'Dream Sky', toy: 'Toy Town', sweet: 'Sweet Hills', snow: 'Snowy Peaks', bots: 'Robot Works', space: 'Star Station' };
 /** day: '2026-01-31'. Each stretch is another world and a little harder. */
 export function foreverRoad(day, n, flags = []) {
   const seed = [...`${day}/${n}`].reduce((a, c) => (a * 33 + c.charCodeAt(0)) % 1e9, 5), first = [...day].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 3);
@@ -144,7 +153,8 @@ export function foreverRoad(day, n, flags = []) {
     let turned = 0; // how far round the road has gone: kept about straight ahead, so it doesn't run into itself
     for (let i = 0; i < 7; i++) {
       const calm = i % 3 === 2, used = list.map((q) => q[0]);
-      const p = pick(PIECES.filter((q) => !q.little && !used.includes(q.id) && (calm ? q.hard === 0 : q.hard > 0 && q.hard <= hard)));
+      const thought = list.some((q) => pieceById(q[0]).g === 5); // (one to think about is enough for one stretch)
+      const p = pick(PIECES.filter((q) => !q.little && !used.includes(q.id) && !(thought && q.g === 5) && (calm ? q.hard === 0 : q.hard > 0 && q.hard <= hard)));
       const side = turned > 0.5 ? -1 : turned < -0.5 ? 1 : r() < 0.5 ? -1 : 1;
       if (['curve', 'climb', 'slide', 'tube', 'ice', 'chaser'].includes(p.id)) turned += side;
       list.push([p.id, side]);

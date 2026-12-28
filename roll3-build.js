@@ -7,6 +7,7 @@
  */
 import { Road, Solid, sweep, seeded, lerp, R, PIPE_R } from './roll3-road.js';
 import { KINDS } from './roll3-things.js';
+import { TRICKS, mazeSize, mazeAt } from './roll3-tricks.js';
 import { G } from './roll3-sim.js';
 
 export class Builder {
@@ -62,7 +63,7 @@ export class Builder {
 }
 
 // Things to ride on that are put in a gap are level with the road the gap starts from (not halfway up to the other side).
-const LEVEL = new Set(['mover', 'tilt', 'turn', 'log', 'swing', 'bridge', 'dominoes', 'fan', 'spring', 'cannon']);
+const LEVEL = new Set(['mover', 'tilt', 'turn', 'log', 'swing', 'bridge', 'dominoes', 'fan', 'spring', 'cannon', 'memory', 'blink']);
 
 export function buildLevel(def, theme) {
   const b = new Builder(def, theme);
@@ -84,7 +85,7 @@ export function buildLevel(def, theme) {
       f.road = road;
       if (o.dir) { const c = Math.cos((o.dir * Math.PI) / 180), q = Math.sin((o.dir * Math.PI) / 180), { rx, ry, rz, tx, ty, tz } = f; Object.assign(f, { rx: rx * c - tx * q, ry: ry * c - ty * q, rz: rz * c - tz * q, tx: tx * c + rx * q, ty: ty * c + ry * q, tz: tz * c + rz * q }); }
       f.hw = o.hw ?? road.at(s + 0.01).hw;
-      const t = KINDS[kind](o, f, kit), m = t.mid || [0, 0, 0];
+      const t = (KINDS[kind] || TRICKS[kind])(o, f, kit), m = t.mid || [0, 0, 0];
       for (const w of t.bodies || []) {
         // how far the ball's middle can be from the body's and still touch it
         w.reach2 = (Math.max(0.1, ...w.shapes.map((h) => Math.hypot(h.x || 0, h.y || 0, h.z || 0) + (h.k === 'box' ? Math.hypot(h.hx, h.hy, h.hz) : h.k === 'ring' ? h.r + h.t : Math.hypot(h.r, h.k === 'ball' ? 0 : h.l + (h.k === 'cap' ? h.r : 0))))) + R + 0.05) ** 2;
@@ -115,4 +116,62 @@ export function buildLevel(def, theme) {
   track.bridge = br.kind.length ? br.close() : null;
   return track;
 }
+
+/* ---------- bits of road used again and again ---------- */
+/** A boost pad, a ramp, and a jump over `gap`, with coins where the ball flies (and a gem, `gem` along and a bit higher). */
+export const jump = (b, gap = 6, { dz = -0.4, up = 22, run = 5, n = 6, w, boost = true, gem = 0, gx = 0 } = {}) => {
+  if (boost) b.put('boost', 1.7, 0, { hx: 1.5 });
+  b.go(run).go(4.5, { pitch: up });
+  const g = 18 * (b.theme.g || 1), t = Math.tan((up * Math.PI) / 180), v = Math.cos((up * Math.PI) / 180) * 13.9, h = (y) => 0.6 + y * t - (g * y * y) / (2 * v * v) - (dz * y) / gap;
+  for (let i = 0; i < n; i++) { const y = 0.6 + (i * (gap - 0.6)) / Math.max(1, n - 1); b.coins(y, 1, { h: h(y) }); }
+  if (gem) b.gem(gem, gx, h(gem) + 0.8);
+  return b.gap(gap, dz, w ? { w } : {});
+};
+/** A platform that carries the ball `to` further on. */
+export const ferry = (b, to = 8, o = {}) => b.put('mover', 1.7, 0, { to: [0, to, 0], ...o }).gap(to + 3.5);
+export const lift = (b, up, o = {}) => b.put('mover', 1.7, 0, { to: [0, 2.6, up], ride: true, rail: 'lr', ...o }).gap(6, up);
+/** The end: a run-up, the finish line, and a pile to smash. */
+export const end = (b, list, { w = 6.5, at = 7.5, more = 11 } = {}) => b.put('boost', 6, 0, { hx: 2 }).coins(1, 5, { gap: 1 }).go(16, { w }).finish(-1.5).put('bricks', at, 0, { list, final: true }).go(at + more, { rail: '' });
+/** A second way: leaves to one side (-1 left, 1 right) and comes back; lay(b) puts things on its middle part. */
+export const detour = (b, ahead, side, lay, { out = 8, dir = 38, w = 2.4, mid = 10, from = 1.6, ...o } = {}) => b.branch(ahead, side * from, side * dir, -0.02, (q) => {
+  q.go(out, { turn: -side * dir, bank: 0 });
+  if (lay) lay(q); else q.go(mid, o);
+  q.go(out, { turn: -side * dir, bank: 0 }).go(2.2);
+}, w);
+/** Tiles to remember: way is which column each row is left by (see memory in roll3-tricks.js). */
+export const recall = (b, way, o = {}) => b.put('memory', 0, 0, { way, ...o }).gap(way.length * (o.size || 1.9));
+/** Clouds that come and go. */
+export const clouds = (b, n = 4, o = {}) => b.put('blink', 0, 0, { n, ...o }).gap(n * ((o.hy || 1.5) * 2 + (o.gap ?? 0.5)) - (o.gap ?? 0.5) + 0.3, o.dz || 0);
+/**
+ * A gate, and the paints for it before it: rows of puddles from left to right, such as ['red', 'blue', 'yellow'].
+ * (A checkpoint washes the paint off: never put one between the puddles and their gate.)
+ */
+export const colours = (b, want, rows, o = {}) => {
+  rows.forEach((row, i) => row.forEach((c, j) => c && b.put('paint', 4 + i * 4.2, (j - (row.length - 1) / 2) * (row.length > 2 ? 1.62 : 2.1), { c, r: row.length > 2 ? 0.78 : 0.95 })));
+  return b.go(4 + rows.length * 4.2).put('gate', 3.5, 0, { want, ask: rows.length > 1 ? 27 : 20, ...o }).go(8);
+};
+/**
+ * A maze of hedges, as text: '#' is a hedge, the top row is the far side; every other column and row is a thin one.
+ * k: a key (the way out is locked until it's found), g: a gem, o: a coin.
+ */
+export const maze = (b, rows, o = {}) => {
+  const [w, len] = mazeSize(rows), H = rows.length, key = rows.some((l) => l.includes('k')) ? o.id || `maze${b.todo.length}` : null, x = (c) => mazeAt(c) - w / 2;
+  b.go(o.before || 7, { w, rail: 'lr' }).put('maze', 0, 0, { rows, key });
+  rows.forEach((l, i) => [...l].forEach((q, c) => { const y = mazeAt(H - 1 - i); if (q === 'k') b.put('key', y, x(c), { id: key }); else if (q === 'g') b.gem(y, x(c)); else if (q === 'o') b.coins(y, 1, { x: x(c) }); }));
+  if (key) b.put('door', len - 0.3, x([...rows[0]].findIndex((q) => q !== '#')), { on: key, key: 1, hx: 1.15 });
+  return b.go(len, { w }).go(o.after || 8, { w: 5, rail: 'lr' });
+};
+/**
+ * Wings, and a flight. parts: the way through the air, [[length, { turn, dz }], ...]; list: what hangs along it,
+ * [[how far in, to the side, higher, 'ring' | 'pop' | 'gem'], ...]. It lands on `land` of road.
+ */
+export const fly = (b, parts, list = [], { land = 12, ...o } = {}) => {
+  const s0 = b.s;
+  b.go(1).todo.push({ kind: 'wings', road: b.road, s: b.s - 0.4, x: 0, o });
+  for (const [len, q] of parts) b.go(len, { rail: '', ...q, kind: 'air', w: 9 });
+  for (const [at, x = 0, h = 0, what = 'ring'] of list) { const a = s0 + 1 + at - b.s; if (what === 'gem') b.gem(a, x, h + 1); else b.put(what === 'pop' ? 'pop' : 'hoop', a, x, { h: h + 1, r: 1.6 }); }
+  return b.go(land, { w: 5 });
+};
+/** A ledge beside the road with a gem on it. */
+export const nook = (b, ahead, x, side, len = 4.5) => b.branch(ahead, x, side * 75, -0.02, (q) => q.go(len, { w: 2.2 }).gem(-1, 0), 2.2);
 export { G };

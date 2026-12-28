@@ -11,7 +11,7 @@
  */
 import { PIECES, pieceById, pieceRoad, layout, crossings, split } from './roll3-pieces.js';
 
-export const LOOKS = [['toy', '🧸', 'Toy Town'], ['sweet', '🍭', 'Sweet Hills'], ['snow', '🏔️', 'Snowy Peaks'], ['bots', '🤖', 'Robot Works'], ['space', '🚀', 'Star Station'], ['dino', '🦕', 'Dino Valley'], ['dream', '🌈', 'Dream Land']];
+export const LOOKS = [['toy', '🧸', 'Toy Town'], ['sweet', '🍭', 'Sweet Hills'], ['snow', '🏔️', 'Snowy Peaks'], ['bots', '🤖', 'Robot Works'], ['space', '🚀', 'Star Station'], ['dino', '🦕', 'Dino Valley'], ['dream', '🎵', 'Dream Sky']];
 const TIMES = [['', '☀️', 'Day'], ['dawn', '🌅', 'Morning'], ['dusk', '🌇', 'Evening'], ['night', '🌙', 'Night']];
 const ENDS = [['tower', '🗼', 'Tower'], ['wall', '🧱', 'Wall'], ['pyramid', '🔺', 'Pyramid'], ['pins', '🎳', 'Pins']];
 const HARD = [[0, '🙂', 'Easy'], [0.5, '😎', 'Medium'], [1.1, '🔥', 'Hard']];

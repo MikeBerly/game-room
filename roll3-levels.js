@@ -6,7 +6,9 @@
  * level and finds every gem, so a level that can't be finished fails the tests. TIMES (gold and silver, in seconds)
  * comes from the robot too: after changing a level, run `node tests/roll3-record.mjs`.
  */
+import { jump, ferry, lift, end, detour, nook } from './roll3-build.js';
 import { brickWall, pyramid, tower, pins, shiftAll } from './roll3-things.js';
+import { DREAM } from './roll3-dream.js';
 import { TIMES } from './roll3-times.js';
 
 /** `safe`: made for little ones, with the helper always on. */
@@ -16,32 +18,10 @@ export const WORLDS3 = [
   { n: 13, id: 'snow', name: 'Snowy Peaks', em: '🏔️' },
   { n: 14, id: 'bots', name: 'Robot Works', em: '🤖' },
   { n: 15, id: 'space', name: 'Star Station', em: '🚀' },
+  { n: 19, id: 'dream', name: 'Dream Sky', em: '🎵', about: 'The hardest roads: colours to mix, paths to remember, mazes and wings.' },
   { n: 16, id: 'dino', name: 'Dino Valley', em: '🦕', safe: true, about: 'Numbers and dinosaurs. The ball never falls off here.' },
 ];
 
-/* ---------- pieces used again and again ---------- */
-/** A boost pad, a ramp, and a jump over `gap`, with coins where the ball flies (and a gem, `gem` along and a bit higher). */
-export const jump = (b, gap = 6, { dz = -0.4, up = 22, run = 5, n = 6, w, boost = true, gem = 0, gx = 0 } = {}) => {
-  if (boost) b.put('boost', 1.7, 0, { hx: 1.5 });
-  b.go(run).go(4.5, { pitch: up });
-  const g = 18 * (b.theme.g || 1), t = Math.tan((up * Math.PI) / 180), v = Math.cos((up * Math.PI) / 180) * 13.9, h = (y) => 0.6 + y * t - (g * y * y) / (2 * v * v) - (dz * y) / gap;
-  for (let i = 0; i < n; i++) { const y = 0.6 + (i * (gap - 0.6)) / Math.max(1, n - 1); b.coins(y, 1, { h: h(y) }); }
-  if (gem) b.gem(gem, gx, h(gem) + 0.8);
-  return b.gap(gap, dz, w ? { w } : {});
-};
-/** A platform that carries the ball `to` further on. */
-export const ferry = (b, to = 8, o = {}) => b.put('mover', 1.7, 0, { to: [0, to, 0], ...o }).gap(to + 3.5);
-export const lift = (b, up, o = {}) => b.put('mover', 1.7, 0, { to: [0, 2.6, up], ride: true, rail: 'lr', ...o }).gap(6, up);
-/** The end: a run-up, the finish line, and a pile to smash. */
-export const end = (b, list, { w = 6.5, at = 7.5, more = 11 } = {}) => b.put('boost', 6, 0, { hx: 2 }).coins(1, 5, { gap: 1 }).go(16, { w }).finish(-1.5).put('bricks', at, 0, { list, final: true }).go(at + more, { rail: '' });
-/** A second way: leaves to one side (-1 left, 1 right) and comes back; lay(b) puts things on its middle part. */
-const detour = (b, ahead, side, lay, { out = 8, dir = 38, w = 2.4, mid = 10, from = 1.6, ...o } = {}) => b.branch(ahead, side * from, side * dir, -0.02, (q) => {
-  q.go(out, { turn: -side * dir, bank: 0 });
-  if (lay) lay(q); else q.go(mid, o);
-  q.go(out, { turn: -side * dir, bank: 0 }).go(2.2);
-}, w);
-/** A ledge beside the road with a gem on it. */
-const nook = (b, ahead, x, side, len = 4.5) => b.branch(ahead, x, side * 75, -0.02, (q) => q.go(len, { w: 2.2 }).gem(-1, 0), 2.2);
 const eggs = (list) => list.map((q) => ({ ...q, pin: true, egg: true }));
 
 export const LEVELS3 = [
@@ -394,6 +374,9 @@ export const LEVELS3 = [
     b.go(42, { roll: 720, surf: 'magnet', w: 4, rail: 'lr' }).coins(-40, 19, { gap: 2.1 }).go(8, { w: 5 });
     end(b, [0, 1, 2].flatMap((j) => shiftAll(pyramid(4), 0, j * 5)), { w: 9, more: 20 });
   } },
+
+  /* ==================== 🎵 Dream Sky (in roll3-dream.js) ==================== */
+  ...DREAM,
 
   /* ==================== 🦕 Dino Valley ==================== */
   { id: 'dino1', world: 16, theme: 'dino', name: 'One, Two, Three', em: '🔢', about: 'Roll over the numbers', tip: 'Roll over the numbers!', make(b) {
