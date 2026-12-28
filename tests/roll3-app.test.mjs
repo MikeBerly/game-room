@@ -136,7 +136,9 @@ test('Dream Sky: a painted gate says which colour it wants, and opens for it', a
   assert.ok(await page.evaluate(() => { const t = window.stage.track.things.filter((q) => q.gate)[1]; return !window.stage.run.D[t.open] && window.stage.run.s < t.s; }), 'green stays outside');
   assert.ok(await page.evaluate(() => window.stage.marks.length) > 0, 'a painted ball leaves a track');
   // still there with the wrong paint a little later: the ball is brought back to where the paint is, and that's no fall
-  await page.waitForTimeout(3100);
+  // (by the game's own clock: a slow machine plays slower)
+  const bumped = await page.evaluate(() => window.stage.run.clock);
+  await page.waitForFunction((t) => window.stage.run.clock > t + 3.1, bumped);
   await go(3, 6);
   await page.waitForFunction(() => { const s = window.stage, t = s.track.things.filter((q) => q.gate)[1]; return s.run.s < t.s - 12 && s.run.paint === 0 && s.run.falls === 0; });
   await go(3, 3);
