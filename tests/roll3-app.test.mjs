@@ -24,6 +24,11 @@ async function open({ saved = {}, no3d = false } = {}) {
     const kid = { id: 'ana', name: 'Ana', avatar: '🦄', color: '#ff5fa2', sticker: '⭐', jobs: [], prizes: [], wishes: [] };
     localStorage.setItem('stickerBoard.v1', JSON.stringify({ kids: [kid], events: [] }));
     localStorage.setItem('stickerBoard.roll.ana', JSON.stringify({ steer: 'point', ...saved }));
+    // (a machine without a graphics card draws slowly: here it paints a picture now and then, the game itself goes on as usual)
+    let n = 0;
+    const G = WebGL2RenderingContext.prototype, clear = G.clear;
+    G.clear = function (bits) { n++; return clear.call(this, bits); }; // (twice for each picture: the shadows, then the world)
+    for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const draw = G[f]; G[f] = function (...a) { const picture = (n - 1) >> 1; if (picture < 4 || picture % 60 === 0) draw.apply(this, a); }; }
     if (no3d) { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; }
   }, [saved, no3d]);
   await page.goto(`${site.url}#/p/ana/game/roll`);
