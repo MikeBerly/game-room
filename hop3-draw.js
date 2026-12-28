@@ -204,6 +204,8 @@ export class HopDraw extends Draw {
       const v = (t - th.t0 - th.dur) * 3.2;
       if (v < 1) { z += 4 * 0.42 * v * (1 - v); tall = 1 - 0.2 * Math.exp(-v * 7); }
     }
+    const up = st.spring?.get(th.id);
+    if (up != null) { const u = (t - up) / 0.26; if (u < 1) tall = u < 0.22 ? lerp(1, 0.2, u / 0.22) : 1 - 0.8 * Math.exp(-(u - 0.22) * 6) * Math.cos((u - 0.22) * 8); } // (squashed by the one in front)
     if (th.how === 'roll') roll = -(x - this.road.X(th.b)) / f.r;
     else if (th.how === 'hop') { const q = Math.abs(Math.sin(Math.PI * (b - th.b))); tall = 0.84 + 0.28 * Math.min(1, q * 2.2); }
     else if (th.how === 'fall') { // its shadow comes first

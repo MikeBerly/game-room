@@ -47,14 +47,15 @@ const topOf = (th) => th.z + sizeOf(th).h - 0.06;
 export const flightOf = (th) => (th.k === 'tramp' ? 2 : fruitById[th.f]?.n || 1);
 
 /* ---------- a run ---------- */
-export function newRun(course, { way = 'easy', hearts = null, wants = null } = {}) {
+/** lag: runs so many beats behind the others (two side by side don't hide each other that way). */
+export function newRun(course, { way = 'easy', hearts = null, wants = null, lag = 0 } = {}) {
   course.need?.(24);
   const f = floorAt(course, 0);
   return {
     course, way: WAYS[way] || WAYS.easy, wants, // wants(fruit id): 1 if the glass needs it, -1 if they mustn't squash it
-    b: 0, t: 0, y: f ? zOf(f, 0) : 0, vy: 0, on: true, top: null, jumps: 0, arc: null, state: 'play',
+    b: -lag, lag, t: 0, y: f ? zOf(f, 0) : 0, vy: 0, on: true, top: null, jumps: 0, arc: null, state: 'play',
     hearts, safe: 0, buf: 0, left: 0, chain: 0, best: 0, squashed: 0, bumps: 0, coins: 0, gold: 0, bubble: null, ride: null, vine: null,
-    gone: new Set(), i: 0, fi: 0, tapped: -9, lastSquash: null, lastHeart: 0,
+    gone: new Set(), i: 0, fi: 0, gi: 0, tapped: -9, lastSquash: null, lastHeart: 0,
   };
 }
 /** Metres run so far. */
@@ -219,7 +220,7 @@ export function step(run, dt, press = false, ev = () => {}) {
   const c = run.course;
   if (run.state === 'won') { // the last bit, up to the counter
     run.t += dt; run.home += dt;
-    run.b = c.end + 1.15 * (1 - Math.exp(-2.4 * run.home));
+    run.b = c.end + (1.15 - run.lag) * (1 - Math.exp(-2.4 * run.home));
     const f = floorAt(c, run.b, run.fi - 1);
     if (run.arc) { run.y = yOn({ ...run.arc, b0: 0 }, (run.arc.at += dt / c.T(run.b))); if (f && run.y <= zOf(f, run.b)) { run.arc = null; run.on = true; ev('land'); } }
     if (!run.arc && f) run.y = zOf(f, run.b);
@@ -234,7 +235,8 @@ export function step(run, dt, press = false, ev = () => {}) {
   run.safe = Math.max(0, run.safe - db);
   run.buf -= db;
   while (run.fi < c.floor.length && c.floor[run.fi].b <= run.b) run.fi++;
-  while (run.i < c.things.length && c.things[run.i].b < run.b - 1.5) { run.gone.delete(c.things[run.i].id); run.i++; }
+  while (run.i < c.things.length && c.things[run.i].b < run.b - 1.5) run.i++;
+  while (run.gi < run.i && c.things[run.gi].b < run.b - 4) run.gone.delete(c.things[run.gi++].id); // (out of the picture)
   if (run.way.help && !press && autoTap(run)) { ev('self'); tap(run, ev); }
 
   if (run.bubble) {

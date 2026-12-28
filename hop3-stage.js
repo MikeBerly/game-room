@@ -44,9 +44,9 @@ export function heroCell(kid, name = `me:${kid.id}`, size = 420) {
 
 export class HopStage {
   constructor(host, { audio = () => null, calm = false, sharp = 0 } = {}) {
-    Object.assign(this, { host, calm, snd: new HopSounds(audio), t: 0, runners: [], bits: [], drops: [], puddles: [], flat: [], press: new Map(), soon: [], flags: [], home: null, shake: 0, kick: 0, quiet: false, mode: 'side', lead: 5, back: 0, wideX: 24, b: 0, road: null, cells: [] });
+    Object.assign(this, { host, calm, snd: new HopSounds(audio), t: 0, runners: [], bits: [], drops: [], puddles: [], flat: [], press: new Map(), spring: new Map(), soon: [], flags: [], home: null, shake: 0, kick: 0, quiet: false, mode: 'side', lead: 5, back: 0, wideX: 24, b: 0, road: null, cells: [] });
     this.sharp = clamp(sharp, 0, SHARP.length - 1); this.slowest = SHARP.length; this.ms = 16; this.frames = 0;
-    this.gone = (th) => this.runners.length > 0 && this.runners.every((r) => r.run.gone.has(th.id));
+    this.gone = (th) => this.runners.length > 0 && this.runners.every((r) => r.wait || r.run.gone.has(th.id));
     this.make();
   }
   make() {
@@ -72,8 +72,9 @@ export class HopStage {
   start({ road, seed = 1, runners, home = null, flags = [], stones = false, tune, pics = [], b0 = 0 }) {
     Object.assign(this, { road, seed, home: null, homeOf: home, guest: null, party: null, hurry: false, flags, stones, quiet: false, mode: 'side', from: null, shake: 0, kick: 0, b: b0, high: 0, still: false, place: null, cut: null });
     for (const l of ['bits', 'drops', 'puddles', 'flat', 'soon']) this[l].length = 0;
-    this.press.clear();
-    this.runners = runners.map((q, i) => ({ i, k: 1, y: 0, flat: 0, flip: 0, flipT: null, wave: 0, dance: 0, dizzy: 0, blink: !this.calm, turn: RUN, press: false, sound: true, ...q, run: q.run || newRun(road, { way: q.way || road.way, hearts: q.hearts ?? null, wants: q.wants || null }) }));
+    this.press.clear(); this.spring.clear();
+    this.lag = Math.max(0, ...runners.map((q) => q.lag || 0));
+    this.runners = runners.map((q, i) => ({ i, k: 1, y: 0, y0: q.y || 0, flat: 0, flip: 0, flipT: null, wave: 0, dance: 0, dizzy: 0, blink: !this.calm, turn: RUN, press: false, sound: true, ...q, run: q.run || newRun(road, { way: q.way || road.way, hearts: q.hearts ?? null, wants: q.wants || null, lag: q.lag || 0 }) }));
     this.wants = this.runners[0]?.show ? (th) => this.runners[0].show(th) : null;
     if (this.easy && this.sharp > 0 && this.sharp - 1 < this.slowest) this.sharp--; // (it ran smoothly: try a sharper picture)
     this.easy = false;
@@ -151,12 +152,14 @@ export class HopStage {
       r.before?.(r, h);
       step(r.run, h, press, (name, a, b) => this.hear(r, name, a, b, ev));
     }
-    const lead = this.runners.find((r) => !r.wait) || this.runners[0];
-    this.b = lead ? lead.run.b : this.b;
+    const lead = this.runners.reduce((a, r) => (!r.wait && (!a || r.run.lag < a.run.lag) ? r : a), null) || this.runners[0];
+    this.b = lead ? lead.run.b + (lead.run.state === 'won' ? 0 : lead.run.lag) : this.b;
     // whoever is out of hearts floats along in a bubble
-    for (const r of this.runners) if (r.float && r !== lead) { const q = r.run; q.b = lead.run.b; q.on = false; q.arc = q.top = q.ride = q.vine = q.bubble = null; q.vy = 0; q.safe = 0; q.y += (Math.max(lead.run.y * 0.5, this.ground(this.b)) + 1.5 + Math.sin(this.t * 1.9) * 0.16 - q.y) * (1 - Math.exp(-2.4 * dt)); r.wave = 1; }
+    for (const r of this.runners) if (r.float && r !== lead) { const q = r.run; q.b = this.b - q.lag; q.on = false; q.arc = q.top = q.ride = q.vine = q.bubble = null; q.vy = 0; q.safe = 0; q.y += (Math.max(lead.run.y * 0.5, this.ground(q.b)) + 1.5 + Math.sin(this.t * 1.9) * 0.16 - q.y) * (1 - Math.exp(-2.4 * dt)); r.wave = 1; }
     if (this.enter() && this.b > 1) ev('place', this.place);
     for (const r of this.runners) {
+      const lane = r.run.ride?.k === 'cart' ? 0 : r.run.ride?.k === 'dino' ? r.y0 * 1.7 : r.y0;
+      if (r.y !== lane) r.y += (lane - r.y) * (1 - Math.exp(-9 * dt));
       r.flat = Math.max(0, r.flat - dt * 5.5);
       if (r.flipT != null) { r.flipT += dt / r.flipD; r.flip = smooth(r.flipT); if (r.flipT >= 1) { r.flipT = null; r.flip = 0; } }
       r.dizzy = Math.max(0, r.dizzy - dt * 0.9);
@@ -210,7 +213,8 @@ export class HopStage {
     const many = Math.round((this.calm ? 8 : 17) * big);
     for (let i = 0; i < many; i++) { const a = rnd(TAU, 0), v = rnd(4.4, 1.6) * (0.8 + big * 0.2); this.drop({ x: x + Math.sin(a) * f.r * 0.5, y: y + Math.cos(a) * f.r * 0.4, z: z + f.h * 0.4, vx: Math.sin(a) * v + (ride ? 5 : 1.2), vy: Math.cos(a) * v * 0.6 - 0.8, vz: rnd(6.4, 2) * (0.75 + big * 0.25), s: rnd(0.11, 0.045) * (0.85 + big * 0.15), c: pick(C), g: 15, floor: wet ? SEA : z, wet }); }
     if (th.f === 'melon') for (let i = 0; i < 2; i++) this.drop({ x: x + rnd(0.2), y: y - 0.2, z: z + 0.7, vx: (ride ? 7 : 1.5) + (i ? 1.6 : -2.6), vy: rnd(-0.6, -2.4), vz: rnd(8, 5.6), s: 0.85, parts: HALF, a: rnd(3), va: rnd(9, 4) * (i ? 1 : -1), g: 15, floor: -9, life: 1.5 });
-    if (!ride) this.flat.push({ x, y: 0, z: wet ? z + 0.1 : z, parts: FRUIT[th.f], t: this.t });
+    if (this.runners.some((o) => o !== r && !o.wait && !o.run.gone.has(th.id) && o.run.b < th.b + 0.1)) this.spring.set(th.id, this.t); // (the other one still wants to hop on it: it jumps up again)
+    else if (!ride) this.flat.push({ x, y: 0, z: wet ? z + 0.1 : z, parts: FRUIT[th.f], t: this.t });
     if (wet) this.splash(x, y, 0.6 * big);
     else if (z < this.ground(q) + 0.12 || run.top) { this.puddles.push({ x, y, z: Math.max(z, this.ground(q)), c: f.juice, k: 0.62 * big, t: this.t, end: this.t + 5 }); if (this.puddles.length > 14) this.puddles.shift(); }
     this.bit({ x, y: y - 0.3, z: top, s: 0.5 * big, s1: 2.6 * big, c: f.juice, a: 0.4, k: 0, life: 0.2 });
@@ -258,14 +262,15 @@ export class HopStage {
     const tan = clamp(0.445 / A, 0.3, 0.72);  // (always wide enough to see three beats ahead)
     const side = { d: 12.5, turn: 0.35, up: 2.0, look: 1.5 + this.high + (A < 1 ? 0.9 : 0), fov: 2 * Math.atan(tan) };
     const al = Math.atan(tan * A), left = 12.5 * Math.tan(al - 0.35); // how far the picture goes to the left of where the camera is
-    side.x = x + left - (A > 1.7 ? 4.2 : 2.7);
+    const behind = this.lag * this.road.D0; // (whoever runs behind has to be in the picture too)
+    side.x = x + left - (A > 1.7 ? 4.2 : 2.7) - behind * 0.6;
     this.wideX = 12.5 * Math.tan(Math.min(1.35, al + 0.35)) + 10; this.back = 6; this.lead = 6; this.wide = A > 1.7;
     let c = side;
     if (this.mode === 'menu') c = { ...side, d: 11, x: x + left - 3.4 + Math.sin(this.t * 0.2) * 0.8, look: side.look + 0.5 };
-    if (this.mode === 'hello') c = { d: 9, turn: 0.1, up: 1.1, look: f + (A > 1.1 ? 1.75 : 2.2), fov: 2 * Math.atan(clamp(0.34 / A, 0.25, 0.66)), x: x - 0.15 };
-    if (this.mode === 'home' && this.home) c = { d: 9, turn: 0.14, up: 1.3, look: this.home.z + (A > 1.1 ? 1.6 : 2), fov: 2 * Math.atan(clamp(0.36 / A, 0.26, 0.66)), x: this.home.x - 1.2 };
-    if (this.mode === 'card' && this.home) c = { d: 9, turn: 0.14, up: 1.5, look: this.home.z + (A > 1.1 ? -0.05 : 0.5), fov: 2 * Math.atan(clamp(0.38 / A, 0.29, 0.66)), x: this.home.x - 1.2 }; // (they stand above the card with the stars)
-    if (this.mode === 'out') c = { d: 8, turn: 0.25, up: 1.3, look: this.high + (A > 1.1 ? 1.9 : 2.3), fov: 2 * Math.atan(clamp(0.34 / A, 0.26, 0.62)), x: x - 2 };
+    if (this.mode === 'hello') c = { d: 9, turn: 0.1, up: 1.1, look: f + (A > 1.1 ? 1.75 : 2.2), fov: 2 * Math.atan(clamp(0.34 / A, 0.25, 0.66)), x: x - 0.15 - Math.min(0.5, behind * 0.3) };
+    if (this.mode === 'home' && this.home) c = { d: 9 + behind * 0.6, turn: 0.14, up: 1.3, look: this.home.z + (A > 1.1 ? 1.6 : 2), fov: 2 * Math.atan(clamp(0.36 / A, 0.26, 0.66)), x: this.home.x - 1.2 - behind * 0.45 };
+    if (this.mode === 'card' && this.home) c = { d: 9 + behind * 0.6, turn: 0.14, up: 1.5, look: this.home.z + (A > 1.1 ? -0.05 : 0.5), fov: 2 * Math.atan(clamp(0.38 / A, 0.29, 0.66)), x: this.home.x - 1.2 - behind * 0.45 }; // (they stand above the card with the stars)
+    if (this.mode === 'out') c = { d: 8, turn: 0.25, up: 1.3, look: this.high + (A > 1.1 ? 1.9 : 2.3), fov: 2 * Math.atan(clamp(0.34 / A, 0.26, 0.62)), x: x - 2 - behind * 0.5 };
     if (this.from) { const u = clamp((this.t - this.at) / this.dur, 0, 1), k = smooth(u); if (u >= 1) this.from = null; else c = Object.fromEntries(Object.keys(c).map((q) => [q, lerp(q === 'x' ? this.from.x + (this.mode === 'side' ? x - this.fromX : 0) : this.from[q], c[q], k)])); }
     this.now = c; this.nowX = x;
     const s = this.calm ? 0 : this.shake * this.shake * 0.22, j = () => rnd(1) * s, kick = this.calm ? 0 : this.kick * this.kick * 0.035;

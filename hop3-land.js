@@ -171,7 +171,7 @@ export function* nearPiece(plan, T, i, seed = 1) {
   for (let x = x0; x <= x1 + 1e-6; x += 1) if (x === x0 || x === x1 || edge.every((e) => Math.abs(e - x) > 0.3)) xs.push(x);
   xs.push(...edge.filter((e) => e > x0 + 0.02 && e < x1 - 0.02));
   xs.sort((a, b) => a - b);
-  const ys = sea ? [-15, -11, -8.4, -7, -6, -5, -4, -3, -2.2, -WIDE, WIDE, 2.2, 3.2, 4.4, 5.6, 6.8, 8, 9.4] : cave ? [-7.5, -6, -4.6, -3.4, -2.4, -WIDE, WIDE, 2.3, 3.4, 4.6, 5.8, 6.8, 7.5, 8, 8.6, 9.4] : [-8, -6.4, -5, -3.8, -2.8, -2, -WIDE, WIDE, 2, 2.9, 4, 5.2, 6.4, 7.6, 8.6, 9.4];
+  const ys = sea ? [-15, -11, -8.4, -7, -6, -5, -4, -3, -2.2, -WIDE, WIDE, 2.2, 3.2, 4.4, 5.6, 6.8, 8, 9.4] : cave ? [-11, -7.5, -6, -4.6, -3.4, -2.4, -WIDE, WIDE, 2.3, 3.4, 4.6, 5.8, 6.8, 7.5, 8, 8.6, 9.4] : [-12, -8, -6.4, -5, -3.8, -2.8, -2, -WIDE, WIDE, 2, 2.9, 4, 5.2, 6.4, 7.6, 8.6, 9.4];
   const wob = (x, y) => { const off = smooth((Math.abs(y) - WIDE) / 1.6); if (!off) return 0; let d = 0; for (const h of hl) { const q = Math.min(Math.abs(x - h.a), Math.abs(x - h.b)); if (x > h.a - 1.6 && x < h.b + 1.6) d += (noise(y * 0.42, h.a * 0.31, k) - 0.5) * 2 * smooth(1 - q / 2.6) * Math.min(1.1, (h.b - h.a) * 0.4 + 0.4); } return d * off; };
   const at = (x, y) => {
     const base = high(x) - 0.03, e = Math.abs(y) - WIDE, n = noise(x * 0.33, y * 0.33, k);
@@ -188,7 +188,8 @@ export function* nearPiece(plan, T, i, seed = 1) {
   sheet(P, T, xs, ys, at, k);
   yield;
   // what stands there
-  const on = function* (kinds, step, lo, hi, k0, k1, a) { if (!kinds?.length) return; for (let x = x0 + step * r(); x < x1; x += step * (0.7 + r() * 0.6)) { const y = lerp(lo, hi, r()), q = lerp(k0, k1, r()); if (!free(x, 1.1 * q + 0.3)) continue; const z = at(x, y)[2]; if (z < SEA + 0.35) continue; put(P, T, r, pick(r, kinds), x, y, z - 0.05, a ?? (r() - 0.5) * 0.9, q); yield; } };
+  const R = plan.road, home = R.end == null ? 1e9 : R.X(R.end), stage = (x, y) => y < 0 && ((x > -4 && x < 4.4) || (x > home - 1.5 && x < home + 9)); // (nothing in front of those who talk to you)
+  const on = function* (kinds, step, lo, hi, k0, k1, a) { if (!kinds?.length) return; for (let x = x0 + step * r(); x < x1; x += step * (0.7 + r() * 0.6)) { const y = lerp(lo, hi, r()), q = lerp(k0, k1, r()); if (!free(x, 1.1 * q + 0.3) || stage(x, y)) continue; const z = at(x, y)[2]; if (z < SEA + 0.35) continue; put(P, T, r, pick(r, kinds), x, y, z - 0.05, a ?? (r() - 0.5) * 0.9, q); yield; } };
   yield* on(T.front, 3.4, -4.6, -2.5, 0.34, 0.5);
   yield* on(T.near, 3.1, 2.3, 3.1, 0.6, 0.85);
   yield* on(T.mid, 4.6, sea ? 3.6 : 4.8, sea ? 4.6 : 6.6, 0.95, 1.25, T.lights ? 0 : undefined);
@@ -219,6 +220,7 @@ export function* farPiece(plan, T, i, seed = 1) {
     yield* place(T.wet, sea ? 9 : 2, 10.5, sea ? 58 : 14, 0.9, 1.3, true);
     if (T.peak) for (let q = 0; q < 2; q++) { const x = lerp(x0, x1, (q + 0.2 + r() * 0.6) / 2), y = 112 + r() * 24; put(P, T, r, pick(r, T.peak), x, y, h(x, 104) - 5, r() * 6, 15 + r() * 9, true); yield; }
   }
-  for (let q = 0; T.air?.length && q < (sky ? 9 : 3); q++) { const kind = T.air[Math.floor(r() * T.air.length)], y = sky ? 9 + r() * 46 : 16 + r() * 34; put(P, T, r, kind, lerp(x0, x1, r()), y, sky ? (r() - 0.42) * (9 + y * 0.32) : 9 + r() * 9, (r() - 0.5) * 0.8, (kind === 'cloud3' ? 1.3 : 1) * (0.9 + r() * 0.7) * (1 + y / 60), true); yield; }
+  const flying = [];
+  for (let q = 0; T.air?.length && q < (sky ? 9 : 3); q++) { const kind = T.air[Math.floor(r() * T.air.length)], y = sky ? 9 + r() * 46 : 16 + r() * 34, x = lerp(x0, x1, r()); if (!sky && flying.some((e) => Math.abs(e - x) < 11)) continue; flying.push(x); put(P, T, r, kind, x, y, sky ? (r() - 0.42) * (9 + y * 0.32) : 9 + r() * 9, (r() - 0.5) * 0.8, (kind === 'cloud3' ? 1.3 : 1) * (0.9 + r() * 0.7) * (1 + y / 60), true); yield; }
   return P;
 }

@@ -102,7 +102,7 @@ export function hop3Game(k) {
     function asks(l, small = false) {
       const o = new Order(l);
       if (o.want) return Object.entries(o.want).map(([f, n]) => { const each = fruitById[f].adds; return `<span class="fh-want"><b>${n}</b>${small ? `<i>${em(f)}</i>` : `<span>${`<i>${em(f)}</i>`.repeat(n / each)}</span>`}</span>`; }).join('');
-      if (o.row) return `<span class="fh-row">${o.row.map((f) => `<i>${em(f)}</i>`).join(small ? '' : '<em>›</em>')}</span>`;
+      if (o.row) return `<span class="fh-row">${o.row.map((f, i) => (small ? `<i>${em(f)}</i>` : `<span><i>${em(f)}</i>${i < o.row.length - 1 ? '<em>›</em>' : ''}</span>`)).join('')}</span>`;
       if (l.sum) return `<span class="fh-want"><b>?</b><em>+</em><b>?</b><em>=</em><b class="big">${l.sum}</b></span>${l.times > 1 && !small ? `<span class="fh-times">${'🥤'.repeat(l.times)}</span>` : ''}`;
       return `<span class="fh-want"><b>${l.any}</b><i>${small ? '🍓' : '🍓🍎🥝'}</i></span><span class="fh-not"><i>${em(o.no)}</i></span>`;
     }
@@ -119,7 +119,7 @@ export function hop3Game(k) {
       return r !== 'me' && r === book.runner ? (r === 'pip' ? 'kitten' : 'pip') : r;
     };
     const cellOf = (p) => { const c = heroCell(p, `me:${p.id}`); return c; };
-    const player = (p, more = {}) => { const id = runnerOf(p), cell = id === 'me' ? cellOf(p) : null; return { p, id, cell, pic: cell ? { name: cell.name, h: cell.h } : null, ...more }; };
+    const player = (p, more = {}) => { const id = more.id || runnerOf(p), cell = id === 'me' ? cellOf(p) : null; return { p, id, cell, pic: cell ? { name: cell.name, h: cell.h } : null, ...more }; };
     /** Side by side on this iPad: me, and the other one (the small ones with a helper). */
     const pair = () => [player(kid), player(mate(), { help: !!saved.aid })];
 
@@ -142,7 +142,7 @@ export function hop3Game(k) {
       $('ways').innerHTML = Object.entries(WAYS3).map(([id, q]) => `<button data-way="${id}" aria-pressed="${id === w}"><span>${q.em}</span>${q.name}</button>`).join('');
       $('go').innerHTML = `${face(l.who)}<span><b>▶ ${esc(l.name)}</b><small>${esc(nameOf(l.who))} is thirsty!</small></span>`;
       const best = book.best(w), top = book.others(w)[0];
-      $('far').innerHTML = `<span>🏃</span><span><b>How far?</b><small>${w === 'help' ? 'Run as long as you like' : best ? `My best: ${dist(best)}` : top ? `${esc(top.name)}: ${dist(top.m)}` : 'Run as far as you can!'}</small></span>`;
+      $('far').innerHTML = `<span>🏃</span><span><b>How far?</b><small>${w === 'help' ? 'Run as long as you like' : h !== 'one' ? (saved.pair?.[w] ? `Best together: ${dist(saved.pair[w])}` : 'How far together?') : best ? `My best: ${dist(best)}` : top ? `${esc(top.name)}: ${dist(top.m)}` : 'Run as far as you can!'}</small></span>`;
       $('tabs').innerHTML = PLACES.map((q) => { const n = LV.filter((x) => x.place === q.id).reduce((a, x) => a + book.starsOf(x.id), 0); return `<button data-tab="${q.id}" aria-pressed="${q.id === tab}"><span>${q.em}</span><b>${esc(q.short || q.name)}</b><small>${n === 9 ? '✅' : `⭐ ${n}/9`}</small></button>`; }).join('');
       $('cards').innerHTML = LV.filter((q) => q.place === tab).map((q) => `<button class="r3-card fh-card${book.starsOf(q.id) === 3 ? ' all' : ''}" data-level="${q.id}"><span class="r3-pic fh-pic" style="${picPos(q)}"></span><span class="r3-name">${esc(q.name)}</span><span class="fh-asks">${asks(q, true)}</span>${stars(q.id)}</button>`).join('');
       $('more').innerHTML = `<button class="rt3-wide" data-r="recipes1">${drink(LV[1], 'mini')}<span><b>My recipes</b><small>${book.brought} of ${LV.length} smoothies</small></span></button><button class="rt3-wide" data-r="runners1"><span class="fh-duo">${RUNNERS.filter((r) => r.id !== 'me' && book.openRunner(r)).slice(-3).map((r) => face(r.id)).join('')}</span><span><b>My friends</b><small>${RUNNERS.filter((r) => book.openRunner(r)).length} of ${RUNNERS.length} can run</small></span></button>`;
@@ -168,6 +168,8 @@ export function hop3Game(k) {
 
     /* ---------- a run starts ---------- */
     const ASIDE = [[], [0], [-0.5, 0.5], [-0.62, 0, 0.62], [-0.75, -0.25, 0.25, 0.75]];
+    /** Two side by side: the left one runs a bit behind the right one, so they don't hide each other. (On two iPads I am in front.) */
+    const lagOf = (i, n) => (n < 2 ? 0 : (duo ? i : n - 1 - i) * Math.min(0.5, 0.85 / (n - 1)));
     const NUMS = Array.from({ length: 9 }, (_, i) => `n${i + 1}`), STONES = Array.from({ length: 30 }, (_, i) => `n${(i + 1) * 100}`);
     function setOut(g, { home = null, flags = [], stones = false, pics = [] }) {
       audio(); ow.load();
@@ -176,13 +178,13 @@ export function hop3Game(k) {
       const wants = g.order && g.kind !== 'far' ? (f, n) => g.order.wants(f, n) : null;
       const hint = wants && (g.order.want || g.order.no || g.way !== 'fast' || g.kind === 'throw'); // (Fast: you look for yourself which one comes next)
       stage().pics([...cells, ...pics]);
-      const runs = st.start({ road: g.road, seed: g.seed % 9973, home, flags, stones, runners: g.players.map((q, i) => { const w = q.away || q.help ? 'help' : g.own || g.way; return { id: q.id, pic: q.pic, way: w, hearts: w === 'help' ? null : g.hearts, wants, show: wants ? (th) => (hint ? g.order.wants(th.f, th.n) : 0) : null, y: two ? ASIDE[g.players.length][i] : 0, sound: !(q.away && i), blink: !q.away && !calm }; }) });
+      const runs = st.start({ road: g.road, seed: g.seed % 9973, home, flags, stones, runners: g.players.map((q, i) => { const w = q.away || q.help ? 'help' : g.own || g.way; return { id: q.id, pic: q.pic, way: w, hearts: w === 'help' ? null : g.hearts, wants, show: wants ? (th) => (hint ? g.order.wants(th.f, th.n) : 0) : null, y: two ? ASIDE[g.players.length][i] : 0, lag: lagOf(i, g.players.length), sound: !(q.away && i), blink: !q.away && !calm }; }) });
       g.players.forEach((q, i) => { q.run = runs[i]; });
       Object.assign(g, { counted: new Set(), bumps: 0, gold: 0, helped: g.players.map(() => 0), spoke: -9, coins: 0, out: [], backs: 0 });
       shown = {};
       $('pops').innerHTML = '';
       open(null); show('hud', true); show('ask', false); show('throws', false);
-      root.classList.toggle('fh-two', two && !duo);
+      root.classList.toggle('fh-two', two && !duo); root.classList.toggle('fh-many', two);
       paint();
     }
     /** An order: first the animal says what it wants. told: another iPad started it, for so many (n) players. */
@@ -279,7 +281,7 @@ export function hop3Game(k) {
       else if (name === 'ten') { shout(`<b>${a}</b><small>in a row!${b ? ' ❤️' : ''}</small>`, 'num', 1300); st.snd.play('heart'); say(`${Up(word(a))} in a row!${b ? ' A heart for you!' : ''}`); st.hearts(cur.road.X(st.b) + 1, r.y - 0.3, r.run.y + 1.4, 14); paint(); if (cur.out.length && !duo) backIn(); }
       else if (name === 'gold') { cur.gold++; shout('<span class="fh-ga"></span><small>Golden apple!</small>', 'gold', 1200); aside('A golden apple!'); paint(); }
       else if (name === 'mount') { if (!(saved.rides || {})[a.k]) { saved.rides = { ...(saved.rides || {}), [a.k]: 1 }; aside({ dino: 'Hold on! The dinosaur runs through everything.', cart: 'Tap, and the cart jumps!', sled: 'Tap, and the sled jumps!', board: 'Tap to jump on the waves!', fly: 'Tap, tap, tap to fly up!' }[a.k]); } }
-      else if (name === 'over') lost(i);
+      else if (name === 'over') { duo?.heard(name, a, i, b); return lost(i); }
       duo?.heard(name, a, i, b);
     }
     function gate(p) {
@@ -383,7 +385,7 @@ export function hop3Game(k) {
       if (g.kind === 'far') {
         const m = Math.floor(g.road.X(st.b)), next = g.flags.find((f) => f.m > m);
         put('mid', `<b class="fh-m">${m}<small> m</small></b>${g.hearts && g.players.length < 2 ? hearts(g.players[0].run.hearts) : ''}`);
-        put('left', g.players.length > 1 ? g.players.map((p) => `<span class="fh-p">${face(p.id, '', p.p)}${g.hearts ? hearts(p.run.hearts) : ''}</span>`).join('') : `<span class="fh-coins"><i></i>${g.coins}</span>`);
+        put('left', g.players.length > 1 ? g.players.map((p) => { const n = p.away ? (p.hearts === undefined ? 3 : p.hearts) : p.run.hearts; return `<span class="fh-p">${face(p.id, '', p.p)}${!g.hearts ? '' : n == null ? '<span>🤝</span>' : hearts(n)}</span>`; }).join('') : `<span class="fh-coins"><i></i>${g.coins}</span>`);
         put('right', next ? `<span class="fh-flag" style="--kid:${esc(next.c)}">${me(next.p)}<span><b>${esc(next.mine ? (g.day ? 'My best today' : 'My best') : next.name)}</b><small>${next.m - m > 60 ? `${next.m} m` : `${Math.max(1, next.m - m)} m to go!`}</small></span></span>` : '');
         return;
       }
@@ -441,7 +443,7 @@ export function hop3Game(k) {
       if (two && !duo) for (const p of [...cur.players.map((q) => q.p), cur.thrower].filter((p) => p && p.id !== kid.id && p.id !== 'guest')) { const key = `hop3.${p.id}`, s = device.get(key) || {}; device.set(key, { ...s, [l.id]: (s[l.id] || 0) | DONE }); }
       const star = (on, em1, text, isNew, i) => `<li class="${on ? 'on' : ''}${isNew ? ' new' : ''}" style="--d:${0.25 + i * 0.45}s"><i>⭐</i><span>${em1}</span>${text}</li>`;
       $('end').innerHTML = `<h2>${esc(l.name)}!</h2>
-        <div class="fh-won">${drink(l, 'big')}<ul class="fh-list">${star(true, '🥤', 'Brought!', fresh & DONE, 0)}${star(clean, '👟', clean ? 'Not one bump!' : 'Without a bump', fresh & CLEAN, 1)}${star(gold, '<i class="fh-ga"></i>', gold ? 'The golden apple!' : 'The golden apple', fresh & GOLD, 2)}</ul></div>
+        <div class="fh-won">${drink(l, 'big')}<ul class="fh-list">${star(true, '🥤', 'Brought!', fresh & DONE, 0)}${star(clean, '👟', clean ? 'Not one bump!' : 'Without a bump', fresh & CLEAN, 1)}${star(gold, '<i class="fh-ga"></i>', gold ? 'Golden apple!' : 'Golden apple', fresh & GOLD, 2)}</ul></div>
         ${fresh & CROWN ? '<p class="fh-crown">👑 All three, and Fast!</p>' : all && !fast && !book.has(l.id, CROWN) && !two ? '<p class="fh-hintline">All three on 😎 Fast wins a 👑</p>' : ''}
         ${news.length ? `<div class="hk3-new">${news.slice(0, 2).map((q) => `<button ${q.run ? `data-run="${q.run}"` : 'data-r="runners1"'}>${q.run ? face(q.run) : `<span class="hk3-em">${fruitById[q.fruit].em}</span>`}<b>${esc(q.name)}</b></button>`).join('')}</div>` : ''}
         ${cur.kind === 'throw' ? '<p class="fh-hintline">🔄 Now swap: the other one throws!</p>' : ''}
@@ -473,7 +475,7 @@ export function hop3Game(k) {
         const p = cur.players[i], r = st.runners[i], run = r.run;
         if (!r.wait) continue;
         r.float = r.wait = false; r.wave = 0;
-        Object.assign(run, { state: 'play', hearts: run.hearts == null ? null : 1, b: st.b, vy: 0, on: false, top: null, arc: { b0: st.b, y0: run.y, vy: 0, g: 9 }, ride: null, vine: null, bubble: null, safe: 3.5, chain: 0, jumps: 1, lastSquash: null, ...(lead ? { i: lead.i, fi: lead.fi } : {}), gone: new Set(lead ? lead.gone : run.gone) });
+        Object.assign(run, { state: 'play', hearts: run.hearts == null ? null : 1, b: st.b - run.lag, vy: 0, on: false, top: null, arc: { b0: st.b - run.lag, y0: run.y, vy: 0, g: 9 }, ride: null, vine: null, bubble: null, safe: 3.5, chain: 0, jumps: 1, lastSquash: null, ...(lead ? { i: Math.max(0, lead.i - 4), gi: lead.gi, fi: lead.fi } : {}), gone: new Set(lead ? lead.gone : run.gone) });
         st.snd.play('pop'); say(`${p.p.name} is back!`);
       }
       cur.out = cur.out.filter((i) => !who.includes(i)); cur.backs++;
@@ -572,7 +574,7 @@ export function hop3Game(k) {
       if (q.way) { book.way = q.way; repaint(); return say(WAYS3[q.way].say); }
       if (q.how) { saved.two = q.how; book.keep(); renderMenu(); return say(HOW[q.how].say); }
       if (q.far) return duo ? duo.choose({ kind: 'far', day: q.far === 'day' }) : beginFar({ day: q.far === 'day' });
-      if (q.run) { book.runner = q.run; say(runnerById[q.run].id === 'me' ? 'You run yourself!' : `${runnerById[q.run].name}!`); if (b.closest('.hk3-new')) { b.classList.add('on'); return undefined; } renderRunners(); return soonBehind(); }
+      if (q.run) { book.runner = q.run; duo?.who(); say(runnerById[q.run].id === 'me' ? 'You run yourself!' : `${runnerById[q.run].name}!`); if (b.closest('.hk3-new')) { b.classList.add('on'); return undefined; } renderRunners(); return soonBehind(); }
       if (q.shut) { const r = runnerById[q.shut]; return say(r.order ? `Bring ${r.name === 'T. rex' ? 'the T. rex' : `the ${r.name.toLowerCase()}`} a smoothie first!` : `${r.need - saved.berries} more coins for ${r.name}!`); }
       if (q.shutfruit) { const f = fruitById[q.shutfruit]; return say(`${f.need - saved.berries} more coins for ${f.many}!`); }
       if (q.fruit) { const l = book.basket, has = l.includes(q.fruit); if (has && l.length <= 2) return say('Two fruit have to stay in the basket!'); book.basket = has ? l.filter((f) => f !== q.fruit) : [...l, q.fruit]; renderRunners(); return say(has ? `No ${fruitById[q.fruit].many}!` : `${Up(fruitById[q.fruit].many)}!`); }
@@ -660,7 +662,7 @@ export function hop3Game(k) {
         else if (state === 'play' && cur.kind === 'far' && cur.out.includes(0) && duo.out()) farOver();
       }
       tick();
-      if (state === 'hello') { const g = st.guest; if (g) { const [x, y] = st.spot(g.x, g.y, 2.2); $('ask').style.setProperty('--x', `${Math.round(x)}px`); $('ask').style.setProperty('--y', `${Math.round(y)}px`); } }
+      if (state === 'hello') { const g = st.guest; const el = $('ask').querySelector('.fh-bubble'); if (g && el) { const [x] = st.spot(g.x, g.y, 2.2), W = root.clientWidth, half = el.offsetWidth / 2 + 10, at = clamp(x + 40, half, Math.max(half, W - half)); el.style.left = `${Math.round(at)}px`; el.style.setProperty('--tail', `${Math.round(clamp(x - at + half - 38, 24, half * 2 - 80))}px`); } }
       if (st.sharp !== saved.sharp && st.frames > 200) { saved.sharp = st.sharp; book.keep(); }
     }
     const vis = () => { last = performance.now(); if (document.hidden) { if (state === 'play' && !duo) pause(); book.backup(true); } };

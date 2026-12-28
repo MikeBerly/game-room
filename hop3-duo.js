@@ -7,13 +7,14 @@
  *   far     as far as you can, all on the same road; whoever is out floats along until somebody gets ten in a row
  *
  * Shared record `hopparty`: { how: 'two' | 'throw', hops: who hops, here: { kidId: time },
- *   runId, startAt, kind, level, way, seed, day, n: how many players,
+ *   who: { kidId: their runner }, runId, startAt, kind, level, way, seed, day, n: how many players,
  *   p: { kidId: { run: runId, b: at which beat, got: [beat, fruit, number, ...], bumps, gold, hearts, out: metres or null } },
  *   toss: { kidId: [beat, fruit, number, ...] }, back: { kidId: how often somebody brought them back }, stop: the beat where the road ends }
  * Every iPad writes only its own player's part, at most once in GAP seconds, and only while somebody else is there.
  */
 import { LEVELS, Order } from './hop3-orders.js';
 import { FRUITS } from './hop3-fruit.js';
+import { runnerById } from './hop3-runners.js';
 
 const REC = 'hopparty', OLD = 10 * 60000, HERE = 2 * 3600e3, GAP = 0.9, BEAT = 5;
 const nr = Object.fromEntries(FRUITS.map((f, i) => [f.id, i])), r1 = (v) => Math.round(v * 10) / 10;
@@ -50,14 +51,14 @@ export function duoHop(k) {
   /** Everybody plays this now. */
   function choose({ kind, level = null, day = false }) {
     const next = over && how() === 'throw' ? all[(all.indexOf(hopper()) + 1) % all.length].id : hopper().id, seed = 1 + Math.floor(Math.random() * 1e6);
-    live.reset(REC, { how: how(), hops: next, here: { ...(rec.here || {}), [kid.id]: Date.now() }, runId: `${Date.now()}-${kid.id}`, startAt: Date.now(), kind, ...(level ? { level } : {}), way: book.way, seed, day, n: 1 + here().length, p: {}, toss: {}, back: {} }).catch((e) => console.warn('Fruit Hop', e));
+    live.reset(REC, { how: how(), hops: next, here: { ...(rec.here || {}), [kid.id]: Date.now() }, who: { ...(rec.who || {}), [kid.id]: book.runner }, runId: `${Date.now()}-${kid.id}`, startAt: Date.now(), kind, ...(level ? { level } : {}), way: book.way, seed, day, n: 1 + here().length, p: {}, toss: {}, back: {} }).catch((e) => console.warn('Fruit Hop', e));
   }
   function start() {
     forget();
     runId = rec.runId;
-    const far = rec.kind === 'far', throws = rec.kind === 'throw', mine = player(kid), them = (p) => { const s = book.sibs[p.id], q = player(p); if (s?.runner && s.runner !== 'me') Object.assign(q, { id: s.runner, cell: null, pic: null }); return { ...q, away: true }; };
+    const far = rec.kind === 'far', throws = rec.kind === 'throw', mine = player(kid), them = (p) => { const id = runnerById[rec.who?.[p.id]] ? rec.who[p.id] : null; return player(p, { away: true, ...(id && (throws || id === 'me' || id !== book.runner) ? { id } : {}) }); }; // (never two of the same side by side)
     const players = throws ? [hopping() ? mine : them(hopper())] : [mine, ...rest.filter((p) => rec.n < 2 || here().includes(p) || rec.p?.[p.id]?.run === runId).slice(0, 3).map(them)];
-    my = { run: runId, b: 0, got: [], bumps: 0, gold: 0, hearts: 3, out: null };
+    my = { run: runId, b: 0, got: [], bumps: 0, gold: 0, hearts: book.way === 'help' ? null : 3, out: null };
     begin({ kind: rec.kind, level: rec.level, way: rec.way, seed: rec.seed, day: !!rec.day, n: far || throws ? 1 : rec.n || 1, players, own: book.way === 'help' ? 'help' : rec.way, hopping: hopping(), thrower: throws ? (hopping() ? rest[0] || kid : kid) : null });
     dirty = true; quietAt = T;
   }
@@ -97,10 +98,12 @@ export function duoHop(k) {
   }
   const allBumps = () => (hopping() ? my.bumps : 0) + Object.entries(rec.p || {}).reduce((n, [id, q]) => n + (id !== kid.id && q.run === runId ? q.bumps || 0 : 0), 0);
   const stop = live.watch(REC, heard, (e) => console.warn('Fruit Hop', e));
-  send({ here: { [kid.id]: Date.now() } });
+  send({ here: { [kid.id]: Date.now() }, who: { [kid.id]: book.runner } });
 
   return {
     how, choose, hopping,
+    /** Somebody else runs for me now. */
+    who: () => send({ who: { [kid.id]: book.runner } }),
     get rate() { return runId ? rate : 1; },
     hows: () => `${Object.entries(HOWS).map(([id, q]) => `<button data-duo="${id}" aria-pressed="${id === how()}"><span>${q.em}</span>${q.name}</button>`).join('')}${how() === 'throw' ? `<button class="fh-mate" data-duo="hops" aria-label="${esc(hopper().name)} hops">${me(hopper())}<small>${hopper().id === kid.id ? 'I hop' : `${esc(hopper().name)} hops`}</small></button>` : here().length ? `<span class="fh-mate">${here().slice(0, 2).map((p) => me(p)).join('')}<small>is here!</small></span>` : ''}`,
     click(b) {
