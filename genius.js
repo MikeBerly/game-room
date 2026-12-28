@@ -14,15 +14,15 @@
  *
  * Saved (device, backed up by progress.js) as genius.{playerId}:
  *   { best: { [level]: fewest moves without a hint }, done: { [level]: 1 }, next: { id, at }, seen: { [idea]: 1 },
- *     made: { [id]: { name, code, par, at, gone? } } }
+ *     made: { [id]: { name, code, par, hot, at, gone? } } }   hot: 0 to 6, how hard (genius-maker.js)
  * Only on this device: geniuslog.{playerId}, the last plays.
- * Shared (store.live): wormweek-{monday} { d0…d6: { [playerId]: moves } }, wormshelf { [id]: { by, name, code, par, at } }
+ * Shared (store.live): wormweek-{monday} { d0…d6: { [playerId]: moves } }, wormshelf { [id]: { by, name, code, par, hot, at } }
  */
 import { liveBoard, pictureOf, LOOKS } from './worms-board.js';
 import { fromText, turned, problem } from './worms-rules.js';
 import { GROUPS, DAYS, LETTERS } from './genius-levels.js';
 import { weekOf } from './week.js';
-import { makerScreen } from './genius-maker.js';
+import { makerScreen, peppers, HOT } from './genius-maker.js';
 
 /* ---------- the levels ---------- */
 /** A short name for a puzzle, always the same for the same puzzle: moving levels around never loses anyone's crowns. */
@@ -117,13 +117,13 @@ export function geniusGame(k) {
     // Everyone's name in puzzles, this player's own first.
     const names = () => [kid, ...kids().filter((p) => p.id !== kid.id)].map((p) => ({ p, levels: nameLevels(p.name) })).filter((x) => x.levels.length).slice(0, 8);
     const face = (id) => esc(kidById(id)?.avatar || '🙂');
-    const mine = (s = saved()) => Object.entries(s.made).filter(([, m]) => m && !m.gone).sort((a, b) => b[1].at - a[1].at).map(([id, m]) => ({ ...level([m.name, m.par, m.code], { look: 'mint', tag: 'My puzzle' }), made: id }));
+    const mine = (s = saved()) => Object.entries(s.made).filter(([, m]) => m && !m.gone).sort((a, b) => b[1].at - a[1].at).map(([id, m]) => ({ ...level([m.name, m.par, m.code], { look: 'mint', tag: 'My puzzle', hot: m.hot }), made: id }));
     const theirs = () =>
       Object.entries(shelf)
         .filter(([id, m]) => m?.code && !saved().made[id] && fine(m.code))
         .sort((a, b) => (b[1].at || 0) - (a[1].at || 0))
         .slice(0, 40)
-        .map(([, m]) => level([String(m.name || 'Puzzle').slice(0, 30), +m.par || 1, m.code], { look: 'mint', by: m.by, tag: `By ${kidById(m.by)?.name || 'a friend'}` }));
+        .map(([, m]) => level([String(m.name || 'Puzzle').slice(0, 30), +m.par || 1, m.code], { look: 'mint', by: m.by, hot: m.hot, tag: `By ${kidById(m.by)?.name || 'a friend'}` }));
     // Shared puzzles come from other devices: only ones that make sense are shown.
     const checked = new Map();
     function fine(code) {
@@ -139,6 +139,7 @@ export function geniusGame(k) {
 
     /* ---------- the menu ---------- */
     let shown = new Map(); // what each button on the menu opens
+    const hot = (lv) => (HOT[lv.hot] ? peppers(lv.hot) : '');
     const mark = (lv, s) => (crowned(lv, s) ? '👑' : solved(lv, s) ? '⭐' : '');
     function thumb(lv, s, { label = lv.no, list, under = '', cls = '' } = {}) {
       shown.set(lv.id, { lv, list });
@@ -203,9 +204,9 @@ export function geniusGame(k) {
           .join('');
       const my = mine(s), their = theirs();
       return `<p class="wg-about">Build your own puzzle, see how hard it is, then share it.</p><div class="wg-grid"><button class="wg-lv new" data-make><span class="wg-lv-pic">✏️</span><span class="wg-lv-no">New puzzle</span></button>${my
-        .map((lv) => thumb(lv, s, { label: esc(lv.name), list: my, cls: 'named', under: `<span class="wg-under">${shelf[lv.made] ? '🎁 shared · ' : ''}${lv.par} moves</span>` }))
+        .map((lv) => thumb(lv, s, { label: esc(lv.name), list: my, cls: 'named', under: `<span class="wg-under">${shelf[lv.made] ? '🎁 ' : ''}${lv.par} moves<br>${hot(lv)}</span>` }))
         .join('')}</div>${
-        their.length ? `<h2 class="fun-h">🎁 From the family</h2><div class="wg-grid">${their.map((lv) => thumb(lv, s, { label: esc(lv.name), list: their, cls: 'named', under: `<span class="wg-under">${face(lv.by)} ${esc(kidById(lv.by)?.name || '')} · ${lv.par} moves</span>` })).join('')}</div>` : ''
+        their.length ? `<h2 class="fun-h">🎁 From the family</h2><div class="wg-grid">${their.map((lv) => thumb(lv, s, { label: esc(lv.name), list: their, cls: 'named', under: `<span class="wg-under">${face(lv.by)} ${esc(kidById(lv.by)?.name || '')} · ${lv.par} moves<br>${hot(lv)}</span>` })).join('')}</div>` : ''
       }`;
     }
     // A day's results for the family, fewest first.
@@ -378,7 +379,7 @@ export function geniusGame(k) {
     // One of your own: play it, change it, share it or throw it away.
     function own(lv, list) {
       const main = screen(
-        `<div class="wg-own"><div class="wg-own-pic">${pictureOf(boardOf(lv), LOOKS.mint)}</div><div class="wg-own-side"><h2>${esc(lv.name)}</h2><p>Fewest moves: ${lv.par}</p>
+        `<div class="wg-own"><div class="wg-own-pic">${pictureOf(boardOf(lv), LOOKS.mint)}</div><div class="wg-own-side"><h2>${esc(lv.name)}</h2><p>${HOT[lv.hot] ? `${hot(lv)} ${HOT[lv.hot]}<br>` : ''}Fewest moves: ${lv.par}</p>
         <button class="btn go big" data-play>▶️ Play</button><button class="btn ghost" data-edit>✏️ Change it</button>
         ${live ? (shelf[lv.made] ? '<button class="btn ghost" data-unshare>🎁 Shared! Take it back</button>' : '<button class="btn" data-share>🎁 Share with the family</button>') : ''}
         <button class="btn ghost" data-bin>🗑️ Throw away</button><button class="btn ghost" data-back>🔢 Levels</button></div></div>`,
@@ -391,7 +392,7 @@ export function geniusGame(k) {
         else if ('edit' in d) maker(lv);
         else if ('back' in d) home('ours');
         else if ('share' in d) {
-          const rec = { by: kid.id, name: lv.name, code: lv.code, par: lv.par, at: Date.now() };
+          const rec = { by: kid.id, name: lv.name, code: lv.code, par: lv.par, ...(lv.hot != null ? { hot: lv.hot } : {}), at: Date.now() };
           shelf = { ...shelf, [lv.made]: rec };
           live.update('wormshelf', { [lv.made]: rec }).catch(() => {
             shelf = { ...shelf, [lv.made]: null };
@@ -425,7 +426,7 @@ export function geniusGame(k) {
           if (!made) return lv ? own(lv) : home('ours');
           const id = lv?.made || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
           save({ made: { ...saved().made, [id]: { ...made, at: Date.now() } } });
-          if (shelf[id]) live?.update('wormshelf', { [id]: { ...shelf[id], name: made.name, code: made.code, par: made.par } }).catch(() => {});
+          if (shelf[id]) live?.update('wormshelf', { [id]: { ...shelf[id], ...made } }).catch(() => {});
           own(mine().find((x) => x.made === id));
         },
       });

@@ -11,7 +11,7 @@
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fromText } from '../worms-rules.js';
-import { rng } from './worm-finder.mjs';
+import { dice } from '../worms-rate.js';
 
 const folder = process.argv[2], WEEKS = +(process.argv[3] || 40);
 const finds = new Map();
@@ -30,9 +30,10 @@ const take = (l) => (used.add(l.code), l);
 /*
  * Picks `many` levels of a kind that climb from `from` to `to`. The first one teaches the idea and the last one is the
  * boss, with a giant worm and plenty of moves if there is one. The ones between are swapped about until they're as close to the line as
- * can be, with few shapes twice; `odd` says which ones don't belong at a place, and how much.
+ * can be, with few shapes twice and more to think ahead as they go on (`deep`: detours at the start and at the end);
+ * `odd` says which ones don't belong at a place, and how much.
  */
-function climb({ kind, many, from, to, boss, first, odd = () => 0 }) {
+function climb({ kind, many, from, to, boss, first, deep, odd = () => 0 }) {
   const free = () => pool.filter((l) => !used.has(l.code) && kind(l)), nearest = (list, off) => list.sort((a, b) => off(a) - off(b))[0];
   const start = nearest(free().filter(first), (l) => Math.abs(l.feel - from));
   const end = nearest(free().filter((l) => l !== start && l.feel >= to), (l) => Math.abs(l.feel - boss) + Math.max(0, 8 - l.long) * 1.2 + Math.max(0, 8 - l.par) * 0.4 + odd(l, many - 1));
@@ -44,12 +45,12 @@ function climb({ kind, many, from, to, boss, first, odd = () => 0 }) {
     let sum = 0;
     all.forEach((l, i) => {
       names[l.name] = (names[l.name] || 0) + 1;
-      if (i && i < many - 1) sum += Math.abs(l.feel - want(i)) + odd(l, i) + (what(l) === what(all[i - 1]) && what(l).length > 4 ? 0.15 : 0);
+      if (i && i < many - 1) sum += Math.abs(l.feel - want(i)) + Math.max(0, deep[0] + ((deep[1] - deep[0]) * i) / (many - 2) - l.parks) * 0.3 + odd(l, i) + (what(l) === what(all[i - 1]) && what(l).length > 4 ? 0.15 : 0);
       if (i && l.name === all[i - 1].name) sum += 1;
     });
     return sum + Object.values(names).reduce((a, n) => a + (n - 1) * 0.45, 0);
   };
-  const r = rng(11), sorted = (m) => [...m].sort((a, b) => a.feel - b.feel);
+  const r = dice(11), sorted = (m) => [...m].sort((a, b) => a.feel - b.feel);
   let best = null;
   for (let go = 0; go < 6; go++) {
     let mid = sorted([...rest].sort((a, b) => a.code.length * r() - b.code.length * r()).slice(0, many - 2)), c = cost(mid);
@@ -65,17 +66,17 @@ function climb({ kind, many, from, to, boss, first, odd = () => 0 }) {
 }
 const what = (l) => ['lid', 'tunnel', 'gate'].filter((x) => l[x]).join('+') || 'none', only = (k) => (l) => what(l) === k;
 const PLAN = [
-  { name: 'Hard', em: '🌱', look: 'meadow', about: 'Worms only go forward. Think before you move!', kind: only('none'), many: 16, from: 5.6, to: 8.6, boss: 9.5, first: (l) => l.par <= 8 },
-  { name: 'Harder', em: '🔐', look: 'sand', about: 'A lid opens when that many worms are home.', kind: only('lid'), many: 16, from: 6.4, to: 9.6, boss: 10.7, first: (l) => l.lid === 1 && l.par <= 8 },
-  { name: 'Expert', em: '🌀', look: 'violet', about: 'Go in one swirl, come out of the other.', kind: only('tunnel'), many: 16, from: 7, to: 10.6, boss: 12.2, first: (l) => l.par <= 9 },
+  { name: 'Hard', em: '🌱', look: 'meadow', about: 'Worms only go forward. Think before you move!', kind: only('none'), many: 16, from: 5.6, to: 8.6, boss: 9.5, deep: [2, 5], first: (l) => l.par <= 8 },
+  { name: 'Harder', em: '🔐', look: 'sand', about: 'A lid opens when that many worms are home.', kind: only('lid'), many: 16, from: 6.4, to: 9.6, boss: 10.7, deep: [2, 6], first: (l) => l.lid === 1 && l.par <= 8 },
+  { name: 'Expert', em: '🌀', look: 'violet', about: 'Go in one swirl, come out of the other.', kind: only('tunnel'), many: 16, from: 7, to: 10.6, boss: 12.2, deep: [3, 6], first: (l) => l.par <= 9 },
   {
-    name: 'Genius', em: '🧠', look: 'night', about: 'Gates, lids and tunnels, all mixed up.', many: 16, from: 8, to: 12.2, boss: 13, first: (l) => what(l) === 'gate' && l.par <= 8,
+    name: 'Genius', em: '🧠', look: 'night', about: 'Gates, lids and tunnels, all mixed up.', many: 16, from: 8, to: 12.2, boss: 13, deep: [2, 7], first: (l) => what(l) === 'gate' && l.par <= 8,
     kind: (l) => l.gate || what(l) === 'lid+tunnel',
     // Gates on their own at the start, then in every mix.
     odd: (l, i) => (i < 3 ? (what(l) === 'gate' ? 0 : 5) : what(l) === 'gate' ? 0.6 : 0),
   },
   // For whoever finds even those easy. (17 and up means the casual player never got there at all.)
-  { name: 'Impossible?', em: '🔥', look: 'lava', about: 'Even grown-ups get stuck on these. Can you do one?', kind: (l) => l.par >= 8, many: 12, from: 13.5, to: 17.1, boss: 17.45, first: (l) => l.feel >= 13.2 && l.par >= 8 },
+  { name: 'Impossible?', em: '🔥', look: 'lava', about: 'Even grown-ups get stuck on these. Can you do one?', kind: (l) => l.par >= 8, many: 12, from: 13.5, to: 17.1, boss: 17.45, deep: [6, 11], first: (l) => l.feel >= 13.2 && l.par >= 8 },
 ];
 const row = (l) => [l.name, l.par, l.code, l.feel];
 const groups = PLAN.map((g) => ({ name: g.name, em: g.em, look: g.look, about: g.about, levels: climb(g) }));
@@ -119,5 +120,5 @@ ${Object.entries(LETTERS).map(([ch, l]) => `  ${ch}: [\n${list(l, '    ')}\n  ],
 };
 `
 );
-for (const g of groups) console.log(g.name.padEnd(7), g.levels.map((l) => `${l.name} ${l.feel}/${l.par}`).join(', '));
+for (const g of groups) console.log(g.name.padEnd(7), g.levels.map((l) => `${l.name} ${l.feel}/${l.par}/${l.parks}`).join(', '));
 console.log('days', days.map((d) => `${d[0].feel ?? ''}…${Math.max(...d.map((l) => l.feel))}`).join(' | '), 'weeks', weeks);

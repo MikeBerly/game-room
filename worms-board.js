@@ -83,6 +83,9 @@ const holeSVG = (color, lid, look, left = 1) =>
     left > 1 ? `<g class="wm-more"><circle cx=".32" cy="-.32" r=".18" fill="#fff"/><text x=".32" y="-.23" font-size=".26" font-weight="900" text-anchor="middle" fill="#1f2937">${left}</text></g>` : ''
   }${lid ? `<g class="wm-lid"><circle r=".34" fill="#dcae63" stroke="#7a5118" stroke-width=".045"/><path d="M-.27,-.15h.54M-.27,.15h.54" stroke="#b9853a" stroke-width=".03"/><g transform="translate(-.14 .02) scale(.68)">${inHole(color, look)}</g><text class="wm-lidn" x=".13" y=".145" font-size=".42" font-weight="900" text-anchor="middle" fill="#3b2505">${lid}</text></g>` : ''}`;
 const buttonSVG = '<rect x="-.4" y="-.4" width=".8" height=".8" rx=".18" fill="#92400e"/><g class="wm-key"><rect x="-.34" y="-.38" width=".68" height=".68" rx=".15" fill="#fbbf24" stroke="#fff" stroke-width=".04"/><circle cy="-.04" r=".17" fill="none" stroke="#92400e" stroke-width=".06"/></g>';
+// The button's edge shows over a worm that's lying on it.
+const edgeSVG = '<rect x="-.43" y="-.43" width=".86" height=".86" rx=".2" fill="none" stroke="#fbbf24" stroke-width=".07"/>';
+const hidden = (lv) => lv.gate && lv.worms.some((v) => v.cells.includes(lv.gate.button));
 const doorSVG = '<rect x="-.46" y="-.46" width=".92" height=".92" rx=".1" fill="#57534e" opacity=".25"/><g class="wm-bars"><path d="M-.3,-.42v.84M0,-.42v.84M.3,-.42v.84" stroke="#92400e" stroke-width=".17" stroke-linecap="round"/><path d="M-.3,-.42v.84M0,-.42v.84M.3,-.42v.84" stroke="#fbbf24" stroke-width=".1" stroke-linecap="round"/><path d="M-.42,-.14h.84M-.42,.16h.84" stroke="#92400e" stroke-width=".07"/></g>';
 // Faces stay the right way up, so a smile is always a smile, and lean the way the worm is headed.
 const leaning = ([x, y]) => `translate(${fix(x * 0.08)} ${fix(y * 0.06 - 0.01)}) rotate(${fix(x * 7)})`;
@@ -105,7 +108,7 @@ export function boardPicture(lv, look, { on = -1 } = {}) {
       const line = (color, width) => `<path d="${way}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
       return `<g class="wm-worm">${line(i === on ? '#fff' : DARK[v.color], i === on ? 0.9 : 0.8)}${line(FRUIT[v.color][0], 0.65)}<path d="${way}" fill="none" stroke="#fff" stroke-width=".42" stroke-linecap="round" stroke-dasharray=".001 .5" stroke-dashoffset="-.5" opacity=".3"/>${p.length > 1 ? `<g transform="translate(${mx} ${my})">${onWorm(v.color, look)}</g>` : ''}<g transform="translate(${x} ${y})">${faceSVG(v.color, [x - nx, y - ny])}</g></g>`;
     })
-    .join('')}</svg>`;
+    .join('')}${hidden(lv) ? g(lv.gate.button, edgeSVG) : ''}</svg>`;
 }
 /** Which square of a board a pointer is on (or -1), and where exactly. */
 export function pointOn(svg, { w, h }, e) {
@@ -127,7 +130,7 @@ export function pictureOf(lv, look, cls = '') {
     .join('');
   return `<svg class="wm-pic ${cls}" viewBox="-.2 -.2 ${lv.w + 0.4} ${lv.h + 0.5}" aria-hidden="true">${groundSVG(lv, look)}${lv.tunnels.map((t, i) => t.map((c) => g(c, `<circle r=".42" fill="${TUNNEL[i]}"/><circle r=".24" fill="#1e1238"/>`)).join('')).join('')}${
     lv.gate ? g(lv.gate.button, buttonSVG) + g(lv.gate.door, doorSVG) : ''
-  }${lv.holes.map((o) => g(o.cell, `<circle r=".42" fill="${ringOf(o.color, look)}"/><circle r=".28" fill="${o.lid ? '#d9a85b' : '#22150e'}"/>${look.numbers && !o.lid ? dots(o.color + 1) : ''}`)).join('')}${worms}</svg>`;
+  }${lv.holes.map((o) => g(o.cell, `<circle r=".42" fill="${ringOf(o.color, look)}"/><circle r=".28" fill="${o.lid ? '#d9a85b' : '#22150e'}"/>${look.numbers && !o.lid ? dots(o.color + 1) : ''}`)).join('')}${worms}${hidden(lv) ? g(lv.gate.button, edgeSVG) : ''}</svg>`;
 }
 
 /* ---------- sounds ---------- */
@@ -199,8 +202,7 @@ export function liveBoard(k, box, lv, opt = {}) {
     node(under, swirl(TUNNEL[i]), 'wm-tunnel', xy(c));
     node(over, `<circle r=".44" fill="none" stroke="${TUNNEL[i]}" stroke-width=".1"/><circle r=".44" fill="none" stroke="#fff" stroke-width=".025" opacity=".7"/>`, '', xy(c));
   }));
-  // The button's edge shows over a worm that's lying on it.
-  if (lv.gate) node(over, '<rect x="-.43" y="-.43" width=".86" height=".86" rx=".2" fill="none" stroke="#fbbf24" stroke-width=".07"/>', '', xy(lv.gate.button));
+  if (lv.gate) node(over, edgeSVG, '', xy(lv.gate.button));
   const button = lv.gate && node(under, buttonSVG, 'wm-button', xy(lv.gate.button)), door = lv.gate && node(under, doorSVG, 'wm-door', xy(lv.gate.door));
   const holes = lv.holes.map((o) => {
     const many = lv.worms.filter((v) => v.color === o.color).length;

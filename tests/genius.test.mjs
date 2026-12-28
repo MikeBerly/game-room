@@ -6,7 +6,10 @@ import { PACKS, PATH, nextUp, howItWent, dayLevel, nameLevels, idOf } from '../g
 import { DAYS, LETTERS, GROUPS } from '../genius-levels.js';
 import { fromText, toText, problem, rulesOf } from '../worms-rules.js';
 import { solve } from '../worms-solve.js';
-import { spice } from '../genius-maker.js';
+import { rate, heat, dice } from '../worms-rate.js';
+import { boardMaker } from '../worms-make.js';
+import { SHAPES, STARTERS } from '../worms-shapes.js';
+import { HOT, peppers } from '../genius-maker.js';
 
 const right = ({ name, par, code }) => {
   const lv = fromText(code), s = solve(lv, { cap: 60000 });
@@ -71,4 +74,37 @@ test('Next: quick solvers jump ahead but never past a new idea, and lots of help
   assert.equal(howItWent({ hints: 1, resets: 0, secs: 9 }, 8), 'helped');
   assert.equal(howItWent({ hints: 3, resets: 0, secs: 9 }, 8), 'stuck');
 });
-test('how hot a home-made puzzle is', () => assert.deepEqual([0, 1, 2, 3, 6, 9, 10, 20].map(spice), [0, 1, 1, 2, 3, 4, 5, 5]));
+test('how hard: the yardstick gives every level the feel it was chosen by', () => {
+  for (const g of GROUPS) for (const [name, , code, feel] of g.levels) assert.equal(+rate(fromText(code), { cap: 60000, tries: 900, seed: 99 }).feel.toFixed(2), feel, `${g.name}: ${name}`);
+});
+test('how hot: in words that match the groups', () => {
+  const hot = (parks, feel) => HOT[heat({ parks, feel })];
+  assert.deepEqual([hot(0, 1.5), hot(1, 2), hot(2, 5.6), hot(4, 8), hot(5, 9.5), hot(6, 12), hot(9, 15)], ['Too easy', 'Easy', 'Hard', 'Harder', 'Expert', 'Genius!', 'Impossible?!']);
+  assert.equal(HOT[heat({ parks: 0, feel: 6 })], 'Hard', 'with a gate, the order can be the puzzle');
+  assert.equal(HOT[heat({ parks: 2 })], 'Easy', 'too big a board to try everything: a guess');
+  assert.deepEqual([0, 1, 5, 6].map(peppers), ['🥱', '🌶️', '🌶️🌶️🌶️🌶️🌶️', '🔥🔥🔥']);
+});
+test('the magic wand: whatever it changes, the board still follows the rules', () => {
+  const r = dice(3), kinds = [{}, { lid: true }, { tunnel: true }, { gate: true }, { lid: true, tunnel: true, gate: true }];
+  let changed = 0, grown = 0;
+  for (const kind of kinds) for (const name of STARTERS) {
+    const make = boardMaker(r, { ...kind, count: 3, len: [3, 4] });
+    let lv = null;
+    for (let t = 0; t < 60 && !lv; t++) lv = make.start(fromText(`${SHAPES[name]}~~~~`));
+    assert.ok(lv, `${name} gets a board`);
+    for (let k = 0; k < 60; k++) {
+      const more = k % 20 === 19, next = more ? make.grow(lv) : make.change(lv);
+      if (!next) continue;
+      if (more) {
+        assert.equal(next.worms.length, lv.worms.length + 1);
+        assert.equal(new Set(next.worms.map((v) => v.color)).size, next.worms.length, 'a color of its own');
+        assert.ok(next.holes.some((o) => o.color === next.worms.at(-1).color), 'and its own hole');
+        grown++;
+      } else changed++;
+      assert.equal(problem(next), '', `${name}: ${toText(next)}`);
+      assert.equal(toText(fromText(toText(next))), toText(next));
+      lv = next;
+    }
+  }
+  assert.ok(changed > 500 && grown > 20, `${changed} changes, ${grown} more worms`);
+});
