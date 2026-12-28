@@ -63,28 +63,30 @@ function place(run, c) {
 /* ---------- where the ball is on the road ---------- */
 const L = { tx: 0, ty: 1, tz: 0, nx: 0, ny: 0, nz: 1, rx: 1, ry: 0, rz: 0, hw: 3 }; // the road's directions where the ball is
 const far2 = (p, b) => (p.x - b.x) ** 2 + (p.y - b.y) ** 2 + (p.z - b.z) ** 2;
-function walk(P, i, b) {
+/** The nearest sample. back: also over the place where two stretches meet (there are two samples there), for roads you roll back along. */
+function walk(P, i, b, back) {
   let d = far2(P[i], b), e;
   for (;;) {
-    if (i + 1 < P.length && (e = far2(P[i + 1], b)) <= d) { i++; d = e; } else if (i > 0 && (e = far2(P[i - 1], b)) < d) { i--; d = e; } else return i;
+    if (i + 1 < P.length && (e = far2(P[i + 1], b)) <= d) { i++; d = e; } else if (i > 0 && (e = far2(P[i - 1], b)) < d) { i--; d = e; } else if (back && i > 1 && P[i - 1].s === P[i].s && (e = far2(P[i - 2], b)) < d) { i -= 2; d = e; } else return i;
   }
 }
 export function locate(run) {
   const b = run.ball, roads = run.track.roads;
-  let P = roads[run.road].P, i = walk(P, run.i, b);
+  let P = roads[run.road].P, i = walk(P, run.i, b, run.track.team);
   const off = (p) => { const dx = b.x - p.x, dy = b.y - p.y, dz = b.z - p.z; return [dx * p.rx + dy * p.ry + dz * p.rz, dx * p.nx + dy * p.ny + dz * p.nz]; };
   if (roads.length > 1 && run.nearT <= 1) { // has it rolled onto another road?
     const [x, h] = off(P[i]);
     // (off the side of this one, or at the end of a side road, where it comes back to the main road)
-    if (Math.abs(x) > P[i].hw - 0.2 || Math.abs(h) > 1.6 || P[i].seg.kind === 'gap' || (run.road && P[i].s > roads[run.road].s - 3)) {
+    if (Math.abs(x) > P[i].hw - 0.2 || Math.abs(h) > 1.6 || P[i].seg.kind === 'gap' || (run.road && (P[i].s > roads[run.road].s - 3 || (run.track.team && i === 0)))) {
       for (let r = 0; r < roads.length; r++) {
         if (r === run.road) continue;
         const Q = roads[r].P;
         let j = 0, d = 1e9;
         for (let k = 0; k < Q.length; k += 3) { const e = far2(Q[k], b); if (e < d) { d = e; j = k; } }
-        j = walk(Q, j, b);
+        j = walk(Q, j, b, run.track.team);
         const q = Q[j], [x2, h2] = off(q);
-        if (q.seg.kind !== 'gap' && Math.abs(x2) < q.hw + 0.3 && h2 > -0.6 && h2 < 1.6 && Math.abs((b.x - q.x) * q.tx + (b.y - q.y) * q.ty + (b.z - q.z) * q.tz) < 1.4) { run.road = r; P = Q; i = j; break; }
+        const on = (b.x - q.x) * q.tx + (b.y - q.y) * q.ty + (b.z - q.z) * q.tz, team = run.track.team; // (Rescue Team: only once it is really on the other one)
+        if (q.seg.kind !== 'gap' && Math.abs(x2) < q.hw + (team ? -0.1 : 0.3) && h2 > -0.6 && h2 < 1.6 && Math.abs(on) < 1.4 && !(team && r && !j && on < 0.1)) { run.road = r; P = Q; i = j; break; }
       }
     }
   }
@@ -243,7 +245,7 @@ export function step(run, ix, iy, ev = nothing) {
   const P = track.roads[run.road].P, rate = stuck ? 14 : 5, ahead = run.s + clamp(Math.hypot(b.vx, b.vy, b.vz) / rate, 0, 3);
   let j = run.i;
   while (j + 1 < P.length && P[j].s < ahead) j++;
-  turnTo(run.dir, P[j].tx, P[j].ty, P[j].tz, 1 - Math.exp(-rate * dt));
+  if (track.team) { track.team.tick(run, dt, ev); track.team.aim(run, dt); } else turnTo(run.dir, P[j].tx, P[j].ty, P[j].tz, 1 - Math.exp(-rate * dt)); // (team: Rescue Team, rescue3-build.js)
   if (run.mode !== 'roll' && special(run, ev, ix, iy)) return finishStep(run, ev);
 
   for (const th of run.near) th.step?.(run, dt, ev);
@@ -255,6 +257,7 @@ export function step(run, ix, iy, ev = nothing) {
     ix = 0; iy = 0.01;
   }
   // steering
+  if (track.team?.guide) [ix, iy] = track.team.guide(run, ix, iy); // (Rescue Team: a push ahead goes where the way goes)
   const S = b.surf, [r, f] = axes(run), push = Math.hypot(ix, iy), top = MAX * S.max * (run.help ? 0.78 : 1) * (run.fast > run.clock ? 1.7 : run.pace);
   let ax = gx * g, ay = gy * g, az = gz * g;
   // off a boost: it keeps its speed by itself up to the end of the ramp, however softly they push (pulling back does
@@ -484,10 +487,12 @@ function finishStep(run, ev) {
   if (run.road === 0 && (b.on || run.mode === 'tube')) {
     while (run.checkAt + 1 < track.checks.length && run.s >= track.checks[run.checkAt + 1].s && run.h > -1 && run.h < 2.5) { run.checkAt++; run.paint = 0; ev('check', run.checkAt); } // (paint washes off: a fall would take it too)
   }
-  if (run.state === 'play' && run.road === 0 && run.s >= track.finish && run.h > -2) { run.state = 'won'; ev('finish'); }
+  if (run.state === 'play' && run.road === 0 && run.s >= track.finish && run.h > -2 && run.watch?.over !== false) { // (watch: a ball that is rolled on another iPad)
+    run.state = 'won'; ev('finish');
+  }
   // fell off (or fell onto some other piece of road, far below this one)
   const low = track.roads[run.road].low[run.i];
-  run.lost = b.on && !run.on && run.mode === 'roll' && (run.h < -1.2 || run.h > 5) ? run.lost + STEP : 0;
+  run.lost = b.on && !run.on && run.mode === 'roll' && !track.team && (run.h < -1.2 || run.h > 5) ? run.lost + STEP : 0;
   if (b.z < low - 5 || b.air > 6 || run.lost > 0.35) {
     if (run.state === 'won') return; // it's over: let it fall
     lose(run, ev);

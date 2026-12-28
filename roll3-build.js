@@ -73,7 +73,7 @@ const LEVEL = new Set(['mover', 'tilt', 'turn', 'log', 'swing', 'bridge', 'domin
 export function buildLevel(def, theme) {
   const b = new Builder(def, theme).lay(def);
   let slots = 0;
-  const kit = { pal: theme.pal, g: theme.g || 1, slot: () => slots++, flag: (id) => (b.flags[id] ??= slots++) };
+  const kit = { pal: theme.pal, g: theme.g || 1, water: theme.water, deep: theme.land?.deep, slot: () => slots++, flag: (id) => (b.flags[id] ??= slots++) };
   for (const road of b.roads) { // the lowest the road gets nearby: a ball below that has fallen off
     const P = road.P, n = P.length;
     road.low = new Float64Array(n);
@@ -85,11 +85,11 @@ export function buildLevel(def, theme) {
     def, theme, g: theme.g || 1, roads: b.roads, main: b.roads[0], solid: new Solid(), bridge: null, checks: b.checks, finish: b.finishAt ?? b.roads[0].s - 4, length: b.roads[0].s,
     things: b.todo.map(({ kind, road, s, x, o }) => {
       let f = road.at(s, x, o.h || 0);
-      if (LEVEL.has(kind) && f.seg.kind === 'gap') { const g = f.seg; f = { ...road.at(g.s1, x, o.h || 0), s, seg: g }; const p = road.P[g.i0], d = s - g.s0, a = Math.atan2(f.tx, f.ty); f.x = p.x + Math.sin(a) * d + f.rx * x; f.y = p.y + Math.cos(a) * d + f.ry * x; f.z = p.z + (o.h || 0); }
+      if ((LEVEL.has(kind) || o.level) && f.seg.kind === 'gap') { const g = f.seg; f = { ...road.at(g.s1, x, o.h || 0), s, seg: g }; const p = road.P[g.i0], d = s - g.s0, a = Math.atan2(f.tx, f.ty); f.x = p.x + Math.sin(a) * d + f.rx * x; f.y = p.y + Math.cos(a) * d + f.ry * x; f.z = p.z + (o.h || 0); }
       f.road = road;
       if (o.dir) { const c = Math.cos((o.dir * Math.PI) / 180), q = Math.sin((o.dir * Math.PI) / 180), { rx, ry, rz, tx, ty, tz } = f; Object.assign(f, { rx: rx * c - tx * q, ry: ry * c - ty * q, rz: rz * c - tz * q, tx: tx * c + rx * q, ty: ty * c + ry * q, tz: tz * c + rz * q }); }
       f.hw = o.hw ?? road.at(s + 0.01).hw;
-      const t = (KINDS[kind] || TRICKS[kind])(o, f, kit), m = t.mid || [0, 0, 0];
+      const t = (def.kinds?.[kind] || KINDS[kind] || TRICKS[kind])(o, f, kit), m = t.mid || [0, 0, 0];
       for (const w of t.bodies || []) {
         // how far the ball's middle can be from the body's and still touch it
         w.reach2 = (Math.max(0.1, ...w.shapes.map((h) => Math.hypot(h.x || 0, h.y || 0, h.z || 0) + (h.k === 'box' ? Math.hypot(h.hx, h.hy, h.hz) : h.k === 'ring' ? h.r + h.t : Math.hypot(h.r, h.k === 'ball' ? 0 : h.l + (h.k === 'cap' ? h.r : 0))))) + R + 0.05) ** 2;
@@ -109,6 +109,7 @@ export function buildLevel(def, theme) {
   }
   for (const c of track.checks) c.f = track.main.at(c.s);
   for (const road of b.roads) sweep(road, track.solid, null);
+  def.solid?.(track, b);
   track.solid.close();
   // the helper's rainbow bridges, over every gap
   const br = new Solid();
@@ -118,6 +119,7 @@ export function buildLevel(def, theme) {
     for (let i = seg.i0; i < seg.i1; i++) { const p = road.P[i], q = road.P[i + 1], at = (o, x) => [o.x + o.rx * x, o.y + o.ry * x, o.z + o.rz * x]; br.quad(at(p, -p.hw), at(p, p.hw), at(q, q.hw), at(q, -q.hw), seg); }
   }
   track.bridge = br.kind.length ? br.close() : null;
+  def.ready?.(track, b);
   return track;
 }
 

@@ -99,7 +99,7 @@ function barrelShape() {
 const SHAPES = {
   box: boxShape(), cyl: cylShape(), ball: ballShape(), cone: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 22), ring: ringShape(), star: starShape(), pic: picShape(), roof: roofShape(), barrel: barrelShape(),
   // rounder things have simpler copies for the scenery, where there are many of them
-  orb: ballShape(12, 8), rod: cylShape(10), spike: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 11), hoop: ringShape(18, 7), loop: ringShape(44, 5, 0.035),
+  orb: ballShape(12, 8), blob: ballShape(8, 6), rod: cylShape(10), peg: cylShape(6), spike: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 11), hoop: ringShape(18, 7), loop: ringShape(44, 5, 0.035),
   pin: lathe([[0, -1, 0, -1], [0.34, -1, 0, -1], [0.38, -0.94, 0.8, -0.5], [0.6, -0.4, 1, 0], [0.5, -0.05, 0.9, 0.35], [0.27, 0.3, 0.95, 0.2], [0.26, 0.36, 1, 0, [0.9, 0.15, 0.15]], [0.26, 0.46, 1, 0, [0.9, 0.15, 0.15]], [0.27, 0.5, 1, -0.1], [0.36, 0.72, 1, 0], [0.26, 0.93, 0.6, 0.8], [0, 1, 0, 1]], 20),
   coin: lathe([[0, -0.1, 0, -1], [0.72, -0.1, 0, -1], [0.8, -0.16, 0.2, -1], [0.95, -0.16, 0.4, -0.9], [1, -0.08, 1, 0], [1, 0.08, 1, 0], [0.95, 0.16, 0.4, 0.9], [0.8, 0.16, 0.2, 1], [0.72, 0.1, 0, 1], [0, 0.1, 0, 1]], 24),
   gem: lathe([[0, -1, 0, -1], [0.95, 0.25, 1, 0], [0.62, 0.7, 1, 0], [0, 0.7, 0, 1]], 8, true),
@@ -129,7 +129,8 @@ export function partPose(P, q, k = 1, O = partOut) {
   const [x, y, z] = q.p, s = q.s;
   for (let i = 0; i < 3; i++) O[i] = P[i] + (P[3 + i] * x + P[6 + i] * y + P[9 + i] * z) * k;
   let r = TURN;
-  if (q.turn || q.flat) {
+  if (q.dir) r = [0, 0, 0, ...q.dir]; // its own right, forward and up
+  else if (q.turn || q.flat) {
     const [ax, a] = q.turn || [0, -Math.PI / 2], c = Math.cos(a), d = Math.sin(a);
     r = ax === 0 ? [0, 0, 0, 1, 0, 0, 0, c, d, 0, -d, c] : ax === 1 ? [0, 0, 0, c, 0, d, 0, 1, 0, -d, 0, c] : [0, 0, 0, c, d, 0, -d, c, 0, 0, 0, 1];
   }
@@ -172,7 +173,7 @@ vec3 stars(vec3 d) {
 const FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vW, vN, vL; in vec4 vC, vS; in vec2 vU; flat in float vM; flat in float vG; in float vO;
-uniform vec3 uEye, uSun, uSunC, uUp, uDown, uEdge, uRoadB, uSee, uOver; uniform float uFog, uAlpha, uLoop, uBar; uniform int uStyle;
+uniform vec3 uEye, uSun, uSunC, uUp, uDown, uEdge, uRoadB, uSee, uOver, uRock, uSand; uniform float uFog, uAlpha, uLoop, uBar; uniform int uStyle, uLand, uWet;
 uniform sampler2DShadow uShadow; uniform sampler2D uPic, uBall;
 out vec4 o;
 ${SKY}
@@ -202,6 +203,12 @@ vec3 road(vec3 a, out float gl, out float sp) {
     float k = max(line(s * .5, .02), line(x * .5 + .5, .02)); float run = pow(.5 + .5 * sin(s * .35 - uT * 3.), 8.); c = mix(a, b, .25 * n2(vec2(x, s) * .6)); c = mix(c, uEdge, k * (.4 + .6 * run)); gl = k * (.3 + .7 * run); sp = .7;
   } else if (uStyle == 5) { // bars in soft colours, like a xylophone
     float i = floor(s * .62), f = abs(fract(s * .62) - .5); vec3 q = .5 + .5 * cos(6.283 * (mod(i, 6.) / 6. + vec3(0., .67, .33))); c = mix(a, q, .42) * (.9 + .06 * smoothstep(.5, .1, f)); if (abs(i - uBar) < .5 && length(vW - uSee) < 7.) { c = mix(c, q * 1.15, .55); gl = .3; } c = mix(c, b, smoothstep(.455 - w, .455 + w, f)); sp = .3; // (the bar under the ball lights up)
+  } else if (uStyle == 7) { // a street, with a line in the middle
+    c = a * (.93 + .1 * n2(vec2(x, s) * 7.) + .05 * n2(vec2(x, s) * .8)); c = mix(c, b, step(abs(x), .1) * saw(s * .28, .5)); c = mix(c, b, smoothstep(.05 + w, .05, abs(e - .72)) * .9); sp = .1;
+  } else if (uStyle == 8) { // a farm track: two ruts, and grass between them
+    float g = n2(vec2(x, s) * 1.1), t = abs(abs(x) - 1.02) + (g - .5) * .3; c = mix(a, b, g * .5); c = mix(c, b * .92, smoothstep(.5, .25, t)); float k = smoothstep(.42, .2, abs(x) + (n2(vec2(x, s) * 3.5) - .5) * .5); c = mix(c, uEdge * (.8 + .3 * n2(vec2(x * 9., s * 4.))), k * .9); sp = .04;
+  } else if (uStyle == 9) { // big smooth stones
+    vec2 g = vec2(x + 40. + .5 * mod(floor(s * .55), 2.), s) * vec2(.6, .55), i = floor(g), f = abs(fract(g) - .5); float m = max(f.x, f.y), wd = fwidth(g.y) + .004; c = mix(a, b, h2(i) * .8) * (.95 + .08 * n2(vec2(x, s) * 5.)); c *= 1. - .3 * smoothstep(.46 - wd, .47, m); sp = .15;
   } else { // sand with pebbles
     float k = n2(vec2(x, s) * .9); c = mix(a, b, k * .8); vec2 g = vec2(x, s) * 2.2; float r = h2(floor(g)); c = mix(c, b * .8, step(.86, r) * (1. - smoothstep(.1, .22, length(fract(g) - .5)))); sp = .05;
   }
@@ -211,7 +218,7 @@ vec3 road(vec3 a, out float gl, out float sp) {
 void main() {
   vec3 N = normalize(vN), V = uEye - vW; float dist = length(V); V /= dist;
   vec3 a = vC.rgb; float gl = 0., sp = .1, al = 1.; int m = int(vM + .5);
-  if ((m == 0 || (m == 5 && uLoop > .5) || (m > 5 && m != 16 && m != 17 && m != 18 && m < 20)) && vG < .1 && dot(vW - uSee, uOver) > -.38) { // nothing may hide the ball: what's in the way thins out
+  if ((m == 0 || (m == 5 && uLoop > .5) || (m > 5 && m != 16 && m != 17 && m != 18 && m < 20) || m == 22) && vG < .1 && dot(vW - uSee, uOver) > -.38) { // nothing may hide the ball: what's in the way thins out
     vec3 ax = uSee - uEye; float t = dot(vW - uEye, ax) / dot(ax, ax), rr = length(vW - uEye - ax * t), see = t > .0 && t < .93 ? smoothstep(.9, 1.7, rr) : 1.;
     see = min(see, smoothstep(1.8, 3.4, dist)); if (see < 1. && h2(floor(gl_FragCoord.xy)) >= see) discard;
   }
@@ -236,6 +243,24 @@ void main() {
   else if (m == 19) { gl = .42; sp = 0.; }
   else if (m == 20) { a = texture(uBall, vU).rgb * .87; gl = vG * smoothstep(.3, .75, max(a.r, max(a.g, a.b))); sp = .9; al = .9; } // an air hockey table: you can see things mirrored in it
   else if (m == 21) { float f = pow(1. - abs(dot(N, V)), 1.4); al = .34 + .5 * f; sp = 1.2; } // see-through, in its own colour
+  else if (m == 24) { float f = pow(1. - abs(dot(N, V)), 2.4), h = N.x * 2.2 + N.z * 1.4 + uT * .4; a = mix(a, .72 + .28 * cos(vec3(h, h + 2.1, h + 4.2)), .55); al = .06 + .7 * f; gl = .5; sp = 2.; } // a bubble
+  else if (m == 22) { // the ground of Rescue Team. vU: how high above the water, how far from the road
+    vec2 g = vW.xy; float n = n2(g * .33), f = n2(g * 2.7), st = smoothstep(.84, .68, N.z + (f - .5) * .12);
+    a *= .87 + .2 * n + .08 * f;
+    if (uLand == 0) { float t = n2(g * vec2(6.5, 7.5)); a *= .93 + .16 * smoothstep(.35, .8, t); vec2 q = g * .62, i = floor(q); float r = h2(i); if (r > .86 && vU.x > .7 && dist < 60.) { float d = length(fract(q) - .5 - (vec2(h2(i + 7.), h2(i + 3.)) - .5) * .6); a = mix(a, r > .96 ? vec3(1., .84, .3) : r > .91 ? vec3(1.) : vec3(1., .62, .8), smoothstep(.085, .05, d)); } }
+    else if (uLand == 1) a *= .95 + .1 * smoothstep(.3, .7, .5 + .5 * sin(dot(g, vec2(1.7, 2.3)) + n * 7.)); // ripples in sand
+    else if (uLand == 2) { a = mix(a, vec3(.78, .88, 1.), .35 * smoothstep(.45, .8, n)); sp = .2 + step(.988, h2(floor(g * 9.))) * 2.; } // snow
+    else if (uLand == 3) { vec2 q = g * .17, i = floor(q); float r = h2(i), d = length(fract(q) - .5 - (vec2(h2(i + 7.), h2(i + 3.)) - .5) * .3) / (.12 + .2 * r); a *= 1. - .22 * smoothstep(1., .75, d) + .16 * smoothstep(.2, 0., abs(d - 1.08)); a *= .92 + .14 * f; } // the moon
+    a = mix(a, uRock * (.78 + .34 * n2(vec2(vW.z * 1.9 + n * 1.5, (g.x + g.y) * .22)) + .1 * f), st);
+    a = mix(a, uSand * (.9 + .16 * f), smoothstep(.62, .3, vU.x + (n - .5) * .35) * (1. - st * .7)); if (uLand != 2) sp = .04;
+  }
+  else if (m == 23) { // water. vU.x: how deep it is here
+    vec2 g = vW.xy; float d = vU.x, p = n2(g * .5 + vec2(uT * .22, uT * .12)), q = n2(g * 1.25 - vec2(uT * .3, uT * -.18)), k = p * .6 + q * .4;
+    if (uWet == 1) { float c = smoothstep(.34, .62, k + .1 * sin(uT * .7 + g.x * .3)); a = mix(vec3(.45, .1, .05), mix(vec3(1., .36, .05), vec3(1., .85, .25), smoothstep(.5, .75, k)), c); a = mix(a, vec3(1., .75, .2), smoothstep(.45, .2, d)); gl = .35 + .6 * c; sp = .3; } // lava
+    else {
+      a = mix(mix(a, vec3(1.), .3), a, smoothstep(.1, 1.5, d)) * (.9 + .2 * k); float fo = smoothstep(.2, .12, d - .16 + (k - .5) * .35 + .05 * sin(uT * 1.3 + g.x * .6 + g.y * .5)), r = smoothstep(.02, .0, abs(k - .5) - .004) * smoothstep(30., 8., dist); a = mix(a, vec3(1.), max(fo * .85, r * .35)); N = normalize(N + vec3(p - .5, q - .5, 0.) * .3); sp = 1.3; if (uWet == 2) { gl = .3 + .25 * k; sp = 1.8; }
+    }
+  }
   if (m != 20) gl = max(gl, vG);
   vec3 c = a * a, L = uSun; float nl = max(dot(N, L), 0.), sh = nl > 0. ? sun() : 0.;
   vec3 lit = c * (mix(uDown, uUp, N.z * .5 + .5) + uSunC * nl * sh);
@@ -430,7 +455,7 @@ export class Draw {
   /* ---------- building a level ---------- */
   load(track) {
     const g = this.g, T = track.theme, big = new Big(), glass = new Big(), rd = T.road;
-    if (this.level) for (const m of [this.level.mesh, this.level.glass, this.level.arc]) if (m) { g.deleteVertexArray(m.vao); g.deleteBuffer(m.vb); g.deleteBuffer(m.ib); }
+    if (this.level) for (const m of [this.level.mesh, this.level.glass, this.level.arc, this.level.land, this.level.wet]) if (m) { g.deleteVertexArray(m.vao); g.deleteBuffer(m.vb); g.deleteBuffer(m.ib); }
     const col = { top: rgb(rd.a), side: rgb(rd.side), under: rgb(rd.under || rd.side), rail: rgb(rd.rail), railtop: rgb(rd.railtop || rd.rail) };
     const SM = { normal: MAT.road, ice: MAT.ice, boost: MAT.boost, belt: MAT.belt, magnet: MAT.magnet, sticky: 18, bounce: MAT.swirl };
     const SC = { ice: '#a9e4ff', boost: T.pal.boost, belt: '#4a5068', magnet: '#8a4dff', sticky: T.pal.sticky || '#d98a2b', bounce: '#ff8fc4' };
@@ -481,8 +506,8 @@ export class Draw {
       if (t.pad) { const { hx, hy } = t.pad, N = [t.f.nx, t.f.ny, t.f.nz], c = rgb(t.pad.c || '#ff8a1f'), at = (x, y) => [0, 1, 2].map((k) => P[k] + P[3 + k] * x + P[6 + k] * y + N[k] * 0.025); const i = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([x, y]) => big.v(at(x, y), N, c, 1, x, y, t.pad.mat)); l.push(i[0], i[1], i[2], i[0], i[2], i[3]); }
     }
     this.arches(track, big);
-    const r = seeded((track.def.seed || track.def.id.length * 97) + 11);
-    for (const [list, pose, part, k] of props(track, r)) big.part(big.to(list), pose, part, k);
+    const r = seeded((track.def.seed || track.def.id.length * 97) + 11), own = T.scene?.(track, r, Big); // (own: Rescue Team has ground of its own)
+    for (const [list, pose, part, k] of own ? own.things : props(track, r)) big.part(big.to(list), pose, part, k);
     if (T.pillars) pillar(track, r, (s, pose, part, k) => big.part(big.to(s), pose, part, k));
     // the helper's rainbow bridges, drawn only while the helper is on
     const RB = ['#ff5f5f', '#ffb13f', '#ffe14d', '#4fd46a', '#3fa7ff', '#a06bff'].map(rgb), arc = new Big();
@@ -492,11 +517,12 @@ export class Draw {
     }
     const all = (m) => { const keys = [...m.stretch.keys()].sort((a, b) => a - b), idx = [], from = {}; for (const k of keys) { from[k] = [idx.length, m.stretch.get(k).length]; for (const v of m.stretch.get(k)) idx.push(v); } return { idx, from, keys }; };
     const A = all(big), B = all(glass);
-    this.level = { track, mesh: this.mesh(big, A.idx), from: A.from, keys: A.keys, glass: glass.n ? this.mesh(glass, B.idx) : null, gFrom: B.from, gKeys: B.keys, arc: arc.n ? this.mesh(arc, all(arc).idx) : null, arcN: arc.n ? all(arc).idx.length : 0, verts: big.n };
+    this.level = { track, mesh: this.mesh(big, A.idx), from: A.from, keys: A.keys, glass: glass.n ? this.mesh(glass, B.idx) : null, gFrom: B.from, gKeys: B.keys, arc: arc.n ? this.mesh(arc, all(arc).idx) : null, arcN: arc.n ? all(arc).idx.length : 0, verts: big.n, land: own?.land && { ...this.mesh(own.land, own.land.idx), n: own.land.idx.length }, wet: own?.wet && { ...this.mesh(own.wet, own.wet.idx), n: own.wet.idx.length } };
     // which pictures this level needs
     const names = new Set();
     const see = (q) => q.pic && names.add(q.pic);
-    for (const t of track.things) { for (const w of t.bodies || []) (w.look || []).forEach(see); (t.look || []).flat().forEach?.(see); }
+    for (const t of track.all || track.things) { for (const w of t.bodies || []) (w.look || []).forEach(see); (t.look || []).flat().forEach?.(see); }
+    for (const q of T.pics || []) names.add(q);
     const pics = pictures([...names]);
     this.picAt = pics.at;
     this.paint(this.picTex, pics.cv);
@@ -504,10 +530,11 @@ export class Draw {
   /** An arch at every checkpoint, and a bigger one at the finish. */
   arches(track, big) {
     const P = new Float64Array(12), C = track.theme.pal;
-    track.arch = [...track.checks.slice(1).map((c) => ({ s: c.s, small: true })), { s: track.finish }].map(({ s, small }) => {
+    track.arch = [...track.checks.slice(1).map((c) => ({ s: c.s, small: true })), ...(track.team ? [] : [{ s: track.finish }])].map(({ s, small }) => {
       const f = track.main.at(s), w = f.hw + 0.45, h = small ? 3.4 : 4.4, l = big.to(s);
       setPose(P, f);
       const post = small ? C.trim : '#ffffff', q = [];
+      if (small && track.team) { for (const x of [-w, w]) for (const e of [{ m: 'rod', p: [x, 0, 0.7], s: [0.07, 0.07, 1.1], c: '#ffffff', mat: MAT.gloss }, { m: 'box', p: [x + Math.sign(x) * 0.36, 0, 1.5], s: [0.34, 0.03, 0.22], c: C.trim, mat: MAT.gloss }, { m: 'orb', p: [x, 0, 1.85], s: [0.13, 0.13, 0.13], c: C.hot, mat: MAT.gloss }]) big.part(l, P, e); return { s, f, h }; } // (Rescue Team: only little flags)
       for (const x of [-w, w]) q.push({ m: 'cyl', p: [x, 0, h / 2 - 0.6], s: [small ? 0.2 : 0.3, small ? 0.2 : 0.3, h / 2 + 0.6], c: small ? post : C.hot, mat: small ? MAT.gloss : MAT.swirl }, { m: 'ball', p: [x, 0, h + 0.15], s: [0.36, 0.36, 0.36], c: C.hot, mat: MAT.gloss });
       q.push({ m: 'box', p: [0, 0, h - 0.35], s: [w, 0.12, small ? 0.36 : 0.62], c: small ? C.hot : '#ffffff', mat: small ? MAT.gloss : MAT.check });
       if (!small) q.push({ m: 'box', p: [0, 0, 0.015], s: [f.hw - 0.05, 0.65, 0.02], c: '#ffffff', mat: MAT.check });
@@ -534,7 +561,7 @@ export class Draw {
   }
   collect(run, cam, fx) {
     const P = this.P0 || (this.P0 = new Float64Array(12)), t = run.clock, E = cam.eye, track = run.track;
-    for (const th of track.things) {
+    for (const th of track.all || track.things) {
       const far = (th.cx - E[0]) ** 2 + (th.cy - E[1]) ** 2 + (th.cz - E[2]) ** 2;
       if (far > (95 + th.reach) ** 2) continue;
       if (th.brick) { this.bricks(run, th, P); continue; }
@@ -596,8 +623,8 @@ export class Draw {
     const L = this.level, T = L.track.theme, D = run.dir, s0 = (run.road ? this.sideS(run) : run.s), near = (mesh, from, keys, a, z) => { if (!mesh) return null; const lo = Math.floor((s0 - a) / STRETCH), hi = Math.floor((s0 + z) / STRETCH); let i0 = -1, n = 0; for (const k of keys) if (k >= lo && k <= hi) { if (i0 < 0) i0 = from[k][0]; n = from[k][0] + from[k][1] - i0; } return n ? [mesh, i0, n] : null; };
     return this.show(T, cam, {
       t: run.clock, half: 23, mid: [b.x + D[0] * 11, b.y + D[1] * 11, b.z + D[2] * 11 - 2], see: [b.x, b.y, b.z], over: run.up, bar: b.on && run.mode === 'roll' ? Math.floor(run.s * 0.62) : -9, loop: cam.in > 0.02,
-      shade: [near(L.mesh, L.from, L.keys, 22, 44)], solid: [near(L.mesh, L.from, L.keys, 40, T.far || 150), run.help && L.arc ? [L.arc, 0, L.arcN] : null], glass: near(L.glass, L.gFrom, L.gKeys, 40, 150),
-      thin: ghosts.length ? () => { for (const o of ghosts) this.put('ball', o.x, o.y, o.z, R, 0, 0, 0, R, 0, 0, 0, R, o.color || '#ffffff', 17, 0); } : null, bits: fx?.bits,
+      shade: [near(L.mesh, L.from, L.keys, 22, 44)], solid: [near(L.mesh, L.from, L.keys, 40, T.far || 150), run.help && L.arc ? [L.arc, 0, L.arcN] : null, L.land && [L.land, 0, L.land.n], L.wet && [L.wet, 0, L.wet.n]], glass: near(L.glass, L.gFrom, L.gKeys, 40, 150),
+      thin: ghosts.length || fx?.thin ? () => { for (const o of ghosts) this.put('ball', o.x, o.y, o.z, R, 0, 0, 0, R, 0, 0, 0, R, o.color || '#ffffff', 17, 0); fx.thin?.(this); } : null, bits: fx?.bits,
     });
   }
   /** Where the camera is. Clears the list of things to draw. */
@@ -668,6 +695,7 @@ export class Draw {
     g.uniform3fv(u.uUp, amb(T.up || '#dff0ff', T.upPower ?? 0.62)); g.uniform3fv(u.uDown, amb(T.down || '#b9a7c9', T.downPower ?? 0.42));
     g.uniform3fv(u.uSee, o.see || [0, 0, 1e5]); g.uniform3fv(u.uOver, o.over || [0, 0, 1]);
     g.uniform3fv(u.uEdge, sq2(T.road.edge)); g.uniform3fv(u.uRoadB, sq2(T.road.b));
+    g.uniform3fv(u.uRock, sq2(T.land?.rock || '#a08a70')); g.uniform3fv(u.uSand, sq2(T.land?.sand || '#f0dca0')); g.uniform1i(u.uLand, T.land?.kind || 0); g.uniform1i(u.uWet, T.land?.wet || 0);
     g.uniform1f(u.uFog, T.fog ?? 0.0105); g.uniform1i(u.uStyle, T.road.style); g.uniform1f(u.uBar, o.bar ?? -9); g.uniform1f(u.uAlpha, 1); g.uniform1f(u.uLoop, o.loop ? 1 : 0);
     [[this.shTex, u.uShadow], [this.picTex, u.uPic], [this.ballTex, u.uBall]].forEach(([t, at], i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t); g.uniform1i(at, i); });
     g.activeTexture(g.TEXTURE0);
