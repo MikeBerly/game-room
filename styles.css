@@ -1249,6 +1249,7 @@ button.isl-die { animation: isl-wiggle 1.2s infinite; }
 .pz-lv small { font-size: 14px; min-height: 14px; }
 .pz-lv.done { border-color: var(--good); background: color-mix(in srgb, var(--good) 12%, white); }
 .pz-lv:disabled { opacity: .45; }
+.pz-note { margin: 0; font-weight: 700; color: #475569; }
 .pz-lock { color: #64748b; font-weight: 700; margin: 6px 0; }
 .pz-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 22px; margin: 4px 0 8px; }
 .pz-status { font-weight: 800; color: #475569; font-size: 18px; }
