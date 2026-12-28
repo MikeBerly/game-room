@@ -99,7 +99,7 @@ function barrelShape() {
 const SHAPES = {
   box: boxShape(), cyl: cylShape(), ball: ballShape(), cone: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 22), ring: ringShape(), star: starShape(), pic: picShape(), roof: roofShape(), barrel: barrelShape(),
   // rounder things have simpler copies for the scenery, where there are many of them
-  orb: ballShape(12, 8), rod: cylShape(10), spike: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 11), hoop: ringShape(18, 7),
+  orb: ballShape(12, 8), rod: cylShape(10), spike: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 11), hoop: ringShape(18, 7), loop: ringShape(44, 5, 0.035),
   pin: lathe([[0, -1, 0, -1], [0.34, -1, 0, -1], [0.38, -0.94, 0.8, -0.5], [0.6, -0.4, 1, 0], [0.5, -0.05, 0.9, 0.35], [0.27, 0.3, 0.95, 0.2], [0.26, 0.36, 1, 0, [0.9, 0.15, 0.15]], [0.26, 0.46, 1, 0, [0.9, 0.15, 0.15]], [0.27, 0.5, 1, -0.1], [0.36, 0.72, 1, 0], [0.26, 0.93, 0.6, 0.8], [0, 1, 0, 1]], 20),
   coin: lathe([[0, -0.1, 0, -1], [0.72, -0.1, 0, -1], [0.8, -0.16, 0.2, -1], [0.95, -0.16, 0.4, -0.9], [1, -0.08, 1, 0], [1, 0.08, 1, 0], [0.95, 0.16, 0.4, 0.9], [0.8, 0.16, 0.2, 1], [0.72, 0.1, 0, 1], [0, 0.1, 0, 1]], 24),
   gem: lathe([[0, -1, 0, -1], [0.95, 0.25, 1, 0], [0.62, 0.7, 1, 0], [0, 0.7, 0, 1]], 8, true),
@@ -108,7 +108,7 @@ const SHAPES = {
 
 /* ---------- the big mesh ---------- */
 const TURN = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
-class Big {
+export class Big {
   constructor() { this.n = 0; this.P = []; this.N = []; this.C = []; this.U = []; this.O = []; this.stretch = new Map(); }
   v(p, n, c, a, u, v, m, o = 0) { this.P.push(p[0], p[1], p[2]); this.N.push(n[0], n[1], n[2]); this.C.push(c[0], c[1], c[2], a); this.U.push(u, v); this.O.push(o, m); return this.n++; }
   to(s) { const k = Math.floor(s / STRETCH); let a = this.stretch.get(k); if (!a) this.stretch.set(k, (a = [])); return a; }
@@ -211,7 +211,7 @@ vec3 road(vec3 a, out float gl, out float sp) {
 void main() {
   vec3 N = normalize(vN), V = uEye - vW; float dist = length(V); V /= dist;
   vec3 a = vC.rgb; float gl = 0., sp = .1, al = 1.; int m = int(vM + .5);
-  if ((m == 0 || (m == 5 && uLoop > .5) || (m > 5 && m != 16 && m != 17 && m != 18)) && vG < .1 && dot(vW - uSee, uOver) > -.38) { // nothing may hide the ball: what's in the way thins out
+  if ((m == 0 || (m == 5 && uLoop > .5) || (m > 5 && m != 16 && m != 17 && m != 18 && m < 20)) && vG < .1 && dot(vW - uSee, uOver) > -.38) { // nothing may hide the ball: what's in the way thins out
     vec3 ax = uSee - uEye; float t = dot(vW - uEye, ax) / dot(ax, ax), rr = length(vW - uEye - ax * t), see = t > .0 && t < .93 ? smoothstep(.9, 1.7, rr) : 1.;
     see = min(see, smoothstep(1.8, 3.4, dist)); if (see < 1. && h2(floor(gl_FragCoord.xy)) >= see) discard;
   }
@@ -234,7 +234,9 @@ void main() {
   else if (m == 17) { a = mix(a, vec3(1.), .1); float f = pow(1. - abs(dot(N, V)), 1.6); al = .28 + .5 * f; gl = .4; }
   else if (m == 18) { float k = n2(vL.xy * 1.2 + uT * .05); a = mix(a, a * .72, smoothstep(.45, .6, k)); sp = 1.3; if (vC.a < .99) { float e = vC.a * 16. - abs(vU.x); a = mix(a, uEdge, smoothstep(.3, .24, e)); } }
   else if (m == 19) { gl = .42; sp = 0.; }
-  gl = max(gl, vG);
+  else if (m == 20) { a = texture(uBall, vU).rgb * .87; gl = vG * smoothstep(.3, .75, max(a.r, max(a.g, a.b))); sp = .9; al = .9; } // an air hockey table: you can see things mirrored in it
+  else if (m == 21) { float f = pow(1. - abs(dot(N, V)), 1.4); al = .34 + .5 * f; sp = 1.2; } // see-through, in its own colour
+  if (m != 20) gl = max(gl, vG);
   vec3 c = a * a, L = uSun; float nl = max(dot(N, L), 0.), sh = nl > 0. ? sun() : 0.;
   vec3 lit = c * (mix(uDown, uUp, N.z * .5 + .5) + uSunC * nl * sh);
   vec3 H = normalize(L + V); lit += sp * uSunC * sh * pow(max(dot(N, H), 0.), 48.) * .55;
@@ -300,7 +302,8 @@ function invert(m) {
 
 /* ---------- the pictures on things: numbers, faces, arrows ---------- */
 const FACES = { grr: '😠', smile: '😄', go: '👆', up: '⬆', stop: '✋', lock: '🔒' };
-function pictures(names) {
+/** own: { name: (g, x, y, size) => draws it } for pictures that are not a number or an emoji. */
+export function pictures(names, own = {}) {
   const n = Math.ceil(Math.sqrt(Math.max(1, names.length))), cell = 128, cv = document.createElement('canvas'), at = {};
   cv.width = cv.height = Math.min(2048, Math.max(256, 2 ** Math.ceil(Math.log2(n * cell))));
   const per = Math.floor(cv.width / cell), g = cv.getContext('2d');
@@ -310,7 +313,8 @@ function pictures(names) {
     const x = (i % per) * cell, y = Math.floor(i / per) * cell, mx = x + cell / 2, my = y + cell / 2;
     at[name] = [x / cv.width, y / cv.height, cell / cv.width];
     g.save();
-    if (/^n-?\d/.test(name) || name[0] === '=') {
+    if (own[name]) own[name](g, x, y, cell);
+    else if (/^n-?\d/.test(name) || name[0] === '=') {
       const t = name.slice(1);
       g.font = `900 ${t.length > 2 ? 58 : t.length > 1 ? 84 : 108}px ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif`;
       g.lineWidth = 14; g.lineJoin = 'round'; g.strokeStyle = '#ffffff'; g.strokeText(t, mx, my + 6);
@@ -529,7 +533,6 @@ export class Draw {
     L[o + 16] = q.mat || 0; L[o + 17] = q.pic ? 0 : glow;
   }
   collect(run, cam, fx) {
-    for (const m of Object.values(this.models)) m.count = 0;
     const P = this.P0 || (this.P0 = new Float64Array(12)), t = run.clock, E = cam.eye, track = run.track;
     for (const th of track.things) {
       const far = (th.cx - E[0]) ** 2 + (th.cy - E[1]) ** 2 + (th.cz - E[2]) ** 2;
@@ -580,11 +583,8 @@ export class Draw {
   }
   /** Everything for one picture. fx: { bits: [...sparks], pieces(d) } */
   frame(run, cam, { ball, ghosts = [], fx, spin }) {
-    const g = this.g, L = this.level, T = L.track.theme, [w, h] = this.size;
-    if (this.lost || g.isContextLost()) return false;
-    const asp = w / h, view = lookAt(cam.eye, cam.look, cam.up), proj = persp(cam.fov, asp, 0.3, 420), VP = mul(proj, view.m);
-    this.VP = VP;
-    this.view = view;
+    if (this.lost || this.g.isContextLost()) return false;
+    this.from(cam);
     this.collect(run, cam, fx);
     // the ball itself
     const b = run.ball, q = spin, sq = Math.max(0, ball.squash || 0), up = run.up;
@@ -592,21 +592,43 @@ export class Draw {
       const k = R * (ball.k ?? 1), m = [[q[0], q[1], q[2]], [q[3], q[4], q[5]], [q[6], q[7], q[8]]].map((v) => { const d = v[0] * up[0] + v[1] * up[1] + v[2] * up[2]; return v.map((c, i) => (c + (up[i] * d * -0.35 * sq) + (c - up[i] * d) * 0.12 * sq) * k); });
       this.put('ball', b.x, b.y, b.z, ...m[0], ...m[1], ...m[2], ball.paint || '#ffffff', 16, 0); // (white: no paint on it)
     }
-    const model = this.models;
-    // send the many
-    let total = 0;
-    for (const m of Object.values(model)) { m.at = total; total += m.count; }
-    if (!this.all || this.all.length < total * FLOATS) this.all = new Float32Array(Math.max(256, total * 2) * FLOATS);
-    for (const m of Object.values(model)) this.all.set(m.list.subarray(0, m.count * FLOATS), m.at * FLOATS);
-    g.bindBuffer(g.ARRAY_BUFFER, this.iBuf);
-    g.bufferData(g.ARRAY_BUFFER, this.all.subarray(0, total * FLOATS), g.DYNAMIC_DRAW);
     // which stretches are near enough
-    const s0 = (run.road ? this.sideS(run) : run.s), range = (from, keys, a, z) => { const lo = Math.floor((s0 - a) / STRETCH), hi = Math.floor((s0 + z) / STRETCH); let i0 = -1, n = 0; for (const k of keys) if (k >= lo && k <= hi) { if (i0 < 0) i0 = from[k][0]; n = from[k][0] + from[k][1] - i0; } return [i0, n]; };
-    const still = (p) => { for (const [l, v] of [[5, [1, 0, 0, 0]], [6, [0, 1, 0, 0]], [7, [0, 0, 1, 0]], [8, [1, 1, 1, 1]], [9, [-1, 0, 0, 0]]]) g.vertexAttrib4f(l, ...v); };
-    const many = () => { g.bindVertexArray(this.modelVao.vao); g.bindBuffer(g.ARRAY_BUFFER, this.iBuf); for (const [n, m] of Object.entries(model)) if (m.count) { for (const [l, c, o] of [[5, 4, 0], [6, 4, 16], [7, 4, 32], [8, 4, 48], [9, 2, 64]]) g.vertexAttribPointer(l, c, g.FLOAT, false, FLOATS * 4, m.at * FLOATS * 4 + o); g.drawElementsInstanced(g.TRIANGLES, m.n, g.UNSIGNED_INT, m.from * 4, m.count); } };
+    const L = this.level, T = L.track.theme, D = run.dir, s0 = (run.road ? this.sideS(run) : run.s), near = (mesh, from, keys, a, z) => { if (!mesh) return null; const lo = Math.floor((s0 - a) / STRETCH), hi = Math.floor((s0 + z) / STRETCH); let i0 = -1, n = 0; for (const k of keys) if (k >= lo && k <= hi) { if (i0 < 0) i0 = from[k][0]; n = from[k][0] + from[k][1] - i0; } return n ? [mesh, i0, n] : null; };
+    return this.show(T, cam, {
+      t: run.clock, half: 23, mid: [b.x + D[0] * 11, b.y + D[1] * 11, b.z + D[2] * 11 - 2], see: [b.x, b.y, b.z], over: run.up, bar: b.on && run.mode === 'roll' ? Math.floor(run.s * 0.62) : -9, loop: cam.in > 0.02,
+      shade: [near(L.mesh, L.from, L.keys, 22, 44)], solid: [near(L.mesh, L.from, L.keys, 40, T.far || 150), run.help && L.arc ? [L.arc, 0, L.arcN] : null], glass: near(L.glass, L.gFrom, L.gKeys, 40, 150),
+      thin: ghosts.length ? () => { for (const o of ghosts) this.put('ball', o.x, o.y, o.z, R, 0, 0, 0, R, 0, 0, 0, R, o.color || '#ffffff', 17, 0); } : null, bits: fx?.bits,
+    });
+  }
+  /** Where the camera is. Clears the list of things to draw. */
+  from(cam) {
+    const [w, h] = this.size;
+    this.view = lookAt(cam.eye, cam.look, cam.up);
+    this.VP = mul(persp(cam.fov, w / h, 0.3, 420), this.view.m);
+    for (const m of Object.values(this.models)) m.count = 0;
+  }
+  /** Sends the things that were added (add, put) to the screen's memory. */
+  send() {
+    let total = 0;
+    for (const m of Object.values(this.models)) { m.at = total; total += m.count; }
+    if (!this.all || this.all.length < total * FLOATS) this.all = new Float32Array(Math.max(256, total * 2) * FLOATS);
+    for (const m of Object.values(this.models)) this.all.set(m.list.subarray(0, m.count * FLOATS), m.at * FLOATS);
+    this.g.bindBuffer(this.g.ARRAY_BUFFER, this.iBuf);
+    this.g.bufferData(this.g.ARRAY_BUFFER, this.all.subarray(0, total * FLOATS), this.g.DYNAMIC_DRAW);
+  }
+  /**
+   * Draws the picture: what was added, and the meshes. T: a theme (roll3-themes.js). o: { t (the time), mid, half (where
+   * there are shadows, and how far round it), shade, solid, glass (meshes: [mesh, from, how many]), thin() (adds what you
+   * can see through), bits (sparks), see, over (nothing may hide what is here), bar, loop }
+   */
+  show(T, cam, o) {
+    const g = this.g, VP = this.VP, view = this.view, model = this.models, mesh = (list) => { for (const q of list) if (q) { g.bindVertexArray(q[0].vao); g.drawElements(g.TRIANGLES, q[2], g.UNSIGNED_INT, q[1] * 4); } };
+    this.send();
+    const still = () => { for (const [l, v] of [[5, [1, 0, 0, 0]], [6, [0, 1, 0, 0]], [7, [0, 0, 1, 0]], [8, [1, 1, 1, 1]], [9, [-1, 0, 0, 0]]]) g.vertexAttrib4f(l, ...v); };
+    const many = () => { g.bindVertexArray(this.modelVao.vao); g.bindBuffer(g.ARRAY_BUFFER, this.iBuf); for (const m of Object.values(model)) if (m.count) { for (const [l, c, at] of [[5, 4, 0], [6, 4, 16], [7, 4, 32], [8, 4, 48], [9, 2, 64]]) g.vertexAttribPointer(l, c, g.FLOAT, false, FLOATS * 4, m.at * FLOATS * 4 + at); g.drawElementsInstanced(g.TRIANGLES, m.n, g.UNSIGNED_INT, m.from * 4, m.count); } };
 
     // 1. how far everything is from the sun
-    const sun = T.sun || [0.32, -0.28, 0.9], sl = Math.hypot(...sun), S = sun.map((v) => v / sl), D = run.dir, half = 23, mid = [b.x + D[0] * 11, b.y + D[1] * 11, b.z + D[2] * 11 - 2], lv = lookAt([mid[0] + S[0] * 40, mid[1] + S[1] * 40, mid[2] + S[2] * 40], mid, [0, 1, 0.01]);
+    const sun = T.sun || [0.32, -0.28, 0.9], sl = Math.hypot(...sun), S = sun.map((v) => v / sl), half = o.half, mid = o.mid, lv = lookAt([mid[0] + S[0] * 40, mid[1] + S[1] * 40, mid[2] + S[2] * 40], mid, [0, 1, 0.01]);
     const px = (half * 2) / this.sh, fit = (i) => { lv.m[i] = Math.round(lv.m[i] / px) * px; };
     fit(12); fit(13); // (moves in whole dots, so edges don't crawl)
     const ort = [1 / half, 0, 0, 0, 0, 1 / half, 0, 0, 0, 0, -2 / 90, 0, 0, 0, -1, 1], SH = mul(ort, lv.m);
@@ -621,8 +643,7 @@ export class Draw {
     g.enable(g.POLYGON_OFFSET_FILL);
     g.polygonOffset(1.5, 3);
     still();
-    g.bindVertexArray(L.mesh.vao);
-    { const [i0, n] = range(L.from, L.keys, 22, 44); if (n) g.drawElements(g.TRIANGLES, n, g.UNSIGNED_INT, i0 * 4); }
+    mesh(o.shade || []);
     many();
     g.disable(g.POLYGON_OFFSET_FILL);
 
@@ -630,7 +651,7 @@ export class Draw {
     g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.viewport(0, 0, this.cv.width, this.cv.height);
     g.clear(g.DEPTH_BUFFER_BIT);
-    const sq2 = (c) => rgb(c).slice(0, 3), sun3 = sq2(T.sunColor || '#fff4d6').map((v) => v * v * (T.sunPower ?? 1.15)), skyU = (u) => { g.uniform3fv(u.uTop, sq2(T.sky.top)); g.uniform3fv(u.uMid, sq2(T.sky.mid)); g.uniform3fv(u.uLow, sq2(T.sky.low)); g.uniform1f(u.uStars, T.sky.stars ? 1 : 0); g.uniform1f(u.uT, run.clock); g.uniform3fv(u.uSun, S); g.uniform3fv(u.uSunC, sun3); g.uniform3fv(u.uEye, cam.eye); };
+    const sq2 = (c) => rgb(c).slice(0, 3), sun3 = sq2(T.sunColor || '#fff4d6').map((v) => v * v * (T.sunPower ?? 1.15)), skyU = (u) => { g.uniform3fv(u.uTop, sq2(T.sky.top)); g.uniform3fv(u.uMid, sq2(T.sky.mid)); g.uniform3fv(u.uLow, sq2(T.sky.low)); g.uniform1f(u.uStars, T.sky.stars ? 1 : 0); g.uniform1f(u.uT, o.t); g.uniform3fv(u.uSun, S); g.uniform3fv(u.uSunC, sun3); g.uniform3fv(u.uEye, cam.eye); };
     g.useProgram(this.skyP.p);
     skyU(this.skyP.u);
     g.uniformMatrix4fv(this.skyP.u.uInv, false, invert(VP));
@@ -645,43 +666,36 @@ export class Draw {
     g.uniformMatrix4fv(u.uSh, false, SH);
     const amb = (c, k) => sq2(c).map((v) => v * v * k);
     g.uniform3fv(u.uUp, amb(T.up || '#dff0ff', T.upPower ?? 0.62)); g.uniform3fv(u.uDown, amb(T.down || '#b9a7c9', T.downPower ?? 0.42));
-    g.uniform3fv(u.uSee, [b.x, b.y, b.z]); g.uniform3fv(u.uOver, run.up);
+    g.uniform3fv(u.uSee, o.see || [0, 0, 1e5]); g.uniform3fv(u.uOver, o.over || [0, 0, 1]);
     g.uniform3fv(u.uEdge, sq2(T.road.edge)); g.uniform3fv(u.uRoadB, sq2(T.road.b));
-    g.uniform1f(u.uFog, T.fog ?? 0.0105); g.uniform1i(u.uStyle, T.road.style); g.uniform1f(u.uBar, b.on && run.mode === 'roll' ? Math.floor(run.s * 0.62) : -9); g.uniform1f(u.uAlpha, 1); g.uniform1f(u.uLoop, cam.in > 0.02 ? 1 : 0);
+    g.uniform1f(u.uFog, T.fog ?? 0.0105); g.uniform1i(u.uStyle, T.road.style); g.uniform1f(u.uBar, o.bar ?? -9); g.uniform1f(u.uAlpha, 1); g.uniform1f(u.uLoop, o.loop ? 1 : 0);
     [[this.shTex, u.uShadow], [this.picTex, u.uPic], [this.ballTex, u.uBall]].forEach(([t, at], i) => { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t); g.uniform1i(at, i); });
     g.activeTexture(g.TEXTURE0);
     g.uniform1f(u.uBev, 0);
     still();
-    g.bindVertexArray(L.mesh.vao);
-    { const [i0, n] = range(L.from, L.keys, 40, T.far || 150); if (n) g.drawElements(g.TRIANGLES, n, g.UNSIGNED_INT, i0 * 4); }
-    if (run.help && L.arc) { g.bindVertexArray(L.arc.vao); g.drawElements(g.TRIANGLES, L.arcN, g.UNSIGNED_INT, 0); }
+    mesh(o.solid || []);
     g.uniform1f(u.uBev, BEVEL);
     many();
     // 3. see-through things: friends' balls, then glass
     g.enable(g.BLEND);
     g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-    if (ghosts.length) {
+    if (o.thin) {
       for (const m of Object.values(model)) m.count = 0;
-      for (const o of ghosts) this.put('ball', o.x, o.y, o.z, R, 0, 0, 0, R, 0, 0, 0, R, o.color || '#ffffff', 17, 0);
-      const m = model.ball;
-      g.bindBuffer(g.ARRAY_BUFFER, this.iBuf);
-      g.bufferData(g.ARRAY_BUFFER, m.list.subarray(0, m.count * FLOATS), g.DYNAMIC_DRAW);
-      m.at = 0;
+      o.thin();
+      this.send();
       many();
     }
-    if (L.glass) {
+    if (o.glass) {
       g.depthMask(false);
       g.uniform1f(u.uBev, 0);
       still();
-      g.bindVertexArray(L.glass.vao);
-      const [i0, n] = range(L.gFrom, L.gKeys, 40, 150);
-      if (n) g.drawElements(g.TRIANGLES, n, g.UNSIGNED_INT, i0 * 4);
+      mesh([o.glass]);
       g.depthMask(true);
     }
     // 4. sparks
-    if (fx?.bits?.length) {
-      const B = this.bits, n = Math.min(700, fx.bits.length);
-      for (let i = 0; i < n; i++) { const p = fx.bits[i], c = rgb(p.c), o = i * PF, a = p.a ?? 1; B[o] = p.x; B[o + 1] = p.y; B[o + 2] = p.z; B[o + 3] = p.s; B[o + 4] = c[0]; B[o + 5] = c[1]; B[o + 6] = c[2]; B[o + 7] = a; B[o + 8] = p.r || 0; B[o + 9] = p.k || 0; }
+    if (o.bits?.length) {
+      const B = this.bits, n = Math.min(700, o.bits.length);
+      for (let i = 0; i < n; i++) { const p = o.bits[i], c = rgb(p.c), k = i * PF, a = p.a ?? 1; B[k] = p.x; B[k + 1] = p.y; B[k + 2] = p.z; B[k + 3] = p.s; B[k + 4] = c[0]; B[k + 5] = c[1]; B[k + 6] = c[2]; B[k + 7] = a; B[k + 8] = p.r || 0; B[k + 9] = p.k || 0; }
       g.useProgram(this.dust.p);
       g.uniformMatrix4fv(this.dust.u.uVP, false, VP);
       g.uniform3fv(this.dust.u.uR, view.r);

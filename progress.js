@@ -42,6 +42,7 @@ const own = (name) => ({
   write: (d, id, v) => d.set(`${name}.${id}`, v),
 });
 const WARDROBE = 12;
+const HOCKEY = ['stars', 'crowns', 'num', 'trick', 'streak', 'high', 'kit'];
 
 /*
  * Each part: read(device, id) -> what this iPad has, in the shared shape (or null)
@@ -75,6 +76,13 @@ const PARTS = {
     },
   },
   rescue: { ...own('rescue'), join: each(max) },
+  hockey: {
+    // Air hockey: stars (three bits a table), crowns, numbers, trick shots, streaks, and what they play with. Who sits where, the
+    // speed, the helper and how kind the others are stay on each iPad.
+    read: (d, id) => { const v = picks(own('hockey').read(d, id), HOCKEY); for (const k of HOCKEY) if (isObj(v[k]) && !Object.keys(v[k]).length) delete v[k]; return Object.keys(v).length ? v : null; },
+    join: (a, b) => picks({ stars: each((x, y) => (x || 0) | (y || 0))(a?.stars, b?.stars), ...Object.fromEntries(['crowns', 'num', 'trick', 'streak'].map((k) => [k, each(max)(a?.[k], b?.[k])])), high: max(a?.high, b?.high), kit: newest(a?.kit, b?.kit) }, HOCKEY),
+    write: (d, id, v) => own('hockey').write(d, id, { ...(own('hockey').read(d, id) || {}), ...v }),
+  },
   adventure: {
     read: (d, id) => (d.get(`adventure.${id}`)?.n ? { n: d.get(`adventure.${id}`).n } : null),
     join: each(max),

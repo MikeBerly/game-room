@@ -83,3 +83,21 @@ test('Worm Genius: crowns, solved puzzles and home-made ones come back, thrown-a
   }
   assert.equal(b.d['geniuslog.s'], undefined, 'the grown-ups’ log stays on its own iPad');
 });
+test('Air hockey: stars from both iPads are put together, and each iPad keeps its own seats and speed', () => {
+  const a = ipad({ 'hockey.s': { stars: { bear1: 1, bear2: 3 }, crowns: { bear1: 1 }, num: { find3: 2 }, trick: { a1: 3 }, streak: { slow: 4 }, high: 12, kit: { puck: 'cookie', at: 5 }, seats: [{ type: 'kid', id: 's' }], speed: 'slow', ease: { slow: 0.3 } } });
+  const b = ipad({ 'hockey.s': { stars: { bear1: 6 }, crowns: {}, num: { find3: 3, find5: 1 }, trick: {}, streak: { slow: 2, fast: 1 }, kit: { puck: 'donut', paddle: 'star', at: 9 }, speed: 'zoom' } });
+  const c = cloud(), pa = createProgress({ live: c.live, device: a }), pb = createProgress({ live: c.live, device: b });
+  pa.sync('s'); pb.sync('s'); pa.sync('s');
+  for (const { d } of [a, b]) {
+    const h = d['hockey.s'];
+    assert.deepEqual([h.stars, h.crowns, h.num, h.trick, h.streak, h.high], [{ bear1: 7, bear2: 3 }, { bear1: 1 }, { find3: 3, find5: 1 }, { a1: 3 }, { slow: 4, fast: 1 }, 12]);
+    assert.deepEqual([h.kit.puck, h.kit.paddle], ['donut', 'star'], 'the things picked last');
+  }
+  assert.deepEqual([a.d['hockey.s'].speed, a.d['hockey.s'].ease, a.d['hockey.s'].seats.length], ['slow', { slow: 0.3 }, 1]);
+  assert.deepEqual([b.d['hockey.s'].speed, b.d['hockey.s'].seats], ['zoom', undefined]);
+  const n = c.writes();
+  pa.sync('s'); pb.sync('s');
+  assert.equal(c.writes(), n);
+  const empty = ipad({ 'hockey.s': { stars: {}, crowns: {}, kit: {}, speed: 'slow' } });
+  assert.equal(readAll(empty, 's').hockey, undefined, 'nothing to keep yet');
+});

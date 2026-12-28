@@ -114,7 +114,8 @@ const SOUNDS = {
 };
 
 export class Sounds {
-  constructor(get) { this.get = get; this.ac = null; this.out = null; this.noise = null; this.loops = null; this.chain = 0; this.tick = 0; }
+  /** book: more sounds, for another game (hockey-sound.js). */
+  constructor(get, book = {}) { this.get = get; this.book = { ...SOUNDS, ...book }; this.ac = null; this.out = null; this.noise = null; this.loops = null; this.chain = 0; this.tick = 0; }
   /** The app's sound, ready to use (it is thrown away and started again after the microphone was on). */
   wake() {
     const ac = this.get();
@@ -160,23 +161,22 @@ export class Sounds {
     s.start(t, Math.random() * 1.2, d + 0.05);
   }
   play(name, value) {
-    try { if (SOUNDS[name] && this.wake()) SOUNDS[name](this, value); } catch { /* no sound this time */ }
+    try { if (this.book[name] && this.wake()) this.book[name](this, value); } catch { /* no sound this time */ }
   }
   near(name, dist) { const v = clamp(1.25 - dist / 15, 0, 1); if (v > 0.04) this.play(name, v * v); }
 
   /* ---------- sounds that go on: rolling, wind, rumbling ---------- */
-  start() {
-    const make = (type, f, q) => {
-      const s = this.ac.createBufferSource(), w = this.ac.createBiquadFilter(), g = this.ac.createGain();
-      s.buffer = this.noise; s.loop = true;
-      w.type = type; w.frequency.value = f; w.Q.value = q;
-      g.gain.value = 0;
-      s.connect(w).connect(g).connect(this.out);
-      s.start(0, Math.random());
-      return { s, w, g };
-    };
-    this.loops = { roll: make('bandpass', 220, 0.8), wind: make('bandpass', 700, 0.7), rumble: make('lowpass', 95, 0.6) };
+  /** A noise that goes on and on, silent until set() makes it louder. */
+  loop(type, f, q) {
+    const s = this.ac.createBufferSource(), w = this.ac.createBiquadFilter(), g = this.ac.createGain();
+    s.buffer = this.noise; s.loop = true;
+    w.type = type; w.frequency.value = f; w.Q.value = q;
+    g.gain.value = 0;
+    s.connect(w).connect(g).connect(this.out);
+    s.start(0, Math.random());
+    return { s, w, g };
   }
+  start() { this.loops = { roll: this.loop('bandpass', 220, 0.8), wind: this.loop('bandpass', 700, 0.7), rumble: this.loop('lowpass', 95, 0.6) }; }
   set(name, v, f) {
     const l = this.loops[name], t = this.ac.currentTime;
     l.g.gain.setTargetAtTime(v, t, 0.06);
