@@ -114,7 +114,7 @@ export function createGames(ctx) {
    * "who's here" counts only those in the same group (each device's presence says game~group).
    */
   const ROOM_GAMES = {
-    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', rescue: 'rescueteam', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
+    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', rescue: 'rescueteam', hop: 'hopparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
     hide: 'hide', potato: 'potato', tower: 'tower', simon: 'simon', ispy: 'ispy', race: 'race',
   };
   const ROOM_RECORDS = new Set([...Object.values(ROOM_GAMES), 'rescueparty']); // (rescueparty: Rescue Team on an iPad without 3D)
@@ -219,6 +219,7 @@ export function createGames(ctx) {
         if (!grp.members.includes(kid.id)) return (location.hash = kidHref(kid, `together/${grp.game}`));
         room = grp;
         if (grp.game === 'rescue') return open(RESCUE, (g) => g(kid, { party: true }));
+        if (grp.game === 'hop') return open(HOP, (g) => g(kid, { party: true }));
         if (grp.game === 'roll') {
           presence(kid, () => {}); // so the others see this group is busy in Roll Along (the lobby has its own)
           return open(ROLL, (g) => g(kid, { party: true, backHref: kidHref(kid, 'together') }));
@@ -275,7 +276,7 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['game/genius', 'game/worms', 'game/dinohatch', 'game/dinofind', 'game/dinodig', 'game/dinofeed', 'game/dinoshadow', 'game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
+  const NEW_GAMES = new Set(['together/hop', 'game/genius', 'game/worms', 'game/dinohatch', 'game/dinofind', 'game/dinodig', 'game/dinofeed', 'game/dinoshadow', 'game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
@@ -453,7 +454,7 @@ export function createGames(ctx) {
   }
   // Which together game is on screen ('island', 'draw', …), or 'menu' for the Play together menu.
   const TOGETHER_GAMES = {
-    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], rescue: ['🚒', 'Rescue Team'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
+    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], rescue: ['🚒', 'Rescue Team'], hop: ['🍎', 'Fruit Hop'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
     island: ['🏝️', 'Treasure Island'], monsters: ['👾', 'Monster swap'], memory: ['🃏', 'Memory match'], spot: ['👀', 'Find the match'], pong: ['🏓', 'Pass the ball'], hockey: ['🏒', 'Air hockey'], shootout: ['⚽', 'Soccer shootout'], hoops: ['🏀', 'Hoops'],
     fill: ['🫙', 'Fill the jar'], ttt: ['#️⃣', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
     potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🐟', 'Fish race'],
@@ -646,6 +647,8 @@ export function createGames(ctx) {
         <span><b>Roll Along together</b><small>Race on the same track, or hunt for stars as a team</small></span></a>
       <a class="fun-tile together-tile${isNew(kid, 'together/rescue') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/rescue')}"><span class="fun-emoji">🚒</span>
         <span><b>Rescue Team</b><small>One rolls the ball, one opens the way. Bring the lost friends home!</small></span></a>
+      <a class="fun-tile together-tile${isNew(kid, 'together/hop') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/hop')}"><span class="fun-emoji">🍎</span>
+        <span><b>Fruit Hop</b><small>Fill one big glass together, or one throws and one hops</small></span></a>
       <div class="fun-tiles big">
         <a class="fun-tile${isNew(kid, 'together/draw') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/draw')}"><span class="fun-emoji">🖍️</span><span>Draw &amp; guess</span></a>
         <a class="fun-tile${isNew(kid, 'together/four') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/four')}"><span class="fun-emoji">${FOUR_ICON}</span><span>Four in a row<small class="turn-badge" data-badge="four"></small></span></a>
@@ -838,21 +841,12 @@ export function createGames(ctx) {
     soloShell,
   }));
 
-  // Fruit Hop: a runner who jumps over fruit (hop.js).
-  const HOP = once(async () => (await import('./hop.js')).hopGame({
-    report,
-    won,
-    hero,
-    app,
-    say,
-    esc,
-    live,
-    others,
-    device,
-    onCleanup: (fn) => cur?.cleanup.push(fn),
-    playHref: (kid) => kidHref(kid, 'play'),
-    soloShell,
-  }));
+  // Fruit Hop: smoothies for 24 animals, and a run as far as you can (hop3.js; without 3D the first one, hop.js).
+  const HOP = once(async () => {
+    const k = { report, won, hero, app, say, esc, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell };
+    if ((await import('./roll3-play.js')).canPlay3()) return (await import('./hop3.js')).hop3Game({ ...k, getAudio, live: roomLive, others: (kid) => roomOthers(kid), family: others, backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play') });
+    return (await import('./hop.js')).hopGame({ ...k, live, others, playHref: (kid) => kidHref(kid, 'play') });
+  });
 
   // Air hockey: eight to play against, a winning streak, number shoot, trick shots, and up to four round one iPad (hockey.js).
   const HOCKEY = once(async () => (await import('./hockey.js')).hockeyGame({

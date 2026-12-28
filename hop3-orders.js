@@ -123,7 +123,7 @@ export class OrderRoad extends Road {
     }
   }
   /** Home: the counter where the animal waits. */
-  finish() { const a = this.at; this.add('. . . . . . . . . . . .'); this.end = a + 2.5; }
+  finish() { this.finishAt(this.at); }
 }
 /** How many beats it is without anything extra. */
 export const longOf = (level) => level.road.join(' ').split(/\s+/).filter((t) => t && !/^[<>]/.test(t)).length + 6;

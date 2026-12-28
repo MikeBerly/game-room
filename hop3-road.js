@@ -102,8 +102,22 @@ export class Road {
     for (let i = Math.max(1, F.length - 24); i < F.length; i++) if (F[i].a - F[i - 1].b > 0.5 && !F[i].cut) { F[i].cut = true; F[i].a -= EDGE; F[i - 1].b += EDGE; }
     this.things.sort((p, q) => p.b - q.b);
   }
+  /** The road ends at b (or where it is already laid to, if that is nearer): what lies further on goes, and the straight bit home comes. */
+  finishAt(b) {
+    if (this.end != null) return;
+    b = Math.ceil(b);
+    while (this.at < b) this.add('.');
+    if (this.at > b) {
+      const x = b - 0.5, z = (f) => (f.z0 === f.z1 ? f.z0 : f.z0 + ((f.z1 - f.z0) * (Math.min(x, f.b) - f.a)) / (f.b - f.a));
+      this.floor = this.floor.filter((f) => f.a < x - 0.01); this.tops = this.tops.filter((t) => t.a < x - 0.01); this.things = this.things.filter((t) => t.b < b - 0.3); this.rides = this.rides.filter((r) => r.b < x);
+      const f = this.floor[this.floor.length - 1];
+      this.z = z(f); if (f.b > x) { f.z1 = this.z; f.b = x; } for (const t of this.tops) t.b = Math.min(t.b, x);
+      this.at = b; this.cutAt = x; // (so that the picture is built again from there: hop3-stage.js)
+    }
+    const a = this.at; this.add('. . . . . . . . . . . .'); this.end = a + 2.5;
+  }
   /** A place starts here. */
-  enter(id) { const last = this.places[this.places.length - 1], a = this.at - 0.5; if (last) last.b = a; this.places.push({ id, a: last ? a : -40, b: Infinity }); return this; }
+  enter(id) { const last = this.places[this.places.length - 1], a = this.at - 0.5; if (last) last.b = a; this.places.push({ id, em: placeById[id]?.em, a: last ? a : -40, b: Infinity }); return this; }
   placeAt(b) { for (let i = this.places.length - 1; i >= 0; i--) if (this.places[i].a <= b) return this.places[i]; return this.places[0]; }
 }
 /** How far the feet may be from the middle of a fruit to land on it (in beats): for the tests. */

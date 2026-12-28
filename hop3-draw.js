@@ -64,6 +64,13 @@ export class HopDraw extends Draw {
     this.jobs.length = 0;
     this.road = road; this.seed = seed; this.plan = new Plan(road);
   }
+  /** The road is another one from x on: what was built there goes, and is built again. */
+  redo(x) {
+    const late = (key) => key[0] === 'n' && (+key.slice(1) + 1) * NEAR > x - 1;
+    this.plan = new Plan(this.road);
+    this.jobs = this.jobs.filter((j) => !late(j.key));
+    for (const s of this.sets.values()) for (const [key, q] of s) if (late(key)) { if (!q.wait) this.drop(q); s.delete(key); }
+  }
   drop(p) { const g = this.g; for (const m of [p.land, p.wet]) if (m) { g.deleteVertexArray(m.vao); g.deleteBuffer(m.vb); g.deleteBuffer(m.ib); } }
   /** The places that can be seen from x: one, or two when there is a gate near. */
   placesAt(x) {
@@ -186,6 +193,17 @@ export class HopDraw extends Draw {
   fruit(st, th, x, z, wet, sky, t, b) {
     const P = this.P, f = fruitById[th.f], parts = FRUIT[th.f];
     let a = FACE + Math.sin(t * 1.1 + th.id) * 0.12, tall = 1 + Math.sin(t * 4.4 + th.id * 1.3) * 0.022, roll = 0;
+    if (th.from) { // somebody throws it: it comes flying in, and bounces once
+      const u = (t - th.t0) / th.dur;
+      if (u < 1) {
+        const [x0, y0, z0] = th.from, q = clamp(u, 0, 1);
+        this.stand(lerp(x0, x, q), lerp(y0, 0, q), lerp(z0, z, q) + 4 * 1.9 * q * (1 - q), FACE); lean(P, u * 9); this.model(parts);
+        this.put('blob', x, 0, z + 0.03, 0.5 * q, 0, 0, 0, 0.4 * q, 0, 0, 0, 0.012, '#4a4458', S);
+        return;
+      }
+      const v = (t - th.t0 - th.dur) * 3.2;
+      if (v < 1) { z += 4 * 0.42 * v * (1 - v); tall = 1 - 0.2 * Math.exp(-v * 7); }
+    }
     if (th.how === 'roll') roll = -(x - this.road.X(th.b)) / f.r;
     else if (th.how === 'hop') { const q = Math.abs(Math.sin(Math.PI * (b - th.b))); tall = 0.84 + 0.28 * Math.min(1, q * 2.2); }
     else if (th.how === 'fall') { // its shadow comes first
