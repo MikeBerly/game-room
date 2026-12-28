@@ -215,7 +215,7 @@ export class Stage {
     else if (name === 'bump') { S.play('bump'); this.stars(9); cam.shake = Math.max(cam.shake, 0.25); }
     else if (name === 'squash') { S.play('squash'); cam.shake = 0.9; this.stars(12); }
     else if (name === 'fall') S.play('fall');
-    else if (name === 'respawn') { S.play('respawn'); this.popAt = run.clock; this.wipe = 1; cam.snap(); this.face(); this.asked.clear(); this.flat = 0; this.pieces = this.pieces.filter((p) => p.t > 0); this.burst(b, 16, (i) => ({ vx: Math.cos(i * 0.4) * 2.4, vy: Math.sin(i * 0.4) * 2.4, vz: 0.6, s: 0.2, s1: 0.02, c: '#ffffff', k: 3, life: 0.6 })); }
+    else if (name === 'respawn' || name === 'redo') { S.play('respawn'); this.popAt = run.clock; this.wipe = 1; cam.snap(); this.face(); this.asked.clear(); this.flat = 0; this.pieces = this.pieces.filter((p) => p.t > 0); this.burst(b, 16, (i) => ({ vx: Math.cos(i * 0.4) * 2.4, vy: Math.sin(i * 0.4) * 2.4, vz: 0.6, s: 0.2, s1: 0.02, c: '#ffffff', k: 3, life: 0.6 })); }
     else if (name === 'smash') this.smash(d);
     else if (name === 'boom') { S.play('boom'); cam.shake = 1; this.burst(b, 34, () => { const v = Math.hypot(b.vx, b.vy, b.vz) || 1, q = rnd(7, 1); return { vx: (b.vx / v) * q + rnd(2), vy: (b.vy / v) * q + rnd(2), vz: (b.vz / v) * q + rnd(1.4), drag: 2.2, s: rnd(0.35, 0.2), s1: rnd(1.1, 0.6), a: 0.85, c: Math.random() < 0.3 ? '#ffd27a' : '#ffffff', k: 11, life: rnd(1.1, 0.6) }; }); }
     else if (name === 'spring') { S.play('spring'); this.ring(14, 1.2); }

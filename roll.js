@@ -713,13 +713,15 @@ export function rollGame(k) {
       const key = ghostKey();
       if (!key) return [];
       const list = [];
-      const own = saved.ghost[key];
+      const own = saved.ghost[key], end = mode === 'd3' && st?.track.main.at(st.track.finish);
+      // (when a road has changed since, that run ends somewhere else: it would roll through the air)
+      const fits = (g) => g?.length > 5 && (!end || Math.hypot(g[g.length - 3] / 10 - end.x, g[g.length - 2] / 10 - end.y, g[g.length - 1] / 10 - end.z) < 6);
       const ownT = mode === 'daily' ? (saved.daily?.date === dayKey() ? saved.daily.best : null) : saved.best[key] ?? saved.made[key];
-      if (own?.length > 5) list.push({ id: kid.id, t: ownT, g: own, p: kid });
+      if (fits(own)) list.push({ id: kid.id, t: ownT, g: own, p: kid });
       for (const [id, v] of Object.entries(shared)) {
         if (id === kid.id && list.length) continue;
         const p = personOf(id);
-        if (!p || !Array.isArray(v?.g) || v.g.length <= 5) continue;
+        if (!p || !Array.isArray(v?.g) || !fits(v.g)) continue;
         list.push({ id, t: v.t, g: v.g, p, ball: v.ball, hat: v.hat || '' });
       }
       if (rival && mode === 'd3') list.push(rival);
@@ -1359,7 +1361,9 @@ export function rollGame(k) {
       else if (name === 'paint') say(`${Up(PAINTS[d][0])}!`);
       else if (name === 'open') show($('ask3'), false);
       else if (name === 'notyet') { const mix = recipe(d.want); say(mix ? `${Up(mix)}. Go back and mix them!` : `This gate wants ${PAINTS[d.want][0]}. Go back ${d.got ? `and roll through ${PAINTS[d.want][0]} again` : `through the ${PAINTS[d.want][0]} paint`}!`); }
+      else if (name === 'redo') say("Let's try that again!");
       else if (name === 'maze') once3('maze', 'Find the way through!');
+      else if (name === 'clouds') { if (!run.help) once3('clouds', 'The clouds come and go. The one you are on waits for you!'); }
       else if (name === 'wings') { show($('ask3'), false); once3('wings', 'You can fly! Steer through the rings!'); }
       else if (name === 'perfect') say('Every ring! Perfect!');
       else return false;

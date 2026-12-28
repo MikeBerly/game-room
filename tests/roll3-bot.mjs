@@ -82,13 +82,15 @@ export function solve(track, { from = 0, gem = null, width = 36, limit = 150, he
     // the best ones, but not all in the same spot; and a few that hang back, for things that take waiting
     next.sort((a, b) => b.v - a.v);
     const seen = new Map(), keep = [], lead = next[0].r.road, back = [];
-    let others = 0; // some that took a side road keep going too
+    const took = {}; // some that took a side road keep going too: a few on every stretch of it
+    let others = 0;
     for (const n of next) {
-      if (n.r.road !== lead && others >= width / 3) continue;
+      const stretch = `${n.r.road}|${Math.floor(n.r.s / 9)}`;
+      if (n.r.road !== lead && (took[stretch] || 0) >= width / 9) continue;
       const b = n.r.ball, key = `${Math.round(n.v * 0.8)}|${Math.round(n.r.x * 1.2)}|${Math.round(Math.hypot(b.vx, b.vy) / 4)}|${n.r.mode}|${n.r.paint}`, c = seen.get(key) || 0;
       if (c >= 1) continue;
       seen.set(key, c + 1);
-      if (n.r.road !== lead) { others++; keep.push(n); continue; }
+      if (n.r.road !== lead) { others++; took[stretch] = (took[stretch] || 0) + 1; keep.push(n); continue; }
       if (keep.length - others < width * 0.6) { keep.push(n); continue; }
       const behind = Math.floor((next[0].v - n.v) / 1.3);
       if (keep.length - others < width && n.r.ball.on && (back[behind] = (back[behind] || 0) + 1) <= 2) keep.push(n);

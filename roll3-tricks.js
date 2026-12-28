@@ -3,8 +3,8 @@
  * and go, paint that mixes, mazes, and wings to fly with. They follow the same rules as the things in roll3-things.js.
  *
  *   memory  a floor of tiles over nothing: only some of them hold, and those light up in turn before you roll on.
- *           way: which column to leave each row by, nearest row first
- *   blink   clouds in a row that come and go: first the odd ones, then the even ones
+ *           way: which column to leave each row by, nearest row first. What they have found stays found after a fall
+ *   blink   clouds in a row that come and go, first the odd ones, then the even ones; the one the ball is on stays
  *   paint   a puddle (c: red, yellow or blue) that colours the ball; two of them mix, a third one starts again (so an
  *           orange ball that rolls through yellow once more is yellow)
  *   gate    opens for a ball of one colour only (want: 'green'; hint: shows how to mix it; ask: from how far it's said)
@@ -36,6 +36,8 @@ function from(f, b) {
   return P;
 }
 
+const SPARE = 0.22; // how far past its edge a real memory tile still holds the ball
+
 export const TRICKS = {
   memory(o, f, k) {
     const { cols = 3, size = 1.9, way = [1, 1, 0, 0, 1], each = 0.4 } = o, th = 0.2, rows = way.length, t0 = k.slot(), order = new Map();
@@ -46,7 +48,7 @@ export const TRICKS = {
       const at = order.get(`${c},${r}`), good = at != null, s0 = k.slot(), x = (c - (cols - 1) / 2) * size, y = (r + 0.5) * size, hue = HUES[(at || 0) % 7];
       slots.push(s0);
       bodies.push({
-        slot: s0, good, at, still: good, surf: 'mover', shapes: [{ k: 'box', hx: half, hy: half, hz: th }],
+        slot: s0, good, at, x, y, still: good, surf: 'mover', shapes: [{ k: 'box', hx: half + (good ? SPARE : 0), hy: half + (good ? SPARE : 0), hz: th }],
         ...(good ? {} : { off: (run) => !run.help, hide: (run) => (run.D[s0] && !run.help ? clamp(1.2 - (run.clock - run.D[s0]), 0, 1) : 1) }),
         pose: good ? fixed(f, x, y, -th) : (t, run, q) => { const d = run.D[s0] && !run.help ? t - run.D[s0] : 0; setPose(q, f, x, y, -th - 9 * d * d); return d ? nod(lean(q, d * 2.4), d * 1.7) : q; },
         lit: good ? (run) => {
@@ -68,25 +70,33 @@ export const TRICKS = {
         if (y < 0 || y > rows * size || Math.abs(x) > W || h < 0.1 || h > R + 0.3) return;
         const w = bodies[Math.min(rows - 1, Math.floor(y / size)) * cols + Math.min(cols - 1, Math.floor((x + W) / size))];
         if (run.D[w.slot] || (run.help && !w.good)) return;
+        if (!w.good && bodies.some((q) => q.good && Math.max(Math.abs(x - q.x), Math.abs(y - q.y)) < half + SPARE)) return; // only just over the edge of a real one
         run.D[w.slot] = run.clock;
         ev(w.good ? 'tile' : 'fake', w.at);
       },
-      reset(run, s) { if (f.s > s) for (const q of slots) run.D[q] = 0; },
+      // (after a fall the tiles they found stay lit, and the ones that weren't real stay away: every try gets them further)
+      reset(run) { run.D[t0] = 0; },
     };
   },
 
   blink(o, f, k) {
-    const { n = 4, hx = 1.7, hy = 1.5, gap = 0.5, each = 3.8, on = 0.64, ph = 0, xs = [] } = o, C = k.pal, th = 0.24, step = hy * 2 + gap;
+    const { n = 4, hx = 1.7, hy = 1.5, gap = 0.5, each = 3.8, on = 0.64, ph = 0, xs = [] } = o, C = k.pal, th = 0.24, step = hy * 2 + gap, slots = Array.from({ length: n + 1 }, () => k.slot());
     // how much of cloud i there is at t: it pops up, stays, shivers, and is gone
     const there = (t, i) => { const w = frac(t / each + ph + (i % 2) / 2), left = (on - w) * each; return left <= 0 ? 0 : Math.min(1, (w * each) / 0.16, left / 0.16) * (left < 0.6 ? 0.9 + 0.07 * Math.sin(t * 45) : 1); };
+    const since = (run, i) => (run.D[slots[i]] ? run.clock - run.D[slots[i]] : 9); // how long ago the ball was on it
     return {
-      reach: n * step + 2, mid: [0, (n * step) / 2, 0], sound: 'tick', beat: each / 2, blink: true,
+      reach: n * step + 2, mid: [0, (n * step) / 2, 0], sound: 'tick', beat: each / 2, blink: true, slots,
       bodies: Array.from({ length: n }, (_, i) => ({
         i, pose: fixed(f, xs[i] || 0, hy + 0.1 + i * step, -th), still: true, surf: 'mover', shapes: [{ k: 'box', hx, hy, hz: th }],
-        off: (run) => !run.help && there(run.clock, i) < 0.6, hide: (run) => (run.help ? 1 : there(run.clock, i)),
+        off: (run) => !run.help && there(run.clock, i) < 0.6 && since(run, i) > 0.3, hide: (run) => (run.help ? 1 : Math.max(there(run.clock, i), clamp((0.5 - since(run, i)) / 0.2, 0, 1))),
         look: [box(0, 0, 0, hx, hy, th, i % 2 ? C.post : C.hot, { mat: MAT.gloss }), box(0, 0, th + 0.004, hx - 0.28, hy - 0.28, 0.012, '#ffffff'),
           ...[[-0.7, -0.6, 0.62], [0.7, -0.6, 0.62], [0, -0.75, 0.7], [-0.75, 0.55, 0.6], [0.75, 0.55, 0.6], [0, 0.7, 0.68]].map(([x, y, r]) => ball(x * hx, y * hy, -0.3, [r * 1.15, r, r * 0.62], '#ffffff', { mat: MAT.cloud }))],
       })),
+      step(run, dt, ev) {
+        const { x, y, h } = from(f, run.ball), i = Math.floor((y - 0.1 + gap / 2) / step);
+        if (y > -7 && y < 0 && Math.abs(h) < 3 && !run.D[slots[n]]) { run.D[slots[n]] = 1; ev('clouds', this); }
+        if (i >= 0 && i < n && h > 0.1 && h < R + 0.3 && Math.abs(x - (xs[i] || 0)) < hx + 0.3) run.D[slots[i]] = run.clock;
+      },
     };
   },
 
@@ -106,7 +116,7 @@ export const TRICKS = {
     };
   },
   gate(o, f, k) {
-    const { hint = false, hx = f.hw, ask = 17 } = o, want = BIT[o.want], col = PAINTS[want][1], s0 = k.slot(), said = k.slot(), C = k.pal, hz = 1.25, parts = [1, 2, 4].filter((q) => want & q);
+    const { hint = false, hx = f.hw, ask = 17, redo = 13 } = o, want = BIT[o.want], col = PAINTS[want][1], s0 = k.slot(), said = k.slot(), C = k.pal, hz = 1.25, parts = [1, 2, 4].filter((q) => want & q);
     const top = hint && parts.length > 1
       ? [ball(-0.85, 0, 3.75, 0.5, PAINTS[parts[0]][1], { mat: MAT.gloss }), ball(0.85, 0, 3.75, 0.5, PAINTS[parts[1]][1], { mat: MAT.gloss }), box(0, 0, 3.75, 0.24, 0.08, 0.075, '#ffffff'), box(0, 0, 3.75, 0.075, 0.08, 0.24, '#ffffff')]
       : [ball(0, 0, 3.75, 0.56, col, { mat: MAT.gloss })];
@@ -122,9 +132,14 @@ export const TRICKS = {
       },
       hit(run, c, vn, ev) {
         if (run.D[s0] || vn > -0.3) return;
-        if (run.help) { run.D[s0] = run.clock; ev('open', want); } else if (!run.D[said] || run.clock - run.D[said] > 3) { run.D[said] = run.clock; ev('notyet', { want, got: run.paint }); }
+        const ago = run.D[said] ? run.clock - run.D[said] : 99;
+        if (run.help) { run.D[s0] = run.clock; ev('open', want); }
+        else if (ago > 3) { // the wrong paint: says so, and if they're still here after that, back they go to where the paint is
+          run.D[said] = ago < 12 ? 0 : run.clock;
+          if (ago < 12) run.redo = Math.max(1, f.s - redo); else ev('notyet', { want, got: run.paint });
+        }
       },
-      reset(run, s) { if (f.s > s) run.D[s0] = 0; },
+      reset(run, s) { if (f.s > s) run.D[s0] = run.D[said] = 0; },
     };
   },
 

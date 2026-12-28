@@ -9,6 +9,7 @@ import { PIECES, pieceRoad } from '../roll3-pieces.js';
 import { buildLevel } from '../roll3-build.js';
 import { themeOf } from '../roll3-themes.js';
 import { seeded } from '../roll3-road.js';
+import { newRun, step } from '../roll3-sim.js';
 import { mixPaint, paintBit, PAINTS, growMaze } from '../roll3-tricks.js';
 import { TUNES, tuneOf, Sounds } from '../roll3-sound.js';
 import { racer, along, RACES } from '../roll3-race.js';
@@ -44,6 +45,24 @@ test('every gate can be opened with the paint before it, and no checkpoint comes
     }
   }
   assert.ok(gates > 20, `${gates} gates`);
+});
+
+test('at a gate with the wrong paint: it says so, and if they stay there it brings them back to where the paint is', () => {
+  for (const { id, track } of roads) {
+    const paints = track.things.filter((t) => t.paint && !t.road).map((t) => t.s);
+    let last = -99;
+    for (const g of track.things.filter((t) => t.gate).sort((a, b) => a.s - b.s)) {
+      const run = newRun(track), f = track.main.at(g.s - 2, 0, 0.55), first = Math.min(...paints.filter((s) => s > last && s < g.s)), heard = [], what = `${id}, the gate at ${g.s.toFixed(0)}`;
+      Object.assign(run.ball, { x: f.x, y: f.y, z: f.z, vx: 0, vy: 0, vz: 0, on: true });
+      Object.assign(run, { i: track.main.index(g.s - 2), dir: [f.tx, f.ty, f.tz], up: [f.nx, f.ny, f.nz], nearT: 0, paint: [1, 2, 4].find((c) => c !== g.gate) });
+      for (let i = 0; i < 120 * 12 && !heard.includes('redo'); i++) step(run, 0, i % 60 < 40 ? 0.6 : -0.3, (name) => heard.push(name)); // (bumps against it again and again)
+      assert.deepEqual(heard.filter((n) => ['notyet', 'redo', 'open', 'fall'].includes(n)), ['notyet', 'redo'], what);
+      assert.equal(run.paint, 0, what);
+      for (let i = 0; i < 120; i++) step(run, 0, 0);
+      assert.ok(run.ball.on && !run.falls && run.s < first - 2 && run.s > last, `${what}: back at ${run.s.toFixed(1)}, the paint is at ${first.toFixed(1)}`);
+      last = g.s;
+    }
+  }
 });
 
 /** Every place in a maze that can be reached from the way in, and whether that's the way out too. */

@@ -23,6 +23,7 @@ export class Builder {
     this.checks = [{ s: 2.5 }];
     this.props = [];
     this.flags = {};
+    this.afterwards = [];
     this.r = seeded(def.seed || [...def.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 1e6, 7));
   }
   get s() { return this.road.s; }
@@ -48,6 +49,10 @@ export class Builder {
   /** Scenery: a kind from roll3-draw.js, beside or under the road. */
   prop(kind, ahead, x, h = 0, o = {}) { this.props.push({ kind, road: this.road, s: this.s + ahead, x, h, ...o }); return this; }
   finish(ahead = 0) { this.finishAt = this.s + ahead; return this; }
+  /** Does something once the whole main road is there. */
+  later(fn) { this.afterwards.push(fn); return this; }
+  /** Lays a level: everything in def.make. */
+  lay(def) { def.make(this); for (const fn of this.afterwards.splice(0)) fn(); return this; }
   /** A second road that starts `ahead` and x to the side, turned `dir` degrees; lay(b) builds it. */
   branch(ahead, x, dir, h, lay, w = 3) {
     const main = this.road, f = main.at(this.s + ahead - 0.001, x, h);
@@ -66,8 +71,7 @@ export class Builder {
 const LEVEL = new Set(['mover', 'tilt', 'turn', 'log', 'swing', 'bridge', 'dominoes', 'fan', 'spring', 'cannon', 'memory', 'blink']);
 
 export function buildLevel(def, theme) {
-  const b = new Builder(def, theme);
-  def.make(b);
+  const b = new Builder(def, theme).lay(def);
   let slots = 0;
   const kit = { pal: theme.pal, g: theme.g || 1, slot: () => slots++, flag: (id) => (b.flags[id] ??= slots++) };
   for (const road of b.roads) { // the lowest the road gets nearby: a ball below that has fallen off
@@ -120,7 +124,7 @@ export function buildLevel(def, theme) {
 /* ---------- bits of road used again and again ---------- */
 /** A boost pad, a ramp, and a jump over `gap`, with coins where the ball flies (and a gem, `gem` along and a bit higher). */
 export const jump = (b, gap = 6, { dz = -0.4, up = 22, run = 5, n = 6, w, boost = true, gem = 0, gx = 0 } = {}) => {
-  if (boost) b.put('boost', 1.7, 0, { hx: 1.5 });
+  if (boost) b.put('boost', 1.7, 0, { hx: Math.max(1.5, b.road.w / 2 - 0.35) }); // (as wide as the road: nobody misses it)
   b.go(run).go(4.5, { pitch: up });
   const g = 18 * (b.theme.g || 1), t = Math.tan((up * Math.PI) / 180), v = Math.cos((up * Math.PI) / 180) * 13.9, h = (y) => 0.6 + y * t - (g * y * y) / (2 * v * v) - (dz * y) / gap;
   for (let i = 0; i < n; i++) { const y = 0.6 + (i * (gap - 0.6)) / Math.max(1, n - 1); b.coins(y, 1, { h: h(y) }); }
@@ -132,11 +136,25 @@ export const ferry = (b, to = 8, o = {}) => b.put('mover', 1.7, 0, { to: [0, to,
 export const lift = (b, up, o = {}) => b.put('mover', 1.7, 0, { to: [0, 2.6, up], ride: true, rail: 'lr', ...o }).gap(6, up);
 /** The end: a run-up, the finish line, and a pile to smash. */
 export const end = (b, list, { w = 6.5, at = 7.5, more = 11 } = {}) => b.put('boost', 6, 0, { hx: 2 }).coins(1, 5, { gap: 1 }).go(16, { w }).finish(-1.5).put('bricks', at, 0, { list, final: true }).go(at + more, { rail: '' });
-/** A second way: leaves to one side (-1 left, 1 right) and comes back; lay(b) puts things on its middle part. */
+/**
+ * A second way: leaves to one side (-1 left, 1 right) and comes back; lay(b) puts things on its middle part. It joins the
+ * main road again as high as that is by then, and a kerb on the far side stops a ball that rolls straight across. (There
+ * must be flat road to come back to: about its own length further on.)
+ */
 export const detour = (b, ahead, side, lay, { out = 8, dir = 38, w = 2.4, mid = 10, from = 1.6, ...o } = {}) => b.branch(ahead, side * from, side * dir, -0.02, (q) => {
   q.go(out, { turn: -side * dir, bank: 0 });
   if (lay) lay(q); else q.go(mid, o);
-  q.go(out, { turn: -side * dir, bank: 0 }).go(2.2);
+  const road = q.road, main = b.roads[0], s0 = main.s, turn = -side * dir * 0.5, bank = 0, forks = (b.forks ||= []);
+  forks.push({ s: s0 + ahead, side });
+  // (up or down first, so that it's level where the two roads meet)
+  const home = (r, dz) => r.go(out * 0.6, { turn, bank, dz }).go(out * 0.4, { turn, bank }).go(2.2);
+  q.later(() => {
+    const way = home(Object.assign(new Road({ at: road.pos, w }), { a: road.a, s: road.s }), 0), d = (p) => Math.hypot(p.x - way.x, p.y - way.y);
+    const long = way.s, p = main.P.filter((c) => c.s > s0 + long * 0.7 && c.s < s0 + long * 1.2).reduce((a, c) => (d(c) < d(a) ? c : a));
+    home(road, p.z - 0.02 - road.z);
+    // a kerb on the far side, so nobody rolls straight over (unless another side road comes in there)
+    if (!forks.some((f) => f.side !== side && Math.abs(f.s - s0 - ahead) < 20)) q.todo.push({ kind: 'wall', road: main, s: p.s + 1, x: -side * (p.hw - 0.14), o: { hx: 0.14, hy: 3.6, hz: 0.32, c: b.theme.pal.trim } });
+  });
 }, w);
 /** Tiles to remember: way is which column each row is left by (see memory in roll3-tricks.js). */
 export const recall = (b, way, o = {}) => b.put('memory', 0, 0, { way, ...o }).gap(way.length * (o.size || 1.9));
@@ -148,7 +166,7 @@ export const clouds = (b, n = 4, o = {}) => b.put('blink', 0, 0, { n, ...o }).ga
  */
 export const colours = (b, want, rows, o = {}) => {
   rows.forEach((row, i) => row.forEach((c, j) => c && b.put('paint', 4 + i * 4.2, (j - (row.length - 1) / 2) * (row.length > 2 ? 1.62 : 2.1), { c, r: row.length > 2 ? 0.78 : 0.95 })));
-  return b.go(4 + rows.length * 4.2).put('gate', 3.5, 0, { want, ask: rows.length > 1 ? 27 : 20, ...o }).go(8);
+  return b.go(4 + rows.length * 4.2, { rail: 'lr' }).put('gate', 3.5, 0, { want, ask: rows.length > 1 ? 27 : 20, redo: 9 + rows.length * 4.2, ...o }).go(8, { rail: 'lr' });
 };
 /**
  * A maze of hedges, as text: '#' is a hedge, the top row is the far side; every other column and row is a thin one.

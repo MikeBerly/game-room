@@ -43,7 +43,7 @@ export const PIECES = [
   { id: 'wind', em: '💨', name: 'Wind', hard: 1, lay: (b) => b.put('fan', 3.5, 0, { hx: 2.4, hy: 3.4, hz: 7 }).coins(1.5, 4, { gap: 1.3, h: 2.6 }).gap(7, 3).go(10) },
   { id: 'smash', em: '🧱', name: 'Smash', hard: 0, lay: (b, { k }) => b.coins(1, 3).go(6).put('bricks', 0.5, 0, { list: brickWall(5, 3 + Math.round(clamp(k, 0, 1) * 2)) }).go(10) },
   ]), ...group(2, [ // things in the way
-  { id: 'hammers', em: '🔨', name: 'Hammers', hard: 1, lay: (b, { k }) => { const n = k > 0.7 ? 3 : 2; for (let i = 0; i < n; i++) b.put('hammer', 4.5 + i * 5.5, 0, { P: quick(3.4, k), ph: i * 0.33, skin: skin(b) }); return b.coins(6, n - 1, { gap: 5.5 }).go(n * 5.5 + 4); } },
+  { id: 'hammers', em: '🔨', name: 'Hammers', hard: 1, lay: (b, { k }) => { const n = k > 0.7 ? 3 : 2; for (let i = 0; i < n; i++) b.put('hammer', 7 + i * 6.5, 0, { P: quick(3.8, k), ph: i * 0.2, skin: skin(b) }); return b.coins(9, n - 1, { gap: 6.5 }).go(n * 6.5 + 5, { rail: k < 0.6 ? 'lr' : '' }); } },
   { id: 'spinner', em: '🎡', name: 'Spinner', hard: 1, lay: (b, { k, side }) => b.go(2).put('spinner', 4.6, 0, { arms: k > 0.6 ? 3 : 2, rate: side * (50 + 30 * k) }).coins(4.6, 8, { ring: 3 }).disc(4.6).go(7) },
   { id: 'windmill', em: '🏰', name: 'Windmill', hard: 2, lay: (b, { k, side }) => b.put('windmill', 6, 0, { rate: side * (48 + 22 * k) }).coins(1, 3).coins(9, 3).go(15) },
   { id: 'stompers', em: '🦶', name: 'Stompers', hard: 2, lay: (b, { k }) => { const n = k > 0.7 ? 3 : 2; for (let i = 0; i < n; i++) b.put('stomper', 6 + i * 7, 0, { P: quick(3.6, k), ph: i * 0.4 }); return b.coins(9, n - 1, { gap: 7 }).go(n * 7 + 4); } },
@@ -56,7 +56,7 @@ export const PIECES = [
   { id: 'rollers', em: '🍩', name: 'Rollers', hard: 2, lay: (b, { k }) => b.put('boulders', 0, 0, { run: 27, wheel: b.def.theme === 'sweet', skin: { sweet: 'donut', snow: 'snow' }[b.def.theme] || 'rock', lanes: [-1, 1, 0], P: quick(2.7, k), v: 5.5 + k }).coins(3, 6, { x: -1.5, gap: 1.7 }).coins(15, 6, { x: 1.5, gap: 1.7 }).go(28, { dz: 4 }).go(6) },
   { id: 'chaser', em: '☃️', name: 'Run!', hard: 3, turns: true, lay: (b, { k, side }) => b.put('chaser', 1, 0, { run: 44, v: 6 + 0.8 * k, lead: 11, skin: b.def.theme === 'snow' ? 'snow' : 'rock' }).go(24, { dz: -4 }).coins(-20, 9, { gap: 2 }).go(22, { turn: side * 50 }).coins(-20, 9, { gap: 2 }).go(6) },
   ]), ...group(3, [ // holes in the road
-  { id: 'ferry', em: '🛗', name: 'Ferry', hard: 1, lay: (b, { k }) => ferry(b.go(3), 6 + 2 * clamp(k, 0, 1)).go(8) },
+  { id: 'ferry', em: '⛴️', name: 'Ferry', hard: 1, lay: (b, { k }) => { const to = 8 + 4 * clamp(k, 0, 1); return ferry(b.go(3), to, { ride: true, T: 2 + 0.5 * clamp(k, 0, 1) }).coins(-to - 1, 4, { gap: to / 4, wave: 1.1, h: 0.6 }).go(8); } }, // (it waits for the ball: there are only three hearts)
   { id: 'lift', em: '⬆️', name: 'Lift', hard: 1, lay: (b) => lift(b.go(3), 4).go(8) },
   { id: 'gears', em: '⚙️', name: 'Gears', hard: 2, lay: (b, { k, side }) => b.go(3).put('turn', 3.3, 0, { r: 2.9, teeth: 14, rate: side * (40 + 20 * k) }).coins(3.3, 6, { ring: 2 }).gap(6.6).put('turn', 3.3, 0, { r: 2.9, teeth: 14, rate: side * -(40 + 20 * k) }).gap(6.6).go(8) },
   { id: 'swing', em: '🪂', name: 'Swing', hard: 2, lay: (b) => b.go(3).put('swing', 5, 0, { hy: 2, hx: 1.8, P: 4.6 }).coins(3.4, 3).gap(10).go(8) },
@@ -117,8 +117,7 @@ export function pieceRoad({ id, name = '', em = '🛠️', theme = 'toy', mood, 
 
 /** The road as laid out, without the slow parts: enough to see whether it runs into itself. */
 export function layout(def) {
-  const b = new Builder(def, themeOf(def));
-  def.make(b);
+  const b = new Builder(def, themeOf(def)).lay(def);
   return b.roads;
 }
 /** Where two stretches of road are too close to each other (loops aside: those cross on purpose). */

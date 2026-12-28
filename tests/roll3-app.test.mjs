@@ -7,6 +7,9 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { serve } from './server.mjs';
+import { LEVELS3 } from '../roll3-levels.js';
+import { buildLevel } from '../roll3-build.js';
+import { themeOf } from '../roll3-themes.js';
 
 let chromium, site, browser;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/x.js')('playwright')); }
@@ -101,6 +104,20 @@ test('a ball to race: the golden one, and after that the champion', async () => 
   assert.deepEqual(errors, []);
 });
 
+test('their own best run rolls along as a ghost, unless the road has changed since', async () => {
+  const def = LEVELS3.find((l) => l.id === 'toy1'), track = buildLevel(def, themeOf(def)), run = (...s) => s.flatMap((q) => { const p = track.main.at(q, 0, 0.5); return [p.x, p.y, p.z].map((v) => Math.round(v * 10)); });
+  for (const [ghost, balls] of [[run(1, 30, track.finish), 2], [run(1, 30, track.finish - 12), 1]]) {
+    const { page, errors } = await open({ saved: { seen3: true, world: 11, done: { toy1: 1 }, best: { toy1: 38 }, ghost: { toy1: ghost } } });
+    await page.click('[data-3="0"]');
+    await page.waitForSelector('.r3-rival:not(.hidden)', { state: 'attached' });
+    await page.evaluate(() => { const s = window.stage, draw = s.draw.bind(s); s.draw = (dt, o) => { if (s.run.started) window.balls = o.ghosts.length; return draw(dt, o); }; s.run.started = true; });
+    await page.waitForFunction(() => window.balls != null);
+    assert.equal(await page.evaluate(() => window.balls), balls);
+    assert.deepEqual(errors, []);
+    await page.context().close();
+  }
+});
+
 test('Dream Sky: a painted gate says which colour it wants, and opens for it', async () => {
   const { page, errors } = await open({ saved: { seen3: true, world: 19 } });
   await page.click('[data-3="31"]');
@@ -118,6 +135,10 @@ test('Dream Sky: a painted gate says which colour it wants, and opens for it', a
   await page.waitForTimeout(700);
   assert.ok(await page.evaluate(() => { const t = window.stage.track.things.filter((q) => q.gate)[1]; return !window.stage.run.D[t.open] && window.stage.run.s < t.s; }), 'green stays outside');
   assert.ok(await page.evaluate(() => window.stage.marks.length) > 0, 'a painted ball leaves a track');
+  // still there with the wrong paint a little later: the ball is brought back to where the paint is, and that's no fall
+  await page.waitForTimeout(3100);
+  await go(3, 6);
+  await page.waitForFunction(() => { const s = window.stage, t = s.track.things.filter((q) => q.gate)[1]; return s.run.s < t.s - 12 && s.run.paint === 0 && s.run.falls === 0; });
   await go(3, 3);
   await page.waitForFunction(() => window.stage.run.D[window.stage.track.things.filter((q) => q.gate)[1].open] > 0);
   assert.ok(await page.locator('.r3-ask').evaluate((e) => e.classList.contains('hidden')));

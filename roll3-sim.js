@@ -33,6 +33,8 @@ export function newRun(track) {
     coins: new Uint8Array(track.coins.length), nCoins: 0, gems: track.gems.map(() => false), D: new Float64Array(track.slots), smashed: 0,
     road: 0, i: 0, s: 0, x: 0, h: 0, seg: null, near: [], nearT: 0, wait: 0, lost: 0, mode: 'roll', ride: null, on: null, crossed: 0,
     dir: [0, 1, 0], up: [0, 0, 1], paint: 0, pace: 1, // (paint: see roll3-tricks.js; pace: how fast it may roll, for the balls to race)
+    zoom: 0, // until when a boost carries it along
+    redo: null, // a gate brings it back to here on the main road, for the right paint
     gs: 0, gx: 0, gh: 0, gv: 0, gvx: 0, gvh: 0, // flying: how far along, to the side, up, and how fast
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, on: false, air: 0, nx: 0, ny: 0, nz: 1, sx: 0, sy: 0, sz: 0, surf: SURF.normal, wx: 0, wy: 0, wz: 0, squash: 0 },
   };
@@ -73,7 +75,8 @@ export function locate(run) {
   const off = (p) => { const dx = b.x - p.x, dy = b.y - p.y, dz = b.z - p.z; return [dx * p.rx + dy * p.ry + dz * p.rz, dx * p.nx + dy * p.ny + dz * p.nz]; };
   if (roads.length > 1 && run.nearT <= 1) { // has it rolled onto another road?
     const [x, h] = off(P[i]);
-    if (Math.abs(x) > P[i].hw - 0.2 || Math.abs(h) > 1.6 || P[i].seg.kind === 'gap') {
+    // (off the side of this one, or at the end of a side road, where it comes back to the main road)
+    if (Math.abs(x) > P[i].hw - 0.2 || Math.abs(h) > 1.6 || P[i].seg.kind === 'gap' || (run.road && P[i].s > roads[run.road].s - 3)) {
       for (let r = 0; r < roads.length; r++) {
         if (r === run.road) continue;
         const Q = roads[r].P;
@@ -254,6 +257,15 @@ export function step(run, ix, iy, ev = nothing) {
   // steering
   const S = b.surf, [r, f] = axes(run), push = Math.hypot(ix, iy), top = MAX * S.max * (run.help ? 0.78 : 1) * (run.fast > run.clock ? 1.7 : run.pace);
   let ax = gx * g, ay = gy * g, az = gz * g;
+  // off a boost: it keeps its speed by itself up to the end of the ramp, however softly they push (pulling back does
+  // brake), and doesn't drift far to the side; in the air after it, it comes back over the middle of the road
+  if (run.zoom > run.clock && b.on && !auto) {
+    const q = iy > -0.35 ? clamp((run.help ? 10.5 : 15) - b.vx * f[0] - b.vy * f[1] - b.vz * f[2], 0, 1) * 34 * dt : 0, w = clamp((clamp(ix, -0.6, 0.6) * 4 - run.x * 1.2 - b.vx * L.rx - b.vy * L.ry - b.vz * L.rz) * 9, -45, 45) * dt;
+    b.vx += f[0] * q + L.rx * w; b.vy += f[1] * q + L.ry * w; b.vz += f[2] * q + L.rz * w;
+  } else if (run.zoom && !b.on && run.clock < run.zoom + 2 && seg.kind === 'gap') {
+    const w = clamp(-run.x * 5 - (b.vx * L.rx + b.vy * L.ry + b.vz * L.rz) * 3, -10, 10) * dt;
+    b.vx += L.rx * w; b.vy += L.ry * w; b.vz += L.rz * w;
+  }
   let rx = b.vx - b.sx, ry = b.vy - b.sy, rz = b.vz - b.sz;
   if (push > 0.02) {
     const ux = (r[0] * ix + f[0] * iy) / push, uy = (r[1] * ix + f[1] * iy) / push, uz = (r[2] * ix + f[2] * iy) / push, along = rx * ux + ry * uy + rz * uz;
@@ -293,6 +305,7 @@ export function step(run, ix, iy, ev = nothing) {
       const what = thing.hit?.(run, C, vn, ev);
       if (what === 'through') { skip = thing; continue; }
       if (what === 'stop') return finishStep(run, ev);
+      if (run.redo != null) { const s = run.redo; run.redo = null; run.paint = 0; place(run, { s }); ev('redo'); return finishStep(run, ev); }
     }
     // pressed into the floor by something heavy
     if (up < -0.5 && C.depth > 0.16 && (floor || was) && thing?.heavy) {
@@ -323,7 +336,7 @@ export function step(run, ix, iy, ev = nothing) {
       b.surf = SURF[sf];
       b.sx = C.sx; b.sy = C.sy; b.sz = C.sz;
       if (sf === 'belt' && C.seg) { const v = C.seg.v || 0, q = C.seg.vx || 0; b.sx += L.tx * v + L.rx * q; b.sy += L.ty * v + L.ry * q; b.sz += L.tz * v + L.rz * q; }
-      if (C.seg && (sf === 'boost' || (sf === 'belt' && C.seg.v > 5))) run.fast = run.clock + (sf === 'belt' ? 0.8 : 0.35);
+      if (C.seg && (sf === 'boost' || (sf === 'belt' && C.seg.v > 5))) { run.fast = run.clock + (sf === 'belt' ? 0.8 : 0.35); if (sf === 'boost') run.zoom = run.fast; }
       run.on = thing;
     }
   }
