@@ -5,8 +5,8 @@
  * The games go on saving with `device` (store.js) as before and don't know about this file. When a player's
  * screen opens or closes, sync(playerId) compares this iPad with the player's shared record,
  * `progress-{playerId}`, and keeps the better of each. Nothing is ever taken away: a score only gets better,
- * a solved puzzle stays solved. (Roll Along and the fish tank have their own records, and so have the distances of Fruit Hop:
- * here are only the stars of its orders.)
+ * a solved puzzle stays solved. (Roll Along and the fish tank have their own records, and so have the distances of Fruit Hop
+ * and of the Marble Run's tower: here are only the stars.)
  *
  * To back up another game: add it to PARTS with where it's saved and how two copies are joined.
  */
@@ -44,6 +44,7 @@ const own = (name) => ({
 });
 const WARDROBE = 12;
 const HOCKEY = ['stars', 'crowns', 'num', 'trick', 'streak', 'high', 'kit'];
+const MARBLE = ['s', 'fix', 'two', 'builds'];
 
 /*
  * Each part: read(device, id) -> what this iPad has, in the shared shape (or null)
@@ -92,8 +93,15 @@ const PARTS = {
   },
   dinos: { ...own('dinos'), join: each(max) }, // My dinosaurs: how often each has hatched
   hero: { ...own('hero'), join: newest }, // My character: the last one picked
+  marble3: {
+    // Marble Run: its puzzles (a bit each: solved, the stars, the crown), machines mended and built together, and machines of their
+    // own. Which marble, how fast and which place stay on each iPad.
+    read: (d, id) => { const v = picks(own('marble3').read(d, id), MARBLE); for (const k of MARBLE) if (isObj(v[k]) && !Object.keys(v[k]).length) delete v[k]; return Object.keys(v).length ? v : null; },
+    join: (a, b) => { const v = { s: each((x, y) => (x || 0) | (y || 0))(a?.s, b?.s), fix: each(max)(a?.fix, b?.fix), two: each(max)(a?.two, b?.two), builds: each(newest)(a?.builds, b?.builds) }; for (const k of MARBLE) if (!Object.keys(v[k]).length) delete v[k]; return v; },
+    write: (d, id, v) => own('marble3').write(d, id, { ...(own('marble3').read(d, id) || {}), ...v }),
+  },
   marble: {
-    ...own('marble'), // puzzles (1 + stars) and saved machines
+    ...own('marble'), // the first Marble Run: puzzles (1 + stars) and saved machines
     join: (a, b) => ({ done: each(max)(a?.done, b?.done), builds: each(newest)(a?.builds, b?.builds), skin: first(a?.skin, b?.skin) ?? '' }),
     write: (d, id, v) => own('marble').write(d, id, { ...v, ...picks(own('marble').read(d, id), ['skin']) }),
   },

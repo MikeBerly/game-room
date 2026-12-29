@@ -114,9 +114,10 @@ export function createGames(ctx) {
    * "who's here" counts only those in the same group (each device's presence says game~group).
    */
   const ROOM_GAMES = {
-    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', rescue: 'rescueteam', hop: 'hopparty', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
+    shootout: 'shootout', hoops: 'hoops', hockey: 'airhockey', roll: 'rollparty', rescue: 'rescueteam', hop: 'hopparty', marble: 'marblepair', draw: 'draw', memory: 'memory', spot: 'spot', pong: 'passball', fill: 'jarrace', ttt: 'ttt', copy: 'copy',
     hide: 'hide', potato: 'potato', tower: 'tower', simon: 'simon', ispy: 'ispy', race: 'race',
   };
+  const FOR_TWO = new Set(['marble']); // (a machine has two halves)
   const ROOM_RECORDS = new Set([...Object.values(ROOM_GAMES), 'rescueparty']); // (rescueparty: Rescue Team on an iPad without 3D)
   let room = null; // { game, members: [playerId], key } while a group's game is on screen
   // A short, steady name for a group (the same on every device).
@@ -220,6 +221,7 @@ export function createGames(ctx) {
         room = grp;
         if (grp.game === 'rescue') return open(RESCUE, (g) => g(kid, { party: true }));
         if (grp.game === 'hop') return open(HOP, (g) => g(kid, { party: true }));
+        if (grp.game === 'marble') return open(MARBLE, (g) => g(kid, { party: true }));
         if (grp.game === 'roll') {
           presence(kid, () => {}); // so the others see this group is busy in Roll Along (the lobby has its own)
           return open(ROLL, (g) => g(kid, { party: true, backHref: kidHref(kid, 'together') }));
@@ -231,7 +233,7 @@ export function createGames(ctx) {
       return together(kid);
     }
     if (r.sub === 'game' && GAMES[r.arg]) {
-      played(kid, r.arg);
+      played(kid, GAMES[r.arg].as || r.arg);
       return GAMES[r.arg].run(kid);
     }
     location.hash = kidHref(kid, 'play');
@@ -276,7 +278,7 @@ export function createGames(ctx) {
   // "NEW" on a tile until this player has opened that game once.
   const seenGames = (kid) => device.get(`seen.${kid.id}`) || [];
   const seeGame = (kid, key) => !seenGames(kid).includes(key) && device.set(`seen.${kid.id}`, [...seenGames(kid), key]);
-  const NEW_GAMES = new Set(['together/hop', 'game/genius', 'game/worms', 'game/dinohatch', 'game/dinofind', 'game/dinodig', 'game/dinofeed', 'game/dinoshadow', 'game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
+  const NEW_GAMES = new Set(['together/marble', 'together/hop', 'game/genius', 'game/worms', 'game/dinohatch', 'game/dinofind', 'game/dinodig', 'game/dinofeed', 'game/dinoshadow', 'game/next', 'game/spell', 'game/read', 'game/rescue', 'together/rescue', 'game/marble', 'game/hockey', 'game/monsters', 'together/monsters', 'together/draw', 'together/four', 'together/island', 'game/garden', 'together/hockey', 'together/shootout', 'game/hoops', 'together/hoops', 'game/wobble', 'game/paths', 'game/pipes']);
   const isNew = (kid, key) => NEW_GAMES.has(key) && !seenGames(kid).includes(key) && !recent(kid).some((id) => key === `game/${id}`);
   const namesOf = (list) => (list.length > 3 ? 'your friends' : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 
@@ -415,6 +417,7 @@ export function createGames(ctx) {
     wobble: { name: 'Wobble Bridge', emoji: '🌉', run: (kid) => open(WOBBLE, (g) => g(kid)) },
     rescue: { name: 'Rescue Team', emoji: '🚒', run: (kid) => open(RESCUE, (g) => g(kid)) },
     marble: { name: 'Marble Run', emoji: '🔮', run: (kid) => open(MARBLE, (g) => g(kid)) },
+    marbleold: { as: 'marble', name: 'Old favourites', emoji: '🔮', run: (kid) => open(MARBLE_OLD, (g) => g(kid)) }, // (from the Marble Run's own screen)
     paths: { name: 'Color Paths', emoji: '🔗', run: (kid) => open(PUZZLES, (g) => g.colorPaths(kid)) },
     genius: { name: 'Worm Genius', emoji: '🧠', run: (kid) => open(GENIUS, (g) => g(kid)) },
     worms: { name: 'Wiggly Worms', emoji: '🪱', run: (kid) => open(WORMS, (g) => g(kid)) },
@@ -454,7 +457,7 @@ export function createGames(ctx) {
   }
   // Which together game is on screen ('island', 'draw', …), or 'menu' for the Play together menu.
   const TOGETHER_GAMES = {
-    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], rescue: ['🚒', 'Rescue Team'], hop: ['🍎', 'Fruit Hop'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
+    menu: ['🤝', 'Play together'], roll: ['🟠', 'Roll Along'], rescue: ['🚒', 'Rescue Team'], hop: ['🍎', 'Fruit Hop'], marble: ['🔮', 'Marble Run'], draw: ['🖍️', 'Draw & guess'], four: [FOUR_ICON, 'Four in a row'],
     island: ['🏝️', 'Treasure Island'], monsters: ['👾', 'Monster swap'], memory: ['🃏', 'Memory match'], spot: ['👀', 'Find the match'], pong: ['🏓', 'Pass the ball'], hockey: ['🏒', 'Air hockey'], shootout: ['⚽', 'Soccer shootout'], hoops: ['🏀', 'Hoops'],
     fill: ['🫙', 'Fill the jar'], ttt: ['#️⃣', 'Tic-tac-toe'], copy: ['🎨', 'Copy my picture'], hide: ['🌳', 'Hide and seek'],
     potato: ['🥔', 'Hot potato'], tower: ['🧱', 'Build a tower'], simon: ['🚦', 'Simon says'], ispy: ['🔍', 'I spy'], race: ['🐟', 'Fish race'],
@@ -572,7 +575,7 @@ export function createGames(ctx) {
     const free = (id) => isFresh(id) && (!whereNow[id] || whereNow[id] === 'menu' || whereNow[id] === game);
     const names = (list) => namesOf(list.map((p) => p.name));
     function paint() {
-      if (!touched && heard) picked = new Set(friends.filter((f) => free(f.id)).map((f) => f.id));
+      if (!touched && heard) picked = new Set(friends.filter((f) => free(f.id)).map((f) => f.id).slice(0, FOR_TWO.has(game) ? 1 : 99));
       const sel = picked || new Set();
             if (!pick) return;
       pick.innerHTML = friends
@@ -617,6 +620,7 @@ export function createGames(ctx) {
         picked ||= new Set();
         touched = true;
         const id = b.dataset.who;
+        if (FOR_TWO.has(game) && !picked.has(id)) picked.clear();
         picked.has(id) ? picked.delete(id) : picked.add(id);
         chime([picked.has(id) ? 659.25 : 440]);
         return paint();
@@ -649,6 +653,8 @@ export function createGames(ctx) {
         <span><b>Rescue Team</b><small>One rolls the ball, one opens the way. Bring the lost friends home!</small></span></a>
       <a class="fun-tile together-tile${isNew(kid, 'together/hop') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/hop')}"><span class="fun-emoji">🍎</span>
         <span><b>Fruit Hop</b><small>Fill one big glass together, or one throws and one hops</small></span></a>
+      <a class="fun-tile together-tile${isNew(kid, 'together/marble') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/marble')}"><span class="fun-emoji">🔮</span>
+        <span><b>Marble Run</b><small>Each iPad is half a machine: the marbles roll from one to the other</small></span></a>
       <div class="fun-tiles big">
         <a class="fun-tile${isNew(kid, 'together/draw') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/draw')}"><span class="fun-emoji">🖍️</span><span>Draw &amp; guess</span></a>
         <a class="fun-tile${isNew(kid, 'together/four') ? ' new-tile' : ''}" href="${kidHref(kid, 'together/four')}"><span class="fun-emoji">${FOUR_ICON}</span><span>Four in a row<small class="turn-badge" data-badge="four"></small></span></a>
@@ -875,7 +881,14 @@ export function createGames(ctx) {
     const [roll, { rescueGame }] = await Promise.all([ROLL(), import('./rescue.js')]);
     return rescueGame({ ...k, roll, chime, celebrate });
   });
-  const MARBLE = once(async () => (await import('./marble.js')).marbleGame({ app, won, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
+  // Marble Run: 48 puzzles, a tower that never ends, machines of your own (marble3.js). The first one (marble.js) is what iPads
+  // without 3D have, and its puzzles and machines are the new one's "Old favourites".
+  const firstMarble = async (soloShell) => (await import('./marble.js')).marbleGame({ app, won, esc, say, chime, celebrate, device, live, uid, kidById, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell });
+  const MARBLE = once(async () => {
+    if (!(await import('./roll3-play.js')).canPlay3()) return firstMarble(soloShell);
+    return (await import('./marble3.js')).marble3Game({ app, won, hero, esc, say, device, uid, getAudio, live: roomLive, others: (kid) => roomOthers(kid), family: others, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell, backHref: (kid, party) => kidHref(kid, party ? 'together' : 'play'), oldHref: (kid) => kidHref(kid, 'game/marbleold'), twoHref: (kid) => kidHref(kid, 'together/marble') });
+  });
+  const MARBLE_OLD = once(() => firstMarble((kid, title, body) => shell(kid, title, kidHref(kid, 'game/marble'), 'Marble Run', body)));
   const GENIUS = once(async () => (await import('./genius.js')).geniusGame({ app, won, esc, say, chime, celebrate, device, live, kidById, kids: () => ctx.data().kids, getAudio, soundOn, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   const WORMS = once(async () => (await import('./worms.js')).wormGame({ app, won, esc, say, chime, celebrate, device, getAudio, soundOn, href: kidHref, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
   const PUZZLES = once(async () => (await import('./puzzles.js')).puzzleGames({ app, won, esc, say, chime, celebrate, device, onCleanup: (fn) => cur?.cleanup.push(fn), soloShell }));
