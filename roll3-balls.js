@@ -111,6 +111,9 @@ function facets(g, c, seed) {
   for (let y = 0; y <= m; y++) for (let x = 0; x <= n; x++) P.push([(x + (y % 2) * 0.5) * (W / n), y * (H / m)]);
   for (let y = 0; y < m; y++) for (let x = -1; x < n; x++) for (const t of [0, 1]) { const at = (i, j) => [(i + (j % 2) * 0.5) * (W / n), j * (H / m)], a = t ? [at(x, y), at(x + 1, y), at(x + (y % 2), y + 1)] : [at(x + 1, y), at(x + (y % 2), y + 1), at(x + 1 + (y % 2), y + 1)]; g.fillStyle = shade(c, 0.75 + r() * 0.75); g.strokeStyle = g.fillStyle; g.beginPath(); a.forEach((p) => g.lineTo(...p)); g.closePath(); g.fill(); g.stroke(); }
 }
+/** Another game brings its own: draw(g, part) paints it on 512 x 256; what comes after a colon in the id is the part. */
+export const addBall = (id, draw) => { PAINT[id] = draw; };
+export const paintKit = { W, H, TAU, fill, on, dot, spread, noise, cap, face, star };
 const made = new Map();
 export function paintBall(id) {
   if (made.has(id)) return made.get(id);
@@ -118,7 +121,8 @@ export function paintBall(id) {
   cv.width = W;
   cv.height = H;
   const g = cv.getContext('2d');
-  if (PAINT[id]) PAINT[id](g);
+  const [name, part] = (id || '').split(':');
+  if (PAINT[name]) PAINT[name](g, part);
   else { const c = /^#/.test(id || '') ? id : '#ff6b4a'; fill(g, c); spread(9, (u, v) => dot(g, u, v, 17, shade(c, 1.55))); g.fillStyle = shade(c, 0.8); g.fillRect(0, H * 0.47, W, H * 0.06); }
   made.set(id, cv);
   return cv;
