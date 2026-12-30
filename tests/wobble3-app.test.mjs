@@ -30,7 +30,7 @@ async function open({ saved = {}, shared = {}, flat = false, size = [900, 680], 
     window.requestAnimationFrame = (f) => { q.push([++n, f]); return n; };
     window.cancelAnimationFrame = (id) => { q = q.filter((e) => e[0] !== id); };
     const ch = new MessageChannel(), next = () => (window.calm ? setTimeout(() => ch.port2.postMessage(0), 12) : ch.port2.postMessage(0));
-    ch.port1.onmessage = () => { const l = q; q = []; now += 33; for (const [, f] of l) f(now); next(); };
+    ch.port1.onmessage = () => { const l = q; q = []; now += 33; for (const [, f] of l) f(now); window.each?.(); next(); };
     next();
     window.said = [];
     try { speechSynthesis.speak = (u) => window.said.push(u.text); } catch {}
@@ -230,5 +230,29 @@ test('a device without 3D gets the first Wobble Bridge', async () => {
   const { page, done } = await open({ flat: true });
   await page.waitForFunction(() => /Calm pond/.test(document.querySelector('#app').textContent));
   assert.equal(await page.locator('.wb3').count(), 0);
+  await done();
+});
+
+test('the first Wobble Bridge is fair: whoever walks to the higher side stays dry, a lean alone does nothing, and standing still is not enough', async () => {
+  const { page, until, store, said, done } = await open({ at: 'game/wobbleold', saved: { 'wobble.ana': { stars: { 0: 1, 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 } } } });
+  /** Plays the tenth bridge: walking to the higher side once it has leaned for a moment, or not at all. */
+  const play = async (walks) => {
+    await page.evaluate((walks) => {
+      let a = 7; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; // (the same dice every time)
+      const seen = []; let key = null; window.far = 0;
+      const press = (type, key) => key && window.dispatchEvent(new KeyboardEvent(type, { key }));
+      window.each = () => {
+        const el = document.querySelector('.wb-plank'), th = +(/rotate\(([-\d.e]+)rad/.exec(el?.style.transform) || [0, 0])[1]; seen.push(th); if (Math.abs(th) > 0.12) window.far++;
+        const l = seen.length > 12 ? seen.shift() : 0, want = !walks ? null : l > 0.08 ? 'ArrowLeft' : l < -0.08 ? 'ArrowRight' : null;
+        if (want !== key) { press('keyup', key); press('keydown', want); key = want; }
+      };
+    }, walks);
+    await until(() => document.querySelector('[data-over]') && !document.querySelector('[data-over]').hidden); const text = await page.locator('[data-over]').textContent();
+    await page.evaluate(() => { window.each = null; }); return text;
+  };
+  await page.locator('[data-lv="9"]').first().click(); assert.match(await play(false), /out of hearts/i);
+  assert.ok((await said()).some((t) => /Quick, go (left|right)!/.test(t)), 'it says where to go');
+  await page.locator('[data-again]').click(); assert.match(await play(true), /Level 10 done/); assert.ok(await page.evaluate(() => window.far) > 5, 'it did lean');
+  assert.ok((await store('wobble.ana')).stars[9] >= 2, 'at most one splash');
   await done();
 });
