@@ -130,6 +130,11 @@ test('a miss: a word about it, the last way stays on the board, and help comes i
   assert.deepEqual(await page.evaluate(() => { const [p] = mb().b.mine; return [mb().st.dots.length, p.x !== 9 || p.y !== 2]; }), [dots, true], 'the piece is somewhere else, the way is still to be seen');
   await page.click('[data-r="undo"]');
   assert.deepEqual(await page.evaluate(() => [mb().st.dots.length, mb().b.mine.length]), [0, 0], 'everything off: a fresh start');
+  // the lamp waves after a miss, but the button itself stays where it is
+  const where = () => page.evaluate(() => { const r = document.querySelector('[data-r="help"]').getBoundingClientRect(); return [r.x, r.y].join(); }), spots = new Set();
+  await page.evaluate(() => document.querySelector('[data-r="help"]').classList.add('waving'));
+  for (let k = 0; k < 8; k++) spots.add(await where()), await page.waitForTimeout(60);
+  assert.equal(spots.size, 1, `the button stays: ${[...spots].join(' ')}`);
   // the lamp: which piece, roughly where, and then the place
   await page.click('[data-r="help"]');
   await until(() => said.some((t) => /^Try the .* next!$/.test(t)));
