@@ -1,6 +1,6 @@
 // Fruit Hop in the real app: an order from the menu to the card with a real finger, and on to the next; numbers, a row, and what they
 // don't like, for one who hops on everything; the long run with its three hearts; the helper; two on one iPad; throwing; a pause;
-// runners, basket and recipes; recording your own "Ow!"; and a device that can't draw 3D. (The rules: hop3.test.mjs. Two iPads:
+// the hop lesson, Number Road and the café; runners, basket and recipes; recording your own "Ow!"; and a device that can't draw 3D. (The rules: hop3.test.mjs. Two iPads:
 // hop3-pads.test.mjs.)
 import { test, before, after } from 'node:test';
 import assert from 'node:assert';
@@ -76,7 +76,7 @@ async function open({ saved = {}, flat = false, size = [640, 480] } = {}) {
 
 test('an order from the menu to the card, with a real finger: counted aloud, brought, saved, and on to the next one', async () => {
   const { page, until, said, kept, done } = await open({ saved: { hop: { best: { easy: 80 }, berries: 30, far: 80, runs: 5, mode: 'easy', hi3: 1 } } });
-  assert.equal(await page.textContent('[data-r="total"]'), '⭐ 0 / 72');
+  assert.equal(await page.textContent('[data-r="total"]'), '⭐ 0 / 108');
   assert.match(await page.textContent('[data-r="far"]'), /How far\?.*My best: 80 m/s);
   assert.equal(await page.locator('[data-level]').count(), 3);
   const go = await page.locator('[data-r="go"]').boundingBox();
@@ -240,7 +240,7 @@ test('runners, what is still locked, the basket, the recipes, and an "Ow!" of yo
   const { page, until, said, kept, done } = await open({ saved: { hop: { best: { easy: 90 }, berries: 45, far: 90, runs: 5, way: 'easy', hi3: 1 }, hop3: { splash: 1 } } });
   await page.click('[data-r="mine"]');
   await page.click('[data-run="kiwi"]');
-  assert.deepEqual([(await kept()).run3, (await said()).pop()], ['kiwi', 'Captain Kiwi!']);
+  assert.deepEqual([(await kept()).run3, (await said()).pop()], ['kiwi', 'Captain Kiwi! Tap once more in the air, and off you glide!']);
   await page.click('[data-shut="sprout"]');
   assert.equal((await said()).pop(), '75 more coins for Sprout!');
   await page.click('[data-shutfruit="peach"]');
@@ -259,9 +259,92 @@ test('runners, what is still locked, the basket, the recipes, and an "Ow!" of yo
   await page.click('[data-r="dress"] [data-do="menu"]');
   // the recipes: one is brought, and one that isn't starts its order
   await page.click('[data-r="recipes1"]');
-  assert.deepEqual([await page.locator('[data-recipe]').count(), await page.locator('.fh-book .lost').count()], [1, 23]);
+  assert.deepEqual([await page.locator('[data-recipe]').count(), await page.locator('.fh-book .lost').count()], [1, 35]);
   await page.locator('.fh-book .lost').first().click();
   await until(() => game().state === 'hello');
+  await done();
+});
+
+test('the hop lesson: the mats lead somebody who never taps home on Easy, and they can be turned off', async () => {
+  const { page, until, said, kept, done } = await open({ saved: { hop: { best: {}, berries: 0, far: 0, runs: 0, way: 'easy', hi3: 1 } } });
+  await page.evaluate(() => { game().begin('splash'); });
+  await page.click('.fh-gobtn', { force: true });
+  await until(() => game().state === 'play' && game().st.coach);
+  assert.ok((await said()).some((t) => /yellow mat/.test(t)));
+  await until(() => game().state === 'end');
+  assert.equal(await page.evaluate(() => game().cur.order.done), true);
+  await page.click('[data-r="end"] [data-do="again"]');
+  await page.click('.fh-gobtn', { force: true });
+  await page.click('[data-r="stop"]');
+  await page.click('[data-set="mats"]');
+  await page.click('[data-r="stopped"] [data-do="again"]');
+  await until(() => game().state === 'hello' && !game().cur.coach);
+  assert.equal((await kept()).mats, false);
+  await done();
+});
+
+test('Number Road: twelve missions; questions with two balloons, a wrong one comes back; a new friend; the numbers in order', async () => {
+  const { page, until, said, kept, done } = await open({ saved: { hop: { best: {}, berries: 0, far: 0, runs: 3, way: 'easy', hi3: 1 } } });
+  await page.click('[data-tab="numbers"]');
+  assert.equal(await page.locator('[data-level]').count(), 12);
+  await page.click('[data-level="nhow"]');
+  await page.click('.fh-gobtn', { force: true });
+  await page.evaluate(() => { // a finger that answers: the first question wrong, then all of them right
+    let last = null, n = 0;
+    const go = () => { requestAnimationFrame(go); const g = game(), q = g.asked, r = g.st.runners[0].run; if (g.state !== 'play' || !q || q === last || q.b - r.b > 1.7) return; if (q.b - r.b < 0.65) { last = q; n++; return; } const two = g.st.road.things.filter((t) => t.pair === q.b), ok = two.find((t) => t.ok), high = two.every((t) => t.z <= ok.z); if (n === 0 ? !high : high) { last = q; n++; finger(); } };
+    go();
+  });
+  await until(() => game().state === 'end');
+  const q = await page.evaluate(() => ({ done: game().cur.order.done, wrong: game().cur.order.wrong }));
+  assert.equal(q.done, true);
+  assert.ok((await said()).some((t) => /How many/.test(t)), (await said()).join(' | '));
+  assert.match(await page.textContent('[data-r="end"]'), /Fox runs with you now!/);
+  assert.ok((await kept('hop3')).nhow & 1);
+  await page.click('[data-do="next"]'); // Lift-off: numbers on the road
+  await until(() => game().state === 'hello' && game().cur.level.id === 'nrocket');
+  await page.click('.fh-gobtn', { force: true });
+  await page.evaluate(() => plays(0));
+  await until(() => game().state === 'end');
+  assert.ok((await said()).some((t) => /tank is full/.test(t)), (await said()).join(' | '));
+  await done();
+});
+
+test('the café: shut until three smoothies are brought; a guest, a present, back on the terrace, and it is all still there tomorrow', async () => {
+  const saved = (n) => ({ hop: { best: {}, berries: 0, far: 0, runs: 3, way: 'help', hi3: 1 }, hop3: Object.fromEntries(['splash', 'orange', 'five'].slice(0, n).map((k) => [k, 1])) });
+  const a = await open({ saved: { ...saved(0), hop3: { splash: 1 } } });
+  await a.page.click('[data-r="cafego"]');
+  assert.equal((await a.said()).pop(), 'Bring 2 more smoothies, then your café opens!');
+  assert.equal(await a.page.evaluate(() => game().state), 'menu');
+  await a.done();
+  const three = await (await import('../hop3-orders.js')).LEVELS.slice(0, 3).map((l) => l.id);
+  const { page, until, said, kept, done } = await open({ saved: { ...saved(0), hop3: Object.fromEntries(three.map((k) => [k, 1])) }, size: [1024, 768] });
+  await page.click('[data-r="cafego"]');
+  await until(() => game().state === 'cafe' && document.querySelectorAll('button.fh-seat.in').length === 3);
+  assert.match((await said()).pop(), /Welcome to your café!/);
+  const [x, y] = await page.evaluate(() => { const s = game().st, h = s.scene.head(1), p = s.spot(h[0], h[1], h[2] * 0.5), r = document.querySelector('.fh-pad').getBoundingClientRect(); return [p[0] + r.left, p[1] + r.top]; });
+  await page.touchscreen.tap(x, y); // the guest itself; the bubble works too
+  await until(() => game().state === 'hello' && game().cur.level.seat === 1);
+  await page.click('.fh-gobtn', { force: true });
+  await until(() => game().state === 'end');
+  assert.equal(await page.locator('[data-gift]').count(), 3);
+  const g = await page.getAttribute('[data-gift]', 'data-gift');
+  await page.click('[data-gift]');
+  await until((g) => game().state === 'cafe' && game().st.scene.gifts.includes(g) && game().st.scene.q[g].in >= 1, g);
+  assert.deepEqual([(await kept('hop3'))[`c:${g}`], (await kept()).cafe.done, await page.locator('button.fh-seat').count()], [1, 2, 2]);
+  await page.evaluate((g) => game().st.scene.play(game().st, g), g); // it does something
+  await page.click('button.fh-seat', { force: true }); // (the bubbles move a little with the camera)
+  await until(() => game().state === 'hello');
+  await page.click('.fh-gobtn', { force: true });
+  await page.click('[data-r="stop"]');
+  await page.click('[data-r="stopped"] [data-do="menu"]'); // not now: back to the café, not to the menu
+  await until(() => game().state === 'cafe');
+  assert.equal(await page.locator('button.fh-seat').count(), 2);
+  await page.click('[data-r="cafe"] [data-do="menu"]');
+  await until(() => game().state === 'menu');
+  assert.match(await page.textContent('[data-r="cafego"]'), /2 guests are waiting/);
+  await page.reload();
+  await page.waitForSelector('[data-r="cafego"]');
+  assert.match(await page.textContent('[data-r="total"]'), /3 \/ 108/);
   await done();
 });
 

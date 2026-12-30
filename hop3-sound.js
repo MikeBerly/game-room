@@ -19,9 +19,10 @@ const NOTES = {
   macdonald: `G G G D E E D B B A A G D G G G D E E D B B A A G D D G G G D D G G G G G G G G G G G G G G G D E E D B B A A G`,
   jingle: `E E E E E E E G C D E F F F F F E E E E D D E D G E E E E E E E G C D E F F F F F E E E G G F D C`,
   jacques: `C D E C C D E C E F G E F G G A G F E C G A G F E C C G, C C G, C`,
+  oldman: `G E G G E G A G F E D E F E F G C C C C C D E F G G D D F E D C`,
   london: `G A G F E F G D E F E F G G A G F E F G D G E C`,
 };
-const TUNE_OF = { orchard: 'macdonald', beach: 'row', jungle: 'cancan', dino: 'king', snow: 'jingle', market: 'twinkle', clouds: 'joy', mine: 'elise', '': 'london' };
+const TUNE_OF = { orchard: 'macdonald', beach: 'row', jungle: 'cancan', dino: 'king', snow: 'jingle', market: 'twinkle', clouds: 'joy', mine: 'elise', numbers: 'oldman', cafe: 'london', '': 'london' };
 const STEPS = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const read = (t) => t.trim().split(/\s+/).map((w) => { const m = /^([A-G])([#b]?)([',]?)$/.exec(w); return STEPS[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (m[3] === "'" ? 12 : m[3] === ',' ? -12 : 0); });
 const known = new Map();
@@ -74,6 +75,20 @@ const BOOK = {
   crown(s) { chord(s, [523, 659, 784, 1047, 1319, 1568], { v: 0.12, gap: 0.09, d: 0.4 }); },
   over(s) { chord(s, [523, 440, 349, 262], { d: 0.28, v: 0.12, gap: 0.16 }); },
   toss(s) { s.tone(360, 0.22, 'sine', 0.12, 820); s.hiss(0.16, 700, 1, 0.07, 'bandpass', 0, 1800); },
+  /** Tapped on the mat, just right. n: how many in a row. */
+  good(s, n = 1) { const f = up(784, [0, 2, 4, 7, 9, 12, 14, 16][clamp(n - 1, 0, 7)]); s.tone(f, 0.16, 'triangle', 0.13); s.tone(f * 1.5, 0.22, 'sine', 0.07, 0, 0.06); },
+  /** The world waits for you. */
+  wait(s) { s.tone(620, 0.1, 'sine', 0.09, 760); s.tone(620, 0.1, 'sine', 0.07, 760, 0.16); },
+  rocket(s) { s.hiss(3.4, 240, 0.6, 0.42, 'lowpass', 0, 900); s.hiss(3, 900, 0.7, 0.14, 'bandpass', 0.2, 2600); s.tone(70, 3, 'sawtooth', 0.07, 190); },
+  tick(s, i = 0) { s.tone(up(392, i), 0.09, 'square', 0.05); s.tone(up(784, i), 0.12, 'sine', 0.08); },
+  /* the presents in the café */
+  piano(s, n = 0) { const f = up(523.25, n); s.tone(f, 0.7, 'triangle', 0.17); s.tone(f * 2, 0.4, 'sine', 0.05); s.tone(f * 3, 0.18, 'sine', 0.025); },
+  drum(s, i = 0) { s.tone(i % 2 ? 150 : 120, 0.24, 'sine', 0.34, 55); s.hiss(0.09, 500, 0.8, 0.22, 'lowpass'); },
+  toot(s) { for (const [t, d] of [[0, 0.18], [0.28, 0.5]]) for (const f of [466, 587, 698]) s.tone(f, d, 'square', 0.028, 0, t); for (let i = 0; i < 6; i++) s.hiss(0.09, 700, 0.9, 0.13, 'bandpass', 0.9 + i * 0.17); },
+  clop(s) { for (let i = 0; i < 6; i++) s.tone(i % 2 ? 620 : 780, 0.05, 'square', 0.05, 400, i * 0.16); },
+  beep(s) { [880, 1320, 990, 1760].forEach((f, i) => s.tone(f, 0.09, 'square', 0.045, 0, i * 0.11)); },
+  tweet(s) { for (let i = 0; i < 5; i++) s.tone(any(2300, 2900), 0.09, 'sine', 0.09, any(3200, 3800), i * 0.14); },
+  boom(s) { s.hiss(0.7, 420, 0.7, 0.3, 'lowpass', 0, 90); for (let i = 0; i < 7; i++) s.hiss(0.05, any(3000, 6000), 1.2, 0.05, 'bandpass', 0.2 + i * 0.07); },
   swap(s) { chord(s, [523, 784, 659, 988], { d: 0.16, v: 0.11, gap: 0.09 }); },
   ready(s, i = 0) { s.tone([523, 523, 784][i] || 523, i > 1 ? 0.34 : 0.13, 'triangle', 0.13); },
 };

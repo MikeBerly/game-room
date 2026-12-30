@@ -14,7 +14,7 @@ import { NEAR, FAR, Plan, THEMES, nearPiece, farPiece, stall, orb, rod, box } fr
 import { FRUIT, SPIKES, SEASPIKE, GOLD, COIN, HEART, TRAMP, FLOATER, PUFF, TABLE, STRAW, RIDE, topParts, drawVine, layersOf, glassOver, blend, wee, TAU } from './hop3-looks.js';
 import { drawRunner } from './hop3-runners.js';
 import { drawFriend, stand } from './rescue3-friends.js';
-import { placeOf, topZ, floorAt, zOf, SEA, SEAT } from './hop3-sim.js';
+import { placeOf, topZ, floorAt, zOf, SEA, SEAT, BALL } from './hop3-sim.js';
 import { fruitById } from './hop3-fruit.js';
 
 const { gloss: G, soft: S, glow: GL, metal: MT, wood: W } = MAT, THIN = 21, BUBBLE = 24;
@@ -22,6 +22,16 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + 
 const FACE = Math.PI + 0.42; // the fruit look at you, and a bit at whoever comes running
 export const RUN = Math.PI / 2 + 0.5; // the runners look where they go, and a bit at you
 const LIFTED = new Float64Array(12);
+const BALLOON = ['#ff5f7a', '#ff9a3c', '#ffc53a', '#4fc46a', '#3fa7ff', '#a06bff'];
+
+/** The rocket of the countdown: where it stands beside the counter, and what it is made of. (Its flame burns when it goes.) */
+export const ROCKET = { x: 3.6, y: 0.5 };
+const ROCKETPARTS = [
+  { m: 'ball', p: [0, 0, 1.75], s: [0.72, 0.72, 1.5], c: '#ffffff', mat: G }, { m: 'cone', p: [0, 0, 3.12], s: [0.5, 0.5, 0.55], c: '#ff4b5f', mat: G }, orb(0, 0, 3.66, 0.1, '#ffd23f', G),
+  { m: 'hoop', p: [0, 0, 0.98], s: [0.69, 0.69, 0.13], c: '#3fa7ff', mat: G }, { m: 'hoop', p: [0, 0, 2.62], s: [0.6, 0.6, 0.09], c: '#3fa7ff', mat: G },
+  ...[-1, 1].flatMap((e) => [{ m: 'spike', p: [e * 0.62, 0.05, 0.7], s: [0.24, 0.3, 0.86], c: '#ff4b5f', mat: G, turn: [1, -e * 0.3] }]), { m: 'spike', p: [0, -0.52, 0.62], s: [0.17, 0.22, 0.74], c: '#ff4b5f', mat: G },
+  { m: 'cyl', p: [0, -0.6, 1.98], s: [0.52, 0.52, 0.1], c: '#ffd23f', mat: G, turn: [0, Math.PI / 2] }, { m: 'cyl', p: [0, -0.66, 1.98], s: [0.43, 0.43, 0.08], c: '#1d2c5c', mat: G, turn: [0, Math.PI / 2] }, rod(0, 0, 0.3, 0.34, 0.16, '#8a90a4', MT),
+];
 
 export class HopDraw extends Draw {
   constructor(cv) { super(cv); this.P = new Float64Array(12); this.A = new Float64Array(12); this.later = []; this.cells = []; this.sets = new Map(); this.jobs = []; this.pics([]); }
@@ -143,6 +153,7 @@ export class HopDraw extends Draw {
     }
     this.things(st, place, x);
     st.more?.(this, place);
+    st.scene?.draw(this, st);
     for (const r of st.runners) this.runner(st, r);
     this.fx(st);
     const bits = gate != null ? [...st.bits, ...this.curtain(gate, t)] : st.bits;
@@ -168,6 +179,7 @@ export class HopDraw extends Draw {
       if (far > x1 + 8) break;
       const hit = gone(th);
       if (hit === true) continue;
+      if (th.k === 'ball') { this.numball(st, th, far, th.z, t); continue; }
       const [at, z] = placeOf(R, th, b), wx = X(at), wet = th.z < -0.5;
       if (th.k === 'coin') { const a = t * 2.8 + th.b * 1.7; this.stand(wx, 0, z + 0.3 + Math.sin(t * 2.4 + th.b * 2) * 0.05, a); this.model(COIN, 1, 0.16); continue; }
       if (th.k === 'heart') { const k = 1.15 + Math.sin(t * 6) * 0.07; this.stand(wx, 0, z + 0.36 + Math.sin(t * 2.2) * 0.07, Math.PI + Math.sin(t * 1.8) * 0.5); this.model(HEART, k, 0.28); continue; }
@@ -181,6 +193,8 @@ export class HopDraw extends Draw {
       if (th.k === 'spike') { this.stand(wx, 0, z, FACE); const k = 1 + Math.sin(t * 3 + th.b) * 0.02; this.model(wet && !sky ? SEASPIKE : SPIKES[place.id] || SPIKES.orchard, k); if (wet && !sky) this.foam(wx, t, th.b, 0.5); continue; }
       this.fruit(st, th, wx, z, wet, sky, t, b);
     }
+    if (st.coach) this.mats(st, x0, x1);
+    if (this.road.pairs?.length) this.jump(st, x0, x1);
     this.rides(st, place, x0, x1);
     this.beside(st, place, x0, x1);
     if (st.home) this.counter(st);
@@ -222,8 +236,54 @@ export class HopDraw extends Draw {
     const want = st.wants?.(th), glow = want > 0 ? 0.1 + 0.07 * Math.sin(t * 5) : 0;
     this.model(parts, 1, glow);
     if (th.how === 'air') { this.put('orb', x, 0.05, z + f.h + 0.62, 0.34, 0, 0, 0, 0.34, 0, 0, 0, 0.4, '#8fd8ff', G, 0.1); this.put('peg', x, 0.05, z + f.h + 0.14, 0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.12, '#ffffff', G); } // (in the air it hangs on a little balloon)
-    if (th.n) { this.stand(x - 0.05, -0.2, z + f.h + 0.36 + Math.sin(t * 2 + th.id) * 0.03, Math.PI); this.add(P, { m: 'pic', p: [0, 0, 0], s: [0.34, 1, 0.34], c: '#ffffff', pic: `n${th.n}`, mat: MAT.pic }, 1, null, 0.55); }
+    if (th.n) { this.stand(x - 0.05, -0.2, z + f.h + 0.36 * (st.numK || 1) + Math.sin(t * 2 + th.id) * 0.03, Math.PI); this.add(P, { m: 'pic', p: [0, 0, 0], s: [0.34, 1, 0.34], c: '#ffffff', pic: `n${th.n}`, mat: MAT.pic }, st.numK || 1, null, 0.55); }
     if (want < 0) { const k = 0.2; this.put('ring', x + 0.3, -0.42, z + f.h + 0.05, k, 0, 0, 0, 0, k, 0, k * 0.7, 0, '#ff2f3f', G, 0.35); this.stand(x + 0.3, -0.42, z + f.h + 0.05, Math.PI); this.add(P, box(0, 0, 0, 0.19, 0.03, 0.035, '#ff2f3f', G, [1, 0.8]), 1, null, 0.35); } // (hands off this one)
+  }
+  /** A balloon with a number: one of a pair. */
+  numball(st, th, x, z, t) {
+    const c = BALLOON[th.hue % 6], r = BALL / 2, near = clamp(1 - (th.b - st.b) / 3, 0, 1), sway = Math.sin(t * 1.7 + th.id) * 0.05, q = z + r + Math.sin(t * 2.2 + th.id) * 0.04, k = 1 + near * 0.1 + near * 0.04 * Math.sin(t * 6);
+    this.stand(x + sway, 0, q, Math.PI);
+    this.model([orb(0, 0, 0, [r * k * 1.12, r * k * 0.95, r * k * 1.16], c, G), { m: 'cone', p: [0, 0, -r * 1.22], s: [0.1, 0.1, 0.09], c, mat: G }, wee(-0.17, -0.34, 0.26, [0.07, 0.04, 0.09], '#ffffff', GL)], 1, 0.07);
+    const low = z - (z > 1.5 ? 2.05 : 0.3), h = q - r * 1.25 - low - 0.1; // (tied to a little weight)
+    if (h > 0.05) this.put('peg', x + sway * 0.5, 0, low + 0.12 + h / 2, 0.014, 0, 0, 0, 0.014, 0, 0, 0, h / 2, '#ffffff', G);
+    if (z > 1.5) this.put('orb', x, 0.35, low + 0.07, 0.15, 0, 0, 0, 0.15, 0, 0, 0, 0.09, c, G);
+    this.stand(x + sway, -r * 1.04 * k, q + 0.02, Math.PI);
+    this.add(this.P, { m: 'pic', p: [0, 0, 0], s: [0.42, 1, 0.42], c: '#ffffff', pic: `n${th.n}`, mat: MAT.pic }, k, null, 0.55);
+  }
+  /** The place to jump from, before two balloons: blue, and its arrows point up. It says nothing about which one is right. */
+  jump(st, x0, x1) {
+    const R = this.road, t = st.t, q = R.pairs.find((p) => p.b > st.b + 0.1);
+    if (!q || q.gone) return;
+    const xa = R.X(q.b - 1.55), xb = R.X(q.b - 0.42), mid = (xa + xb) / 2, long = (xb - xa) / 2, f = floorAt(R, q.b - 0.9), z = (f ? zOf(f, q.b - 0.9) : 0) + 0.06, near = clamp(1 - (q.b - st.b - 1.8) / 3, 0, 1), beat = near * (0.5 + 0.5 * Math.sin(t * 5));
+    if (xb < x0 || xa > x1) return;
+    this.put('box', mid, 0, z, long, 0, 0, 0, 0.98, 0, 0, 0, 0.035, '#ffffff', G, 0.1);
+    this.put('box', mid, 0, z + 0.02, long - 0.09, 0, 0, 0, 0.89, 0, 0, 0, 0.035, '#3fa7ff', G, 0.2 + beat * 0.2);
+    for (let i = 0; i < 2; i++) for (const e of [-1, 1]) this.put('box', mid + (i - 0.5) * long * 0.9, e * 0.2, z + 0.045, 0.24, e * -0.2, 0, 0.05, e * 0.06, 0, 0, 0, 0.022, '#ffffff', G, 0.3 + beat * 0.3);
+    const x = R.X(q.b), up = q.up ? 1 : 0; // (dots from the mat up to the high one)
+    for (let i = 1; i < 7; i++) { const u = (i + ((t * (up ? 5 : 1.6)) % 1)) / 7; this.put('blob', lerp(xb - 0.3, x - 0.5, u), -0.1, z + 0.5 + Math.sin(u * Math.PI / 2) * 1.75, 0.075, 0, 0, 0, 0.075, 0, 0, 0, 0.075, '#7fd0ff', GL, 0.35 + near * 0.3); }
+  }
+  /** Where to hop (hop3-coach.js): a mat, and dots all the way to where you come down. */
+  mats(st, x0, x1) {
+    const { mark, last, waiting } = st.coach, R = this.road, t = st.t, run = st.runners[0]?.run;
+    if (!run) return;
+    const show = (m, hit) => {
+      const u = hit != null ? clamp(hit / 0.45, 0, 1) : 0, on = clamp((st.coach.t - m.born) * 4, 0, 1) * (1 - u), xa = R.X(m.from), xb = R.X(m.end), mid = (xa + xb) / 2, long = (xb - xa) / 2;
+      if (on <= 0.02 || xb < x0 || xa > x1) return;
+      const c = hit != null ? '#4fe07a' : waiting ? '#ff5fa2' : '#ffd23f', beat = waiting ? 0.5 + 0.5 * Math.sin(st.coach.t * 9) : 0;
+      if (!m.at.on) { const k = 0.62 + beat * 0.14 + u * 0.5; this.put('ring', R.X(m.at.b), 0, m.at.y + 0.6, k * 0.35, 0, 0, 0, 0, k, 0, k, 0, c, G, 0.4); } else {
+        const g = floorAt(R, m.at.b), ta = run.ride?.k === 'board' ? SEA + 0.12 : null, za = ta ?? (g && Math.abs(zOf(g, m.at.b) - m.at.y) < 0.4 ? zOf(g, m.from) : m.at.y), zb = ta ?? (g && Math.abs(zOf(g, m.at.b) - m.at.y) < 0.4 ? zOf(g, m.end) : m.at.y), z = (za + zb) / 2 + 0.06 + beat * 0.05, s = (zb - za) / 2, wide = 0.98 + u * 0.3 + beat * 0.05;
+        this.put('box', mid, 0, z, long, 0, s, 0, wide, 0, 0, 0, 0.035, '#ffffff', G, 0.1);
+        this.put('box', mid, 0, z + 0.02, long - 0.09, 0, s, 0, wide - 0.09, 0, 0, 0, 0.035, c, G, 0.22 + beat * 0.3);
+        for (let i = 0; i < 3; i++) { const q = -0.6 + i * 0.6, v = clamp(((t * 1.6 + 1 - i * 0.33) % 1) * 2, 0, 1) * 0.5; for (const e of [-1, 1]) this.put('box', mid + q * long * 0.8 - 0.09, e * 0.24, z + 0.045 + s * q * 0.8, 0.2, e * -0.24, 0, 0.05, e * 0.05, 0, 0, 0, 0.022, '#ffffff', G, 0.25 + v * 0.5); } // (arrows)
+      }
+      // the way there
+      const p = m.path, n = Math.floor(p.length / 2);
+      for (let i = 0; i < n; i++) { const [b, y] = p[Math.min(p.length - 1, Math.floor(((i + ((t * 2.2) % 1)) / n) * p.length))], k = (0.075 + 0.035 * Math.sin((i / n) * Math.PI)) * on; if (hit == null || b > run.b + 0.05) this.put('blob', R.X(b), -0.05, y + 0.35, k, 0, 0, 0, k, 0, 0, 0, k, i % 2 ? '#ffffff' : c, GL, 0.5); }
+      if (m.to?.th && hit == null) { const k = 0.62 + 0.06 * Math.sin(t * 6); this.put('hoop', R.X(m.to.b), 0, m.to.y + 0.05, k, 0, 0, 0, k * 0.8, 0, 0, 0, 0.07, c, GL, 0.45); }
+    };
+    if (last && st.coach.t - last.hit < 0.45) show(last, st.coach.t - last.hit);
+    if (mark) show(mark, null);
+    if (mark && waiting) { const x = R.X(mark.end) - 0.2, y = mark.at.on ? mark.at.y : mark.at.y - 0.2; this.stand(x, -0.9, y + 0.62 + Math.abs(Math.sin(st.coach.t * 6)) * 0.22, Math.PI); this.add(this.P, { m: 'pic', p: [0, 0, 0], s: [0.5, 1, 0.5], c: '#ffffff', pic: '👇', mat: MAT.pic }, 1, null, 0.6); }
   }
   leaves(x, z, u, t) { for (let i = 0; i < 3; i++) { const a = t * 3 + i * 2.1, q = (u + i * 0.33) % 1; this.put('blob', x + Math.sin(a) * 0.4, 0.1, z + 5.6 - q * 5.2, 0.13, 0, 0, 0, 0.06, 0, 0, 0, 0.03, '#7bd86a', G); } }
 
@@ -308,6 +368,13 @@ export class HopDraw extends Draw {
     if (h.lean) lean(P, -h.lean);
     if (!h.gone) { layersOf(this, P, h.layers, { mix: h.mix || 0, into: h.into, t }); if (h.straw) { const k = (1 - smooth(h.straw)) * 2.2; P[2] += k; this.model(STRAW); P[2] -= k; } }
     h.P ||= new Float64Array(12); h.P.set(P);
+    if (h.rocket) {
+      const up = h.up || 0, X = x + ROCKET.x, b = h.board || 0, j = h.smoke && !up ? Math.sin(t * 50) * 0.02 : 0;
+      this.stand(X + j, ROCKET.y, z + up, Math.PI); this.model(ROCKETPARTS, 1, 0.06);
+      if (up) for (let i = 0; i < 3; i++) { const k = 1 + Math.sin(t * 40 + i) * 0.15; this.put('orb', X, ROCKET.y, z + up - 0.25 - i * 0.28, (0.34 - i * 0.08) * k, 0, 0, 0, (0.34 - i * 0.08) * k, 0, 0, 0, 0.4 * k, ['#fff3a0', '#ffb43f', '#ff6b3f'][i], GL, 0.8); }
+      if (b >= 1) { this.stand(X + j, ROCKET.y - 0.6, z + up + 1.46, Math.PI); drawFriend(this, h.who, P, 0.56, { t, wave: 1, solid: true }); return; } // (looking out of the window)
+      if (b > 0) { this.stand(lerp(x + 1.45, X, b), lerp(0.05, ROCKET.y - 0.6, b), z + Math.sin(b * Math.PI) * 1.5 + b * 1.1, Math.PI + 0.3); drawFriend(this, h.who, P, lerp(1, 0.56, b), { t, wave: 1, solid: true }); return; }
+    }
     this.stand(x + 1.45, h.y ?? 0.05, z, h.look ?? Math.PI + 0.75);
     drawFriend(this, h.who, P, h.k || 1, { t, wave: h.wave || 0, dance: h.dance || 0, jump: h.jump || 0, solid: true });
   }
@@ -328,7 +395,9 @@ export class HopDraw extends Draw {
     this.stand(x, y, z, r.turn ?? RUN);
     if (sea) lean(P, Math.sin(t * 2.4) * 0.2);
     const sit = ride?.k === 'cart' ? 0.35 : (ride && ride.k !== 'fly' && ride.k !== 'board') || (run.state === 'over' && run.on) ? 1 : 0, onAir = !run.on && !ride && !run.vine && !sea;
-    drawRunner(this, r.id, P, { t: t + r.i * 0.7, step: run.b * 4, still: st.still || run.state === 'over' || (run.state === 'won' && run.home > 0.9) ? 1 : 0, air: onAir ? 1 : 0, up: v, sit, hold: ride?.k === 'fly' || run.vine ? 1 : 0, wave: r.wave || (sea ? 1 : 0), dance: r.dance || 0, dizzy: r.dizzy || 0, flip: r.flip || 0, flat: r.flat || 0, k: r.k, pic: r.pic });
+    drawRunner(this, r.id, P, { t: t + r.i * 0.7, step: run.b * 4 + (r.jog || 0), still: st.still || run.state === 'over' || (run.state === 'won' && run.home > 0.9) ? 1 : 0, air: onAir ? 1 : 0, up: v, sit, hold: ride?.k === 'fly' || run.vine ? 1 : 0, wave: r.wave || (sea || run.glide ? 1 : 0), dance: r.dance || 0, dizzy: r.dizzy || 0, flip: r.flip || 0, flat: r.flat || 0, k: r.k, pic: r.pic });
+    if (run.glide) for (const e of [-1, 1]) { const a = 0.35 + Math.sin(t * 7) * 0.12; this.put('orb', x - 0.12, y + e * 0.62, z + 0.95 * r.k + a * 0.3, 0.3, 0, 0, 0, 0.5, e * a * 0.4, 0, -a * 0.02, 0.05, '#ffffff', G, 0.2); } // (wings of air)
+    if (run.power === 'shell' && r.shell > 0) { const k = 0.72 * (1 + (1 - r.shell) * 0.25); this.put('ring', x, y, z + 0.7 * r.k, k, 0, 0, 0, 0, k, 0, k, 0, '#7be0ff', GL, 0.5 * r.shell); this.put('hoop', x, y, z + 0.7 * r.k, k, 0, 0, 0, k, 0, 0, 0, 0.14, '#ffffff', GL, 0.4 * r.shell); }
     if (run.safe > 0 && r.blink) for (let i = 0; i < 3; i++) { const a = t * 5 + i * 2.1; this.put('star', x + Math.sin(a) * 0.42, y + Math.cos(a) * 0.32, z + 1.62 * r.k, 0.1, 0, 0, 0, 0.1, 0, 0, 0, 0.1, '#ffd23f', GL, 0.4); }
   }
 
@@ -342,6 +411,7 @@ export class HopDraw extends Draw {
       for (let i = 0; i < 3; i++) { P[9 + i] *= tall * k; P[3 + i] *= wide * k; P[6 + i] *= wide * k; }
       this.model(q.parts);
     }
+    for (const q of st.pulls) { const u = smooth((t - q.t) / 0.28), r = st.runners[q.i]; if (!r) continue; const x = lerp(q.x, this.road.X(r.run.b), u), z = lerp(q.z, r.run.y + 0.7, u) + Math.sin(u * Math.PI) * 0.35; this.stand(x, -0.15 * Math.sin(u * Math.PI), z, t * 9); this.model(q.parts, 1 - u * 0.45, 0.3); }
     for (const q of st.drops) { const s = q.s * clamp((q.end - t) * 5, 0, 1); if (q.parts) { const c = Math.cos(q.a), e = Math.sin(q.a); for (let i = 0; i < 12; i++) P[i] = [q.x, q.y, q.z, c, 0, e, 0, 1, 0, -e, 0, c][i]; this.model(q.parts, s); } else this.put('blob', q.x, q.y, q.z, s, 0, 0, 0, s, 0, 0, 0, s * (1 + Math.min(0.8, Math.abs(q.vz) * 0.07)), q.c, G, 0.1); }
   }
 
@@ -355,6 +425,7 @@ export class HopDraw extends Draw {
     }
     for (const q of this.later) this.add(q.pose, q.q, 1, null, q.glow);
     st.moreThin?.(this);
+    st.scene?.thin(this, st);
     const h = st.home;
     if (h?.P && !h.gone) glassOver(this, h.P);
   }

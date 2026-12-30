@@ -8,7 +8,7 @@
  *   .+3G   and something in the air, 3 metres up (G: a golden apple)
  *   a,  a;   coins show the way of the next hop (, one beat   ; two beats)
  *   <dino a a >   what is between them is ridden (dino, cart, sled, board, fly, vine)
- *   x y z w   any fruit: which one is chosen when the road is laid
+ *   x y z w   any fruit: which one is chosen when the road is laid      Q   two balloons with a number each (hop3-numbers.js)
  *
  * Road    lays them down for the run (hop3-sim.js) and for the picture (hop3-stage.js).
  * endless(...)   the road that never ends: place after place, harder and harder.
@@ -19,7 +19,7 @@ import { rng } from './puzzles.js';
 
 export const STEP = 1.15; // how high one step of a platform is
 export const EDGE = 0.2; // a hole is this much smaller, on both sides, than the beats it takes
-const TOKEN = /^([~/\\]?)([a-z^TH*.]?)(\d*)([,;]?)(?:=(\d)(~?)([a-z^TGH*]?)(\d*)([,;]?))?(?:\+(\d(?:\.\d)?)([a-zG*H^]))?$/;
+const TOKEN = /^([~/\\]?)([a-z^TH*.Q]?)(\d*)([,;]?)(?:=(\d)(~?)([a-z^TGH*]?)(\d*)([,;]?))?(?:\+(\d(?:\.\d)?)([a-zG*H^]))?$/;
 const HOW = { orange: 'roll', strawberry: 'hop', coconut: 'fall' };
 const KIND = { '^': 'spike', T: 'tramp', H: 'heart', G: 'gold', '*': 'coin' };
 
@@ -36,7 +36,9 @@ export const PLACES = [
   { id: 'clouds', name: 'Cloud Garden', em: '☁️' },
   { id: 'mine', name: 'Crystal Mine', em: '💎' },
 ];
-export const placeById = Object.fromEntries(PLACES.map((p) => [p.id, p]));
+/** Only for the missions with numbers: the long run doesn't come by. */
+export const NUMBER_LAND = { id: 'numbers', name: 'Number Road', em: '🔢' };
+export const placeById = Object.fromEntries([...PLACES, NUMBER_LAND].map((p) => [p.id, p]));
 
 export class Road {
   constructor(way = 'easy', pace = 1) {

@@ -1,5 +1,5 @@
 /*
- * hop3-land.js — the eight places of Fruit Hop: the ground along the road, the water in the holes, the country behind it,
+ * hop3-land.js — the eight places of Fruit Hop, and the Number Road: the ground along the road, the water in the holes, the country behind it,
  * and what stands there. It is built in pieces while you run: near ones (NEAR metres) and wide ones further off (FAR).
  *
  * x is along the run, y away from you, z up. The road is 2.7 wide, round y = 0.
@@ -84,6 +84,10 @@ export const THEMES = {
     road: { style: 6, a: '#8a76a8', b: '#6f5c90', side: '#4f3f70', under: '#3a2e58', edge: '#b49ce0' }, land: { top: '#6a5a90', top2: '#5a4a80', rock: '#4a3c70', sand: '#5fd8d0', water: '#38c8d8', wet: 2, kind: 3 }, pal: { rock: '#5a4a80' },
     front: ['gems', 'gems', 'barrow'], near: ['gems', 'minelamp', 'gems', 'barrow', 'gems'], mid: ['beams', 'gems', 'gems', 'beams'], far: [], peak: null, wet: null, air: [], hills: 0, dust: '#b8a8e0',
   }),
+  numbers: make(PLACES.numbers, {
+    shape: 'land', front: ['flower', 'dice', 'flower'], near: ['dice', 'pencil', 'ladybird', 'flower', 'dice'], mid: ['numblock', 'abacus', 'pencil', 'numblock', 'candytree'], far: ['numblock', 'candytree', 'candytree', 'abacus', 'pencil', 'numblock'],
+    rare: ['abacus', 'numblock', 'abacus'], peak: ['peakpastel'], wet: ['buoy'], air: ['numball', 'cloud3', 'numball'], hills: 4, dust: '#ffffff',
+  }),
 };
 for (const [id, t] of Object.entries(THEMES)) t.id = id;
 
@@ -161,6 +165,7 @@ export function* nearPiece(plan, T, i, seed = 1) {
   const P = piece(), x0 = i * NEAR, x1 = x0 + NEAR, r = rng((seed * 7919 + i * 104729) >>> 0), k = seed % 97, hl = plan.holes(x0 - 3, x1 + 3), sea = T.shape === 'beach', cave = T.shape === 'cave';
   ribbon(P, T, plan, x0, x1);
   yield;
+  const fl = plan.road.flat, flat = (x) => !!fl && x > fl[0] && x < fl[1]; // (where the café stands)
   const free = (x, m = 0.8) => !plan.hole(x, m), high = (x) => plan.z(x);
   if (T.shape === 'sky') { // puffs of cloud hold the road up
     for (const f of plan.F) for (let x = Math.max(f.a, x0) + 0.35; x < Math.min(f.b, x1); x += 1.05) if (x >= x0) for (const s of [-1, 1]) { const q = 0.62 + r() * 0.42, z = high(x); P.land.part(P.idx, poseAt(x + r() * 0.3, s * (1 + r() * 0.35), z - 0.42 - q * 0.42, 0), orb(0, 0, 0, [q * 1.25, q, q * 0.8], pick(r, ['#ffffff', '#fff2fa', '#f0f4ff']), CL)); }
@@ -174,7 +179,7 @@ export function* nearPiece(plan, T, i, seed = 1) {
   const ys = sea ? [-15, -11, -8.4, -7, -6, -5, -4, -3, -2.2, -WIDE, WIDE, 2.2, 3.2, 4.4, 5.6, 6.8, 8, 9.4] : cave ? [-11, -7.5, -6, -4.6, -3.4, -2.4, -WIDE, WIDE, 2.3, 3.4, 4.6, 5.8, 6.8, 7.5, 8, 8.6, 9.4] : [-12, -8, -6.4, -5, -3.8, -2.8, -2, -WIDE, WIDE, 2, 2.9, 4, 5.2, 6.4, 7.6, 8.6, 9.4];
   const wob = (x, y) => { const off = smooth((Math.abs(y) - WIDE) / 1.6); if (!off) return 0; let d = 0; for (const h of hl) { const q = Math.min(Math.abs(x - h.a), Math.abs(x - h.b)); if (x > h.a - 1.6 && x < h.b + 1.6) d += (noise(y * 0.42, h.a * 0.31, k) - 0.5) * 2 * smooth(1 - q / 2.6) * Math.min(1.1, (h.b - h.a) * 0.4 + 0.4); } return d * off; };
   const at = (x, y) => {
-    const base = high(x) - 0.03, e = Math.abs(y) - WIDE, n = noise(x * 0.33, y * 0.33, k);
+    const base = high(x) - 0.03, e = Math.abs(y) - WIDE, n = noise(x * 0.33, y * 0.33, k) * (flat(x) ? 0.12 : 1);
     let z = base;
     if (e > 0) {
       if (cave) z = base + smooth(e / 3) * (n - 0.45) * 0.5 + (y > 0 ? smooth((y - 6.2) / 2.2) * (8.5 + n * 4) : 0);
@@ -188,14 +193,14 @@ export function* nearPiece(plan, T, i, seed = 1) {
   sheet(P, T, xs, ys, at, k);
   yield;
   // what stands there
-  const R = plan.road, home = R.end == null ? 1e9 : R.X(R.end), stage = (x, y) => y < 0 && ((x > -4 && x < 4.4) || (x > home - 1.5 && x < home + 9)); // (nothing in front of those who talk to you)
+  const R = plan.road, home = R.end == null ? 1e9 : R.X(R.end), stage = (x, y) => (flat(x) && y > 0) || (y < 0 && ((x > -4 && x < 4.4) || (x > home - 1.5 && x < home + 9))); // (nothing in front of those who talk to you)
   const on = function* (kinds, step, lo, hi, k0, k1, a) { if (!kinds?.length) return; for (let x = x0 + step * r(); x < x1; x += step * (0.7 + r() * 0.6)) { const y = lerp(lo, hi, r()), q = lerp(k0, k1, r()); if (!free(x, 1.1 * q + 0.3) || stage(x, y)) continue; const z = at(x, y)[2]; if (z < SEA + 0.35) continue; put(P, T, r, pick(r, kinds), x, y, z - 0.05, a ?? (r() - 0.5) * 0.9, q); yield; } };
   yield* on(T.front, 3.4, -4.6, -2.5, 0.34, 0.5);
   yield* on(T.near, 3.1, 2.3, 3.1, 0.6, 0.85);
   yield* on(T.mid, 4.6, sea ? 3.6 : 4.8, sea ? 4.6 : 6.6, 0.95, 1.25, T.lights ? 0 : undefined);
   if (cave) for (let q = 0; q < 7; q++) { const x = lerp(x0, x1, r()), y = lerp(7, 8.4, r()), z = at(x, y)[2]; put(P, T, r, 'gems', x, y - 0.2, z, (r() - 0.5) * 2, 0.9 + r() * 0.8); yield; }
   if (cave) for (let q = 0; q < 4; q++) { put(P, T, r, 'stalactite', lerp(x0, x1, (q + r()) / 4), 5.2 + r() * 1.6, 9.6 + r() * 1.4, 0, 0.8 + r() * 0.9); yield; }
-  if (T.lights) for (let x = x0; x < x1 - 0.1; x += 8) for (let q = 0; q <= 10; q++) { const u = q / 10; P.land.part(P.idx, poseAt(x + u * 8, 2.9, 4.5 - Math.sin(u * Math.PI) * 1.1 + high(x) * 0.5, 0), q % 10 ? orb(0, 0, 0, [0.15, 0.15, 0.19], FRUITY[q % 6], GL) : rod(0, 0, -2, 0.05, 2.1, '#4a4474', MT)); if (q < 10) P.land.part(P.idx, poseAt(x + u * 8 + 0.4, 2.9, 4.66 - Math.sin((u + 0.05) * Math.PI) * 1.1 + high(x) * 0.5, 0), box(0, 0, 0, 0.42, 0.012, 0.012, '#2a2650', 0, [1, Math.cos((u + 0.05) * Math.PI) * 0.42])); }
+  if (T.lights) for (let x = x0; x < x1 - 0.1; x += 8) for (let q = 0; q <= 10 && !flat(x) && !flat(x + 8); q++) { const u = q / 10; P.land.part(P.idx, poseAt(x + u * 8, 2.9, 4.5 - Math.sin(u * Math.PI) * 1.1 + high(x) * 0.5, 0), q % 10 ? orb(0, 0, 0, [0.15, 0.15, 0.19], FRUITY[q % 6], GL) : rod(0, 0, -2, 0.05, 2.1, '#4a4474', MT)); if (q < 10) P.land.part(P.idx, poseAt(x + u * 8 + 0.4, 2.9, 4.66 - Math.sin((u + 0.05) * Math.PI) * 1.1 + high(x) * 0.5, 0), box(0, 0, 0, 0.42, 0.012, 0.012, '#2a2650', 0, [1, Math.cos((u + 0.05) * Math.PI) * 0.42])); }
   return P;
 }
 /** The country behind, from i * FAR on. */
