@@ -8,13 +8,13 @@ import { endless } from '../hop3-road.js';
 import { LEVELS, Order, OrderRoad, longOf } from '../hop3-orders.js';
 import { FRUITS } from '../hop3-fruit.js';
 import { rng } from '../puzzles.js';
-import { best } from './hop3-robot.mjs';
+import { best, solve } from './hop3-robot.mjs';
 
 const BASKET = FRUITS.map((f) => f.id);
 
 for (const way of ['easy', 'fast']) test(`all three stars can be won on every order, ${way}`, () => {
   for (const l of LEVELS) {
-    const to = longOf(l) - 2, { run, order } = best(new OrderRoad(l, { way }), { to, order: new Order(l), wide: 90, weigh: { order: 3 } });
+    const { run, order } = solve(() => new OrderRoad(l, { way }), () => new Order(l), { to: longOf(l) - 2 });
     assert.deepEqual([run.bumps, run.gold > 0, order.done], [0, true, true], `${l.id}: ${run.bumps} bumps, ${run.gold} golden apples, ${order.count} of ${order.size}`);
   }
 });

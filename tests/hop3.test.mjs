@@ -81,14 +81,14 @@ test('over the sea, from fruit to fruit; in the water a bubble comes, and on it 
 });
 
 test('a second hop in the air, and a tap just as you land is a big bounce', () => {
-  const twice = go(lay('. . . . . . . .'), [3, 3.7]);
+  const twice = go(lay('. . . . . . . .', 'fast'), [3, 3.7], { way: 'fast' }); // (on Easy only where it helps: hop3-coach.test.mjs)
   assert.deepEqual(twice.names.slice(0, 3), ['hop', 'double', 'land']);
   assert.ok(twice.all('land')[0][1] > 4.4, 'further than one hop');
   const big = go(lay('. . a . . . . .'), [3, 4.05]), small = go(lay('. . a . . . . .'), [3]);
   assert.ok(big.names.includes('super'));
   assert.ok(big.all('land')[0][1] - small.all('land')[0][1] > 0.8);
   // and not a third one
-  assert.equal(go(lay('. . . . . . . .'), [3, 3.4, 3.8, 4.1]).names.filter((n) => n === 'double').length, 1);
+  assert.equal(go(lay('. . . . . . . .', 'fast'), [3, 3.4, 3.8, 4.1], { way: 'fast' }).names.filter((n) => n === 'double').length, 1);
 });
 
 test('trampolines, platforms that go up and down, coins, hearts and golden apples', () => {
@@ -117,7 +117,7 @@ test('rides: the dinosaur runs through everything, the rest jump, and balloons g
   go(lay('. . <fly ~ ~ ~ ~ ~ ~ ~ > . . . .'), [], { each: (r) => { if (r.ride && r.b > 7) down = Math.min(down, r.y); } });
   assert.ok(up > 4 && down < 1.5, `${up} ${down}`);
   const vine = (taps) => go(lay('. . <vine ~ ~ ~ > . . . . .'), taps);
-  assert.ok(vine([6.2]).all('land')[0][1] - vine([]).all('land')[0][1] > 0.6, 'a tap at the end of the swing: further');
+  assert.ok(vine([5.2]).all('land')[0][1] - vine([]).all('land')[0][1] > 0.6, 'a tap at the end of the swing: further');
   for (const k of ['dino', 'cart', 'sled', 'board', 'fly', 'vine']) assert.ok(readFileSync(new URL('../hop3-draw.js', import.meta.url), 'utf8').includes(k), `${k} is drawn`);
 });
 
@@ -196,7 +196,7 @@ test('24 orders: three in each place, everybody orders once, and all of it can b
   }
   const PIC = readFileSync(new URL('../hop3-looks.js', import.meta.url), 'utf8');
   for (const f of FRUITS) assert.match(PIC, new RegExp(`\\b${f.id}: `), `${f.name} can be drawn`);
-  assert.equal(RUNNERS.length, 30);
+  assert.equal(RUNNERS.length, 42); // (30, and the twelve of Number Road)
 });
 
 test('the road brings what is still missing: whoever misses some gets more of them', () => {

@@ -5,7 +5,7 @@
  *                      tap at every eighth of a beat and keeps the most promising runs. Returns { run, taps, order }.
  * play(road, opts)     plays it with a pretend child: they know what to do, but tap a bit too early or too late.
  */
-import { newRun, step, autoTap } from '../hop3-sim.js';
+import { newRun, step, autoTap, WAYS } from '../hop3-sim.js';
 import { rng } from '../puzzles.js';
 
 const FINE = 5; // sim steps for one decision
@@ -17,7 +17,9 @@ const hear = (run) => (name, th, by) => {
   if (name === 'squash') o.take(th.f, th.n, by);
   else if ((name === 'bump' || name === 'fall') && !run.way.help) o.spill();
 };
-const start = (road, { way = road.way, hearts = null, order = null, live = false } = {}) => { const run = newRun(road, { way, hearts }); run.order = live ? order : order?.copy(); // (live: the road watches this very glass)
+/** The search tries every tap for what it does by itself (way.wise off: that asks "what if?" at every tap, which is slow). */
+const plain = (run) => { if (run.way.wise) run.way = { ...run.way, wise: false, early: 0 }; return run; };
+const start = (road, { way = road.way, hearts = null, order = null, live = false, power = null } = {}) => { const run = newRun(road, { way, hearts, power }); run.order = live ? order : order?.copy(); // (live: the road watches this very glass)
   run.wants = (f, n) => (run.order ? run.order.wants(f, n) : 0); return run; };
 /** A copy must ask its own order, not the one it was copied from. */
 const twin = (run) => { const c = copy(run); if (c.order) c.wants = (f, n) => c.order.wants(f, n); return c; };
@@ -27,9 +29,9 @@ const key = (r) => [r.on ? 1 : 0, Math.round(r.y * 6), Math.round(r.vy * 1.5), r
 const worth = (r, w) => -r.bumps * w.bump + r.gold * w.gold + r.squashed * w.squash + (r.order ? r.order.count * w.order : 0) + r.best * w.chain + (r.chain % 10 || (r.chain ? 10 : 0)) * (r.keep || 0) + r.coins * 0.02 - r.nTaps * w.tap;
 const W = { bump: 100, gold: 40, squash: 0.2, order: 6, chain: 0, tap: 0.03 };
 
-export function best(road, { to = null, wide = 60, weigh = {}, from = null, ...opts } = {}) {
+export function best(road, { to = null, wide = 60, weigh = {}, from = null, real = false, ...opts } = {}) { // (real: with all that Easy does for you; slow)
   const w = { ...W, ...weigh }, dt = 1 / (8 * FINE);
-  const first = from ? twin(from) : start(road, opts);
+  const first = (real ? (q) => q : plain)(from ? twin(from) : start(road, opts));
   first.nTaps ??= 0; first.taps = null;
   let runs = [first];
   const over = (r) => r.state !== 'play' || (to != null && r.b >= to);
@@ -50,10 +52,25 @@ export function best(road, { to = null, wide = 60, weigh = {}, from = null, ...o
   return { run, taps, order: run.order };
 }
 
+/** The same taps in a real run, with everything Easy does for you. */
+export function replay(road, taps, { to = null, ...opts } = {}) {
+  const run = start(road, opts), dt = 1 / (8 * FINE), l = [...taps];
+  while (run.state === 'play' && (to == null || run.b < to)) { const tap = l.length && run.b >= l[0] - 1e-6; if (tap) l.shift(); go(run, tap, dt); }
+  return { run, order: run.order };
+}
+
+/** The best way that really works: road and order are made anew for every try. */
+export function solve(road, order, { to, wide = 90, weigh = { order: 3 } }) {
+  const good = (r) => !r.run.bumps && r.run.gold > 0 && r.order.done, plan = best(road(), { to, order: order(), wide, weigh });
+  if (!WAYS[plan.run.course.way].wise) return plan;
+  const now = replay(road(), plan.taps, { to, order: order() });
+  return good(now) ? now : best(road(), { to, order: order(), wide: 40, weigh, real: true }); // (Easy took one of those taps for a somersault)
+}
+
 /* ---------- pretend children ---------- */
 /** err: how far off their taps are (seconds); slip: how often they don't see it coming; air: how often they don't think of
  *  tapping in the air when that is needed; far: how many beats they look ahead; keep: how much they want to bounce on and on
- *  (ten in a row win a heart back, when they play with hearts). */
+ *  (ten in a row win a heart back, when they play with hearts); late: by how much they tap too late, always. */
 export const KIDS = {
   three: { err: 0.3, slip: 0.2, air: 0.7, far: 1.6 },
   four: { err: 0.19, slip: 0.1, air: 0.4, far: 2 },
@@ -64,7 +81,7 @@ export const KIDS = {
 function fine(run, to, wide = 14) { const r = best(run.course, { from: run, to, wide }).run; return { ok: r.bumps === run.bumps && r.state !== 'over', worth: worth(r, W), r }; }
 /** The next tap: { b: the middle of the time when it is right, wide: how long that is } or null when none is needed. */
 export function nextTap(run, far = 3) {
-  const to = run.b + far, idle = twin(run), dt = 1 / (8 * FINE);
+  const to = run.b + far, idle = plain(twin(run)), dt = 1 / (8 * FINE);
   idle.nTaps = 0;
   const plan = best(run.course, { from: idle, to, wide: 16 }), first = plan.taps[0];
   if (first == null || first > run.b + 1) return { b: null };
@@ -100,7 +117,7 @@ export function play(road, { kid = KIDS.six, seed = 1, to = null, watch = null, 
       const q = nextTap(run, kid.far);
       if (q.b == null) look = run.b + 0.4;
       else if (r() < (q.air ? Math.max(kid.air, kid.slip) : kid.slip)) { slipUntil = q.b + 0.45; look = slipUntil; } // didn't see it
-      else plan = { b: Math.max(run.b, q.b + (gauss() * kid.err) / T) };
+      else plan = { b: Math.max(run.b, q.b + ((kid.late || 0) + gauss() * kid.err) / T) };
     }
     const tap = plan && run.b >= plan.b;
     if (tap) { plan = null; look = run.b + 0.12; n++; }

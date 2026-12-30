@@ -2,7 +2,8 @@
  * hop3-runners.js — who runs in Fruit Hop: my own character (a drawing, like a paper puppet), Pip, Captain Kiwi, Sprout, Bea
  * and Rocky (from the first Fruit Hop, now in 3D), and every animal that got its smoothie (rescue3-friends.js, on two feet).
  *
- *   RUNNERS                          { id, name, about, need: coins, order: whose smoothie it takes, pitch: how it says ow }
+ *   RUNNERS                          { id, name, about, need: coins, order: whose smoothie it takes, pitch: how it says ow, move }
+ *   MOVES                            what they can do that the others can't
  *   drawRunner(d, id, P, move)       P: where the feet are, looking the way they run (stand() in rescue3-friends.js)
  *     move: { t, step (how far they ran, in steps), air, up (1 going up, -1 down), sit, hold (hanging on to something),
  *             wave, dance, dizzy, k (how big), pic (my own character: the name of the picture, how wide it is) }
@@ -12,10 +13,11 @@ import { orb, rod, spike, box } from './hop3-land.js';
 import { ball, wee, eyes, smile, blush, both, many, nose, bone, INK, TAU } from './hop3-looks.js';
 import { drawFriend, folk, tallOf } from './rescue3-friends.js';
 import { LEVELS } from './hop3-orders.js';
+import { NUMBERS } from './hop3-numbers.js';
 
 const { gloss: G, soft: S, wood: W, metal: MT, glow: GL } = MAT;
-const PITCH = { kitten: 1.4, duck: 1.35, piglet: 1.3, crab: 1.45, otter: 1.2, turtle: 0.85, monkey: 1.25, sloth: 0.75, parrot: 1.5, trex: 0.7, raptor: 1.1, longneck: 0.65, penguin: 1.3, polarbear: 0.7, husky: 0.95, cat: 1.3, owl: 1.1, tiger: 0.8, flamingo: 1.25, snowowl: 1.15, unicorn: 1.2, robot: 0.9, wolf: 0.8, lion: 0.7 };
-const NAMES = { trex: 'T. rex', polarbear: 'Polar bear', snowowl: 'Snowy owl', longneck: 'Long neck' };
+const PITCH = { kitten: 1.4, duck: 1.35, piglet: 1.3, crab: 1.45, otter: 1.2, turtle: 0.85, monkey: 1.25, sloth: 0.75, parrot: 1.5, trex: 0.7, raptor: 1.1, longneck: 0.65, penguin: 1.3, polarbear: 0.7, husky: 0.95, cat: 1.3, owl: 1.1, tiger: 0.8, flamingo: 1.25, snowowl: 1.15, unicorn: 1.2, robot: 0.9, wolf: 0.8, lion: 0.7, frog: 1.2, spots10: 1.45, fox: 1.15, spacedog: 1, ant: 1.5, bunny: 1.4, elephant: 0.65, starfish: 1.3, moonmouse: 1.5, octopus: 0.9, alien: 1.35, threehorn: 0.7 };
+const NAMES = { trex: 'T. rex', polarbear: 'Polar bear', snowowl: 'Snowy owl', longneck: 'Long neck', spots10: 'Ten Spots', spacedog: 'Space dog', moonmouse: 'Moon mouse', threehorn: 'Triceratops' };
 export const nameOf = (id) => NAMES[id] || id[0].toUpperCase() + id.slice(1);
 export const RUNNERS = [
   { id: 'me', name: 'Me!', about: 'My character', pitch: 1.1 },
@@ -24,8 +26,20 @@ export const RUNNERS = [
   { id: 'sprout', name: 'Sprout', about: 'A walking acorn', pitch: 1.12, need: 120 },
   { id: 'bea', name: 'Bea', about: 'Bee knight', pitch: 1.4, need: 220 },
   { id: 'rocky', name: 'Rocky', about: 'Spin-jumping raccoon', pitch: 0.85, need: 330 },
-  ...LEVELS.map((l) => ({ id: l.who, name: nameOf(l.who), about: l.name, pitch: PITCH[l.who] || 1, order: l.id })),
+  ...[...LEVELS, ...NUMBERS].map((l) => ({ id: l.who, name: nameOf(l.who), about: l.name, pitch: PITCH[l.who] || 1, order: l.id })),
 ];
+/** What each can do (hop3-sim.js says how it works). Not in the long run: there everybody is the same, so that the flags are fair. */
+export const MOVES = {
+  glide: { em: '🎈', name: 'Glides', say: 'Tap once more in the air, and off you glide!', who: ['kiwi', 'parrot', 'owl', 'flamingo', 'snowowl', 'spots10', 'spacedog'] },
+  stomp: { em: '💥', name: 'Stomps', say: 'Stomps right through pineapples and everything spiky!', who: ['trex', 'longneck', 'polarbear', 'lion', 'elephant', 'threehorn', 'ant'] },
+  spring: { em: '⤴️', name: 'Jumps high', say: 'Jumps much higher than the others!', who: ['pip', 'kitten', 'raptor', 'cat', 'tiger', 'wolf', 'frog', 'bunny'] },
+  swim: { em: '💦', name: 'Swims', say: 'Fall in the water? No problem: out again like a dolphin!', who: ['duck', 'crab', 'otter', 'penguin', 'octopus', 'starfish'] },
+  swing: { em: '🌿', name: 'Swings', say: 'Swings over every hole on a vine!', who: ['monkey', 'sloth'] },
+  magnet: { em: '🧲', name: 'Magnet', say: 'Coins and golden apples come flying!', who: ['me', 'rocky', 'piglet', 'husky', 'unicorn', 'robot', 'fox', 'moonmouse'] },
+  shell: { em: '🛡️', name: 'Shell', say: 'Rolls up when you bump into something: that doesn\u2019t hurt!', who: ['sprout', 'bea', 'turtle', 'alien'] },
+};
+for (const [id, m] of Object.entries(MOVES)) for (const w of m.who) { const q = RUNNERS.find((o) => o.id === w); if (q) q.move = id; }
+export const moveOf = (id) => RUNNERS.find((r) => r.id === id)?.move || null;
 export const runnerById = Object.fromEntries(RUNNERS.map((r) => [r.id, r]));
 
 /* ---------- the five from the orchard ---------- */

@@ -11,8 +11,8 @@
  *   st.spot(x, y, z)                                  where that is on the screen
  *   st.stop()                                         lets go of everything
  */
-import { HopDraw, RUN } from './hop3-draw.js';
-import { FRUIT, FLESH, INK, GLASS, smoothie } from './hop3-looks.js';
+import { HopDraw, RUN, ROCKET } from './hop3-draw.js';
+import { FRUIT, FLESH, INK, GLASS, COIN, GOLD, HEART, smoothie } from './hop3-looks.js';
 import { THEMES, orb, NEAR } from './hop3-land.js';
 import { HopSounds } from './hop3-sound.js';
 import { newRun, step, floorAt, zOf, topZ, placeOf, sizeOf, SEA } from './hop3-sim.js';
@@ -45,7 +45,7 @@ export function heroCell(kid, name = `me:${kid.id}`, size = 420) {
 
 export class HopStage {
   constructor(host, { audio = () => null, calm = false, sharp = 0 } = {}) {
-    Object.assign(this, { host, calm, snd: new HopSounds(audio), t: 0, runners: [], bits: [], drops: [], puddles: [], flat: [], press: new Map(), spring: new Map(), soon: [], flags: [], home: null, shake: 0, kick: 0, quiet: false, mode: 'side', lead: 5, back: 0, wideX: 24, b: 0, road: null, cells: [] });
+    Object.assign(this, { host, calm, snd: new HopSounds(audio), t: 0, runners: [], bits: [], drops: [], puddles: [], flat: [], pulls: [], rate: 1, coach: null, numK: 1, press: new Map(), spring: new Map(), soon: [], flags: [], home: null, shake: 0, kick: 0, quiet: false, mode: 'side', lead: 5, back: 0, wideX: 24, b: 0, road: null, cells: [] });
     this.sharp = clamp(sharp, 0, SHARP.length - 1); this.slowest = SHARP.length; this.ms = 16; this.frames = 0;
     this.gone = (th) => this.runners.length > 0 && this.runners.every((r) => r.wait || r.run.gone.has(th.id));
     this.make();
@@ -70,12 +70,12 @@ export class HopStage {
   pics(list) { for (const q of list) { const c = typeof q === 'string' ? { name: q, size: 96 } : q; if (!this.cells.some((o) => o.name === c.name) || c.again) { this.cells = this.cells.filter((o) => o.name !== c.name); this.cells.push(c); } } this.d.pics(list); }
 
   /* ---------- a new run ---------- */
-  start({ road, seed = 1, runners, home = null, flags = [], stones = false, tune, pics = [], b0 = 0 }) {
-    Object.assign(this, { road, seed, home: null, homeOf: home, guest: null, party: null, hurry: false, flags, stones, quiet: false, mode: 'side', from: null, shake: 0, kick: 0, b: b0, high: 0, still: false, place: null, cut: null });
-    for (const l of ['bits', 'drops', 'puddles', 'flat', 'soon']) this[l].length = 0;
+  start({ road, seed = 1, runners, home = null, flags = [], stones = false, tune, pics = [], b0 = 0, coach = null, numK = 1 }) {
+    Object.assign(this, { road, seed, home: null, homeOf: home, guest: null, party: null, hurry: false, flags, stones, quiet: false, mode: 'side', from: null, shake: 0, kick: 0, b: b0, high: 0, still: false, place: null, cut: null, rate: 1, coach, numK, scene: null });
+    for (const l of ['bits', 'drops', 'puddles', 'flat', 'pulls', 'soon']) this[l].length = 0;
     this.press.clear(); this.spring.clear();
     this.lag = Math.max(0, ...runners.map((q) => q.lag || 0));
-    this.runners = runners.map((q, i) => ({ i, k: 1, y: 0, y0: q.y || 0, flat: 0, flip: 0, flipT: null, wave: 0, dance: 0, dizzy: 0, blink: !this.calm, turn: RUN, press: false, sound: true, ...q, run: q.run || newRun(road, { way: q.way || road.way, hearts: q.hearts ?? null, wants: q.wants || null, lag: q.lag || 0 }) }));
+    this.runners = runners.map((q, i) => ({ i, k: 1, y: 0, y0: q.y || 0, flat: 0, flip: 0, flipT: null, wave: 0, dance: 0, dizzy: 0, blink: !this.calm, turn: RUN, press: false, sound: true, ...q, run: q.run || newRun(road, { way: q.way || road.way, hearts: q.hearts ?? null, wants: q.wants || null, lag: q.lag || 0, power: q.power || null }) }));
     this.wants = this.runners[0]?.show ? (th) => this.runners[0].show(th) : null;
     if (this.easy && this.sharp > 0 && this.sharp - 1 < this.slowest) this.sharp--; // (it ran smoothly: try a sharper picture)
     this.easy = false;
@@ -112,7 +112,7 @@ export class HopStage {
     this.t += dt;
     for (let i = this.soon.length - 1; i >= 0; i--) if ((this.soon[i].s -= dt) <= 0) { const q = this.soon[i]; this.soon.splice(i, 1); q.f(); }
     if (!this.still) this.move(dt, ev);
-    this.homeAt(); this.partying(dt); this.guests(dt);
+    this.homeAt(); this.partying(dt); this.guests(dt); this.scene?.frame(dt, this);
     this.juice(dt);
     this.camera(dt);
     const ok = this.show();
@@ -146,6 +146,8 @@ export class HopStage {
     if (this.frames > 500) this.easy = this.ms < 17.4;
   }
   move(dt, ev) {
+    for (const r of this.runners) { if (this.rate < 0.6) r.jog = (r.jog || 0) + dt * (1 - this.rate) * 4.6; r.shell = Math.max(0, (r.shell || 0) - dt * 1.4); } // (the world waits: they run on the spot)
+    dt *= this.rate;
     const n = Math.max(1, Math.ceil(dt / 0.0125)), h = dt / n;
     for (let i = 0; i < n; i++) for (const r of this.runners) {
       if (r.hide || r.wait) continue;
@@ -185,17 +187,21 @@ export class HopStage {
     else if (name === 'hop') { r.flat = 0; if (run.ride) { play(run.ride.k === 'board' ? 'splash' : 'hop', 0.5); if (run.ride.k === 'dino') play('roar'); } else { play('hop'); if (loud) this.snd.next(0.55); this.puff(x, y, z, 4, 0.8); } }
     else if (name === 'double') { turn(0.75); play('double'); this.ringOf(x, y, z + 0.2, '#ffffff'); }
     else if (name === 'flip') { turn(0.7); play('double'); this.twinkle(x, y, z + 0.8, 5); }
+    else if (name === 'ready') { r.flat = 1; play('blop', 2); } // (a tap that came too early: down on their knees, and off in a moment)
     else if (name === 'flap') { play('flap'); this.puff(x, y, z - 0.1, 3, 0.7); }
     else if (name === 'super') { turn(0.9, 1); play('super'); this.kick = 1; this.twinkle(x, y, z + 0.4, 12); this.ringOf(x, y, z + 0.1, '#ffe27a'); }
     else if (name === 'land') { r.flat = 1; play('land'); this.puff(x, y, z, 5, 0.9); }
     else if (name === 'clunk') { play(run.ride?.k === 'board' ? 'splash' : 'stomp', 0.6); if (run.ride?.k === 'board') this.splash(x, y, 0.7); else this.puff(x, y, run.low, 6, 1); }
     else if (name === 'squash') this.squash(r, a, b, loud);
     else if (name === 'tramp') { this.press.set(a.id, this.t); play('tramp'); if (loud) this.snd.next(1); this.kick = Math.max(this.kick, 0.7); this.ringOf(road.X(a.b), 0, a.z + 0.4, '#ff8fc4'); }
-    else if (name === 'coin') { play('coin'); const [q, h] = placeOf(road, a, run.b); this.twinkle(road.X(q), 0, h + 0.3, 3, '#ffe27a', 0.12); }
-    else if (name === 'gold') { play('gold'); const h = a.z + 0.5, X = road.X(a.b); this.twinkle(X, 0, h, 22, '#ffd23f', 0.22); this.ringOf(X, 0, h, '#ffd23f', 1.9); }
-    else if (name === 'heart' || name === 'bonus') { play('heart'); for (let i = 0; i < 9; i++) this.bit({ x: x + rnd(0.3), y: y - 0.2, z: z + 0.9 + rnd(0.3), vx: rnd(1.5) + 2.5, vy: rnd(0.8), vz: rnd(3.2, 1), g: 2, s: rnd(0.26, 0.14), c: pick(['#ff4d7d', '#ff8fb0', '#ffffff']), k: 5, life: rnd(1.1, 0.7) }); }
+    else if (name === 'glide') { play('flap'); play('double'); this.puff(x, y, z + 0.2, 5, 0.8); this.ringOf(x, y, z + 0.3, '#dff6ff'); }
+    else if (name === 'shell') { turn(1.1); r.shell = 1; play('tramp'); this.ringOf(x, y, z + 0.6, '#7be0ff', 1.7); this.twinkle(x, y, z + 0.7, 10, '#7be0ff'); }
+    else if (name === 'ball') { const X = road.X(a.b), h = a.z + 0.45, c = ['#ff5f7a', '#ff9a3c', '#ffc53a', '#4fc46a', '#3fa7ff', '#a06bff'][a.hue % 6]; play('pop'); this.burst(14, (i) => ({ x: X + Math.sin(i) * 0.35, y: -0.2, z: h + Math.cos(i) * 0.35, vx: Math.sin(i * 1.7) * 3.4 + 2, vz: Math.cos(i * 1.7) * 3.4, g: 5, s: rnd(0.22, 0.1), s1: 0.05, c, k: 1, vr: rnd(9), life: rnd(0.7, 0.4) })); if (a.ok) this.confetti(X, -0.2, h, 34); }
+    else if (name === 'coin') { play('coin'); const [q, h] = placeOf(road, a, run.b); if (run.power === 'magnet') this.pull(r, road.X(q), h + 0.3, COIN); this.twinkle(road.X(q), 0, h + 0.3, 3, '#ffe27a', 0.12); }
+    else if (name === 'gold') { play('gold'); if (run.power === 'magnet') this.pull(r, road.X(a.b), a.z, GOLD); const h = a.z + 0.5, X = road.X(a.b); this.twinkle(X, 0, h, 22, '#ffd23f', 0.22); this.ringOf(X, 0, h, '#ffd23f', 1.9); }
+    else if (name === 'heart' || name === 'bonus') { play('heart'); if (run.power === 'magnet') this.pull(r, road.X(a.b), a.z, HEART); for (let i = 0; i < 9; i++) this.bit({ x: x + rnd(0.3), y: y - 0.2, z: z + 0.9 + rnd(0.3), vx: rnd(1.5) + 2.5, vy: rnd(0.8), vz: rnd(3.2, 1), g: 2, s: rnd(0.26, 0.14), c: pick(['#ff4d7d', '#ff8fb0', '#ffffff']), k: 5, life: rnd(1.1, 0.7) }); }
     else if (name === 'bump') { play('bonk'); r.dizzy = 1; if (loud) this.shake = Math.max(this.shake, 0.75); this.burst(9, () => ({ x: x + 0.3, y: y - 0.2, z: z + 0.8, vx: rnd(3.4), vy: rnd(1.5), vz: rnd(3.4, 0.6), g: 6, s: rnd(0.24, 0.13), c: pick(['#ffd23f', '#ffffff', '#ff9a3c']), k: 2, vr: rnd(9), life: rnd(0.8, 0.5) })); }
-    else if (name === 'crunch') { play('crunch'); if (loud) this.shake = Math.max(this.shake, 0.3); this.crumble(road.X(a.b), a.z + 0.4, a.z < -0.5 ? '#7a57b8' : pick(['#8a5a3a', '#5a9e4c', '#b0a090'])); }
+    else if (name === 'crunch') { play('crunch'); if (loud) this.shake = Math.max(this.shake, 0.3); this.crumble(road.X(a.b), a.z + 0.4, a.k === 'fruit' ? '#ffd23f' : a.z < -0.5 ? '#7a57b8' : pick(['#8a5a3a', '#5a9e4c', '#b0a090'])); }
     else if (name === 'fall') { play('splash', 1.2); this.splash(x, y, 1.3); if (loud) this.shake = Math.max(this.shake, 0.4); }
     else if (name === 'dip') { turn(0.9, 1.2); play('splash', 1); this.splash(x, y, 1.1); }
     else if (name === 'pop') { play('pop'); this.burst(10, (i) => ({ x: x + Math.sin(i) * 0.8, y, z: z + 0.7 + Math.cos(i) * 0.8, vx: Math.sin(i) * 2, vz: Math.cos(i) * 2, s: 0.12, c: '#dff4ff', k: 4, life: 0.5 })); }
@@ -206,6 +212,8 @@ export class HopStage {
     else if (name === 'finish') { r.flat = 0; }
     ev(name, a, r, b);
   }
+  /** Something that was too far away comes flying (for who has a magnet). */
+  pull(r, x, z, parts) { if (Math.abs(x - this.road.X(r.run.b)) > 0.7 || Math.abs(z - r.run.y - 0.5) > 0.9) this.pulls.push({ x, z, parts, i: r.i, t: this.t }); }
   /** The best bit. by: what squashed it (feet, or what they ride on). */
   squash(r, th, by, loud) {
     const run = r.run, road = this.road, f = fruitById[th.f], [q, z] = placeOf(road, th, run.b), x = road.X(q), big = f.r > 0.6 ? 1.7 : 1, wet = z < -0.5, top = z + f.h, y = r.y * 0.6, C = [f.juice, f.juice, ...(FLESH[th.f] || [f.juice, '#ffffff'])], ride = !!by;
@@ -250,6 +258,7 @@ export class HopStage {
       if (p.z < p.floor + 0.03 && p.vz < 0) { if (p.wet || Math.abs(p.y) > 1.5) p.end = Math.min(p.end, t); else { p.z = p.floor + 0.03; p.vx *= 0.25; p.vy *= 0.25; p.vz = p.vz < -3 ? -p.vz * 0.2 : 0; if (!p.vz) p.g = 0; } }
       if (p.end <= t) { D[i] = D[D.length - 1]; D.pop(); }
     }
+    if (this.pulls.length && this.pulls[0].t + 0.28 < t) this.pulls.shift();
     for (const l of [this.puddles, this.flat]) for (let i = l.length - 1; i >= 0; i--) if ((l[i].end || l[i].t + 0.3) < t) l.splice(i, 1);
   }
 
@@ -271,7 +280,9 @@ export class HopStage {
     if (this.mode === 'menu') c = { ...side, d: 11, x: x + left - 3.4 + Math.sin(this.t * 0.2) * 0.8, look: side.look + 0.5 };
     if (this.mode === 'hello') c = { d: 9, turn: 0.1, up: 1.1, look: f + (A > 1.1 ? 1.75 : 2.2), fov: 2 * Math.atan(clamp(0.34 / A, 0.25, 0.66)), x: x - 0.15 - Math.min(0.5, behind * 0.3) };
     if (this.mode === 'home' && this.home) c = { d: 9 + behind * 0.6, turn: 0.14, up: 1.3, look: this.home.z + (A > 1.1 ? 1.6 : 2), fov: 2 * Math.atan(clamp(0.36 / A, 0.26, 0.66)), x: this.home.x - 1.2 - behind * 0.45 };
+    if (this.mode === 'home' && this.home?.rocket) { c.d += 2.6; c.x += 0.9; c.look += 0.7 + Math.min(6, (this.home.up || 0) * 0.55); }
     if (this.mode === 'card' && this.home) c = { d: 9 + behind * 0.6, turn: 0.14, up: 1.5, look: this.home.z + (A > 1.1 ? -0.05 : 0.5), fov: 2 * Math.atan(clamp(0.38 / A, 0.29, 0.66)), x: this.home.x - 1.2 - behind * 0.45 }; // (they stand above the card with the stars)
+    if (this.mode === 'cafe') { const half = A > 1 ? 7.05 : 5.4, tanV = clamp(half / 13.5 / A, 0.3, 0.86); c = { d: 13.5, turn: 0, up: 4.6, look: A > 1 ? 2.75 + (tanV - 0.39) * 5 : 2.2, fov: 2 * Math.atan(tanV), x: Math.sin(this.t * 0.16) * 0.3 }; this.wideX = 22; this.back = 14; } // (the order cards are below the terrace)
     if (this.mode === 'out') c = { d: 8, turn: 0.25, up: 1.3, look: this.high + (A > 1.1 ? 1.9 : 2.3), fov: 2 * Math.atan(clamp(0.34 / A, 0.26, 0.62)), x: x - 2 - behind * 0.5 };
     if (this.from) { const u = clamp((this.t - this.at) / this.dur, 0, 1), k = smooth(u); if (u >= 1) this.from = null; else c = Object.fromEntries(Object.keys(c).map((q) => [q, lerp(q === 'x' ? this.from.x + (this.mode === 'side' ? x - this.fromX : 0) : this.from[q], c[q], k)])); }
     this.now = c; this.nowX = x;
@@ -309,6 +320,7 @@ export class HopStage {
     const size = Math.max(1, list.reduce((n, q) => n + q.n, 0)), gap = clamp(2.5 / list.length, 0.13, 0.36), pour = 1 + gap * list.length;
     this.go('home', 1);
     this.party = { t: 0, i: 0, list, size, gap, ev, did: new Set(), whirr: pour + 0.35, done: pour + 1.75, drink: pour + 2.7, aah: pour + 3.75, end: pour + 5 };
+    if (this.home?.rocket) Object.assign(this.party, { drink: 1e9, aah: 1e9, fuel: pour + 2.1, count: pour + 3.1, lift: pour + 3.1 + 5 * 0.85, end: pour + 3.1 + 5 * 0.85 + 3.6 });
     if (this.home) { this.home.into = smoothie(list.map((q) => fruitById[q.f].juice)); this.home.wave = 0; }
     return this.party.end;
   }
@@ -327,10 +339,23 @@ export class HopStage {
     if (p.t > p.whirr && p.t < p.done) { const u = (p.t - p.whirr) / 1.3; h.mix = smooth(u * 1.1); h.shake = Math.min(1, u * 5, (1 - u) * 6 + 0.01); h.jump = Math.abs(Math.sin(this.t * 7)) * 0.12; }
     once('done', p.done, () => { h.mix = 1; h.shake = 0; this.snd.play('done'); this.twinkle(h.x, -0.2, top, 22, '#ffd23f', 0.24); });
     if (p.t > p.done) { h.straw = Math.min(1, (p.t - p.done) / 0.4); h.jump = p.t < p.drink ? Math.abs(Math.sin((p.t - p.done) * 6)) * 0.4 : 0; }
+    if (h.rocket && p.t > p.fuel) this.launch(p, h, dt, once);
     once('slurp', p.drink, () => { this.snd.play('slurp'); for (const q of h.layers) q.was = q.h; });
     if (p.t > p.drink && p.t < p.aah) { const u = clamp((p.t - p.drink) / 0.95, 0, 1); for (const q of h.layers) q.h = q.was * (1 - u * 0.94); h.look = Math.PI + 1.15; h.lean = 0.12 * Math.sin(u * Math.PI); }
     once('aah', p.aah, () => { h.look = undefined; h.lean = 0; h.dance = 1; h.wave = 1; this.snd.play('aah'); this.snd.play('cheer', 1); this.hearts(h.x + 1.45, -0.4, h.z + 1.9, 12); this.confetti(h.x + 0.2, -0.3, h.z + 1.2, 46); for (const r of this.runners) { r.dance = 1; r.wave = 1; r.turn = Math.PI + 0.1; } });
     once('end', p.end, null);
+  }
+  /** The countdown: the juice goes into the rocket, the friend climbs in, and off it goes. */
+  launch(p, h, dt, once) {
+    const X = h.x + ROCKET.x, u = clamp((p.t - p.fuel) / 0.8, 0, 1);
+    h.straw = 0; h.jump = 0; h.fuel = u; h.gone = u >= 0.98; h.board = smooth((p.t - p.fuel - 0.1) / 0.8);
+    for (let i = 5; i > 0; i--) if (p.t >= p.count + (5 - i) * 0.85 && !p.did.has(`c${i}`)) { p.did.add(`c${i}`); p.ev('count', i); }
+    if (p.t > p.count + 1.7) { h.smoke = 1; if (Math.random() < dt * 34) this.bit({ x: X + rnd(0.5), y: ROCKET.y + rnd(0.3), z: h.z + 0.2, vx: rnd(2.6), vy: rnd(1), vz: rnd(0.8, 0.1), drag: 1.4, s: rnd(0.4, 0.2), s1: rnd(1, 0.6), a: 0.7, c: pick(['#ffffff', '#f0f0fa', '#ffe9d0']), life: rnd(1.3, 0.7) }); this.shake = Math.max(this.shake, 0.18); }
+    once('lift', p.lift, () => { this.snd.play('rocket'); this.shake = 0.9; this.confetti(X - 1, -0.3, h.z + 1.6, 40); for (const r of this.runners) { r.wave = 1; r.dance = 1; r.turn = Math.PI + 0.1; } });
+    if (p.t > p.lift) {
+      const v = p.t - p.lift; h.up = 0.9 * v * v + 0.3 * v;
+      if (Math.random() < dt * 60) this.bit({ x: X + rnd(0.16), y: ROCKET.y, z: h.z + h.up + 0.1, vx: rnd(0.8), vz: -rnd(5, 2), s: rnd(0.34, 0.18), s1: 0.06, a: 0.9, c: pick(['#ffd23f', '#ff9a3c', '#ff5f4a', '#ffffff']), life: rnd(0.7, 0.4) });
+    }
   }
   /** Out of hearts: the camera comes closer, and the runner sits there with stars round the head. */
   over() { this.go('out', 0.9); this.snd.play('over'); for (const r of this.runners) r.blink = false; }

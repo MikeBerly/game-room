@@ -14,8 +14,10 @@
 import { FRUITS } from './hop3-fruit.js';
 import { RUNNERS, runnerById } from './hop3-runners.js';
 import { LEVELS } from './hop3-orders.js';
+import { NUMBERS } from './hop3-numbers.js';
 import { dayKey } from './roll-tracks.js';
 
+const ALL = [...LEVELS, ...NUMBERS];
 export const DONE = 1, CLEAN = 2, GOLD = 4, CROWN = 8;
 export const WAYS3 = {
   help: { name: 'Help me', em: '🤝', say: 'I help you! When you don\u2019t tap, your runner hops by itself.' },
@@ -38,9 +40,9 @@ export function hopBook({ kid, device, live = null, others = () => [], hero = nu
     bits: (id) => stars[id] || 0,
     has: (id, bit = DONE) => ((stars[id] || 0) & bit) > 0,
     starsOf: (id) => [DONE, CLEAN, GOLD].filter((b) => (stars[id] || 0) & b).length,
-    get stars() { return LEVELS.reduce((n, l) => n + book.starsOf(l.id), 0); },
-    get brought() { return LEVELS.filter((l) => book.has(l.id)).length; },
-    get crowns() { return LEVELS.filter((l) => book.has(l.id, CROWN)).length; },
+    get stars() { return ALL.reduce((n, l) => n + book.starsOf(l.id), 0); },
+    get brought() { return ALL.filter((l) => book.has(l.id)).length; },
+    get crowns() { return ALL.filter((l) => book.has(l.id, CROWN)).length; },
     /** Returns the bits that are new. */
     star(id, bits) {
       stars = device.get(STARS) || stars;
