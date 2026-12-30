@@ -10,7 +10,7 @@ import { serve } from './server.mjs';
 
 let chromium, site, browser;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/x.js')('playwright')); }
-before(async () => ((site = await serve()), (browser = await chromium.launch())));
+before(async () => ((site = await serve()), (browser = await chromium.launch({ slowMo: +process.env.SLOW || 0 }))));
 after(async () => (await browser?.close(), site?.close()));
 
 /** saved: what Ana (or whoever) has: { 'wobble3.ana': {…} }; shared: { wobble3-leo: {…} }. */
@@ -24,12 +24,12 @@ async function open({ saved = {}, shared = {}, flat = false, size = [900, 680], 
     localStorage.setItem('stickerBoard.v1', JSON.stringify({ kids: [kid('ana', 'Ana', '🦄', '#ff5fa2'), kid('leo', 'Leo', '🚂', '#3b82f6')], events: [] }));
     for (const k in saved) if (!localStorage.getItem(`stickerBoard.${k}`)) localStorage.setItem(`stickerBoard.${k}`, JSON.stringify(saved[k]));
     for (const k in shared) if (!localStorage.getItem(`stickerBoard.live.${k}`)) localStorage.setItem(`stickerBoard.live.${k}`, JSON.stringify(shared[k]));
-    // The game's clock goes by pictures and not by real time, and only the first pictures are really painted (see hockey-app.test.mjs).
+    // The game's clock goes by pictures and not by real time (flat out, or window.calm: slow enough for fingers on a slow computer), and only the first pictures are really painted (see hockey-app.test.mjs).
     let now = 0, pics = 0, q = [], n = 0;
     performance.now = () => now;
     window.requestAnimationFrame = (f) => { q.push([++n, f]); return n; };
     window.cancelAnimationFrame = (id) => { q = q.filter((e) => e[0] !== id); };
-    const ch = new MessageChannel(), next = () => ch.port2.postMessage(0);
+    const ch = new MessageChannel(), next = () => (window.calm ? setTimeout(() => ch.port2.postMessage(0), 12) : ch.port2.postMessage(0));
     ch.port1.onmessage = () => { const l = q; q = []; now += 33; for (const [, f] of l) f(now); next(); };
     next();
     window.said = [];
@@ -64,13 +64,16 @@ async function open({ saved = {}, shared = {}, flat = false, size = [900, 680], 
   const until = (f, arg) => page.waitForFunction(f, arg).catch(async (e) => { throw new Error(`never: ${f} ${await page.evaluate(() => { const w = document.querySelector('.wb3')?.wobble, m = w?.mode, b = m?.c?.b || m?.heap?.b; return JSON.stringify([location.hash, w?.state, m?.state, b?.pack(), m?.heap?.pack?.(), window.said.slice(-6)]); })} ${e.message.split('\n')[0]}`); });
   /** Taps somebody (a name of `at`, and which one). */
   const hit = async (what, i) => tap(await page.evaluate(([w, i]) => at[w](i), [what, i]));
+  /** Taps several animals at the same moment, a finger each (one after the other, a slow computer would let the first walk out alone). */
+  const calm = (on) => page.evaluate((on) => { window.calm = on; }, on);
+  const send = async (...ids) => (await fingers(...(await page.evaluate((l) => l.map((i) => at.folk(i)), ids)).map((q) => [q])))();
   if (!flat && !/old/.test(at)) await until(() => document.querySelector('.wb3')?.wobble);
-  return { page, ctx, hop, fingers, line, tap, hit, until, store: (k) => page.evaluate((k) => JSON.parse(localStorage.getItem(`stickerBoard.${k}`) || 'null'), k), said: () => page.evaluate(() => window.said), mode: (f) => page.evaluate(f), done: async () => { assert.deepStrictEqual(errors, []); await ctx.close(); } };
+  return { page, ctx, hop, fingers, line, tap, hit, send, calm, until, store: (k) => page.evaluate((k) => JSON.parse(localStorage.getItem(`stickerBoard.${k}`) || 'null'), k), said: () => page.evaluate(() => window.said), mode: (f) => page.evaluate(f), done: async () => { assert.deepStrictEqual(errors, []); await ctx.close(); } };
 }
 const KNOWN = { hi: 1, pile1: 1, met: { hang: 1, lift: 1 } };
 
 test('the first bridge, from the menu to the card, with real fingers, and on to the next one', async () => {
-  const { page, tap, hit, fingers, line, until, store, said, done } = await open();
+  const { page, tap, hit, calm, fingers, line, until, store, said, done } = await open();
   await until(() => said.some((t) => /bridge/i.test(t)));
   assert.equal(await page.locator('.mb3-card').count(), 5); assert.equal(await page.locator('[data-tab]').count(), 8);
   assert.equal(await page.locator('.mb3-next').getAttribute('data-level'), 'garden1');
@@ -78,14 +81,14 @@ test('the first bridge, from the menu to the card, with real fingers, and on to 
   await page.click('.mb3-next');
   await until(() => wb().mode?.state === 'on');
   // tap one lamb, then the other
-  await hit('folk', 0); await until(() => said.some((t) => /other lamb/.test(t)));
+  await calm(true); await hit('folk', 0); await until(() => said.some((t) => /other lamb/.test(t)));
   assert.equal(await page.evaluate(() => wb().mode.c.b.folk[0].st !== 'wait'), true);
   await hit('folk', 1); await until(() => wb().mode.c.b.on.length === 2);
   // a finger on the planks: I walk there, and back
   const [a, b] = await page.evaluate(() => [at.walk(0), at.walk(2)]), up = await fingers(line(a, b));
   await until(() => wb().mode.c.b.me[0].x > 1.6); await up();
   const star = await page.evaluate(() => wb().mode.c.b.star.x); await tap(await page.evaluate((x) => at.walk(x), star));
-  await until(() => wb().mode.c.b.star.got > 0);
+  await until(() => wb().mode.c.b.star.got > 0); await calm(false);
   await page.evaluate(() => wb().mode.c.b.walk(0));
   await until(() => wb().mode.state === 'end' && document.querySelector('[data-r="end"] .mb3-nextb, [data-do="next"]'));
   assert.equal((await store('wobble3.ana')).s.garden1 & 7, 7, 'across, dry, and the star');
@@ -157,7 +160,7 @@ test('Pile them up: a tap says where, another one of the next, and it ends with 
 });
 
 test('Number bridge: a wrong number leans, the right one makes it level, the ducks are counted; it grows with three in a row', async () => {
-  const { page, until, said, store, done } = await open({ saved: { 'wobble3.ana': { ...KNOWN, num: { n: 2, step: 1 } } } });
+  const { page, calm, until, said, store, done } = await open({ saved: { 'wobble3.ana': { ...KNOWN, num: { n: 2, step: 1 } } } }); await calm(true);
   await page.click('[data-way="number"]'); await until(() => wb().mode?.state === 'choose');
   const right = () => page.evaluate(() => { const q = wb().mode.q; return q.l.reduce((a, b) => a + b, 0) - q.r.reduce((a, b) => a + b, 0); });
   let r = await right(); const wrong = await page.evaluate((r) => wb().mode.q.cards.find((c) => c !== r), r);
@@ -177,7 +180,7 @@ test('Number bridge: a wrong number leans, the right one makes it level, the duc
 });
 
 test('two on one iPad: each on their side; and taking turns', async () => {
-  const { page, hit, fingers, until, store, done } = await open({ saved: { 'wobble3.ana': { ...KNOWN, s: { garden1: 7 }, pairAt: 'garden2' } } });
+  const { page, hit, send, fingers, until, store, done } = await open({ saved: { 'wobble3.ana': { ...KNOWN, s: { garden1: 7 }, pairAt: 'garden2' } } });
   await page.click('[data-way="two"]'); assert.match(await page.locator('[data-r="list"]').textContent(), /Ana.*Leo/s);
   await page.click('.mb3-start[data-p="cross"]'); await until(() => wb().mode?.state === 'on' && wb().mode.c);
   assert.equal(await page.evaluate(() => wb().mode.c.b.me.length), 2);
@@ -185,7 +188,7 @@ test('two on one iPad: each on their side; and taking turns', async () => {
   const [a, b, c, d] = await page.evaluate(() => [at.walk(-2.4), at.walk(-4), at.walk(2.4), at.walk(4)]), up = await fingers([a, a, b], [c, c, d]);
   await until(() => { const m = wb().mode.c.b.me; return m[0].x < -3.7 && m[1].x > 3.7; }); await up();
   await page.evaluate(() => { const b = wb().mode.c.b; b.walk(-2.4, 0); b.walk(2.4, 1); });
-  await hit('folk', 0); await hit('folk', 3); await until(() => wb().mode.c.b.home === 2); await hit('folk', 1); await hit('folk', 2);
+  await send(0, 3); await until(() => wb().mode.c.b.home === 2); await send(1, 2);
   await until(() => wb().mode.state === 'end'); assert.deepEqual((await store('wobble3.ana')).two, { garden2: 1 });
   await page.click('[data-r="end"] [data-do="menu"]', { force: true });
   await page.click('[data-way="two"]'); await page.click('.mb3-start[data-p="pile"]'); await until(() => wb().mode?.heap?.now);

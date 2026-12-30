@@ -10,7 +10,7 @@ import { pads } from './wobble3-pads.mjs';
 
 let chromium, site, browser;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/x.js')('playwright')); }
-before(async () => ((site = await serve()), (browser = await chromium.launch())));
+before(async () => ((site = await serve()), (browser = await chromium.launch({ slowMo: +process.env.SLOW || 0 }))));
 after(async () => (await browser?.close(), site?.close()));
 
 async function open(o = {}) {
