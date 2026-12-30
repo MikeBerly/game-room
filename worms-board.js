@@ -3,14 +3,16 @@
  *
  *   pictureOf(level, look)            a small still picture (the level lists, the maker)
  *   liveBoard(k, box, level, options) a board to play; box is the element it fills. Returns
- *                                     { undo, restart, putBack, hint, stats, state, stop }
+ *                                     { undo, restart, putBack, hint, backUp, stats, state, stop }
  *   options: look, twoWay, magnet (letting go next to its hole counts), plan (the answer, if it's known),
+ *            backs (how often a worm that only goes forward may be pulled backwards: backUp() switches that on for the next drag),
  *            hintNow (a hint makes the move straight away), demo (a hand shows the first move); and to hear what happens: change(state), pick(i),
  *            wrong(i, the hole's color), home(i, how many, lids opened), stuck(yes), win(stats), done(stats) after the party
  *
  * Dragging: the worm follows the exact way the finger went, one square at a time. Until it's let go it can be
  * backed up the way it came; after that, worms that only go forwards need Undo. One move is one worm dragged as
  * far as you like, however many times you pick it up in a row.
+ * stuck(true) comes when there's no way left and they have gone on for two more moves, or stopped for a while.
  * A worm that can't go anywhere has its eyes shut, and the others look at their own hole.
  */
 import { rulesOf, around } from './worms-rules.js';
@@ -177,12 +179,13 @@ const node = (parent, html, cls = '', at = null) => {
 };
 
 export function liveBoard(k, box, lv, opt = {}) {
-  const { look = LOOKS.meadow, twoWay = false, magnet = false, plan = null } = opt;
-  const R = rulesOf(lv, { twoWay }), n = lv.worms.length, { w, h } = lv;
+  const { look = LOOKS.meadow, twoWay = false, magnet = false, plan = null, backs = 0 } = opt;
+  const R = rulesOf(lv, { twoWay, tail: () => !!(held || glide)?.back }), n = lv.worms.length, { w, h } = lv;
   const noise = noises(k), say = k.say || (() => {});
   const xy = (c) => [(c % w) + 0.5, Math.floor(c / w) + 0.5];
   const beside = (a, b) => around(a, w, h).includes(b);
   let now = R.start(), past = [], last = -1, moves = 0, won = false, stopped = false;
+  let left = backs, backing = false; // how many back-ups there are left, and whether the next drag is one
   const tally = { hints: 0, undos: 0, resets: 0, secs: 0 };
   let lastTouch = Date.now();
   const touch = () => {
@@ -287,13 +290,35 @@ export function liveBoard(k, box, lv, opt = {}) {
       doorOpen = open;
     }
     worms.forEach((v, i) => v.el.classList.toggle('asleep', !!now[i] && held?.i !== i && !R.ways(now, i).length));
+    showTails();
     opt.change?.(state());
   }
-  const state = () => ({ moves, home: R.homes(now), all: n, canUndo: past.length > 0, won });
+  // While a back-up is on: an arrow on every tail that can go backwards, pointing the way it would.
+  const freely = rulesOf(lv, { twoWay: true });
+  let tails = null;
+  function showTails() {
+    svg.classList.toggle('backing', backing);
+    const who = [];
+    if (backing) now.forEach((c, i) => {
+      if (!c || held?.i === i || glide?.i === i) return;
+      const to = freely.ways(now, i).flatMap(([end, d]) => (end === 'tail' && beside(c.at(-1), d) ? [d] : [])), on = 2 * c.at(-1) - c.at(-2);
+      if (to.length) who.push([i, c.at(-1), to.includes(on) ? on : to[0]]);
+    });
+    const key = who.join(';');
+    if (key === (tails?.key || '')) return;
+    tails?.g.remove();
+    tails = null;
+    if (!key) return;
+    tails = { key, g: node(over, who.map(([, c, to]) => {
+      const [x, y] = xy(c), [a, b] = xy(to);
+      return `<g transform="translate(${x} ${y}) rotate(${(Math.atan2(b - y, a - x) * 180) / Math.PI})"><circle r=".33" fill="#fff" stroke="#6d28d9" stroke-width=".07"/><path d="M-.06-.15L.12 0L-.06.15" fill="none" stroke="#6d28d9" stroke-width=".1" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    }).join(''), 'wm-tails', [0, 0]) };
+  }
+  const state = () => ({ moves, home: R.homes(now), all: n, canUndo: past.length > 0, won, backs: left, backing });
 
   /* ---------- crawling ---------- */
   let held = null; // { i, end, id, off, queue, trail, finger, first } the worm being dragged
-  let glide = null; // a worm let go before it reached the finger, or moved by a hint: { i, end, queue }
+  let glide = null; // a worm let go before it reached the finger, or moved by a hint: { i, end, queue }; either has `back` when it's a back-up
   const runs = new Map(); // what's sliding on screen: worm -> { way, L, from, to, t0, ms, faceAtEnd, stop, then }
   let raf = 0, stepped = 0;
   const wake = () => raf || stopped || (raf = requestAnimationFrame(frame));
@@ -312,12 +337,24 @@ export function liveBoard(k, box, lv, opt = {}) {
     else if (glide && !runs.has(glide.i)) follow(t);
     if (runs.size || glide) wake();
   }
-  const snapshot = () => ({ now: now.map((c) => c?.slice() || null), last, moves });
+  const snapshot = () => ({ now: now.map((c) => c?.slice() || null), last, moves, left });
   // This worm is about to move: the start of a new move, unless it's the one that moved last.
   function count(i) {
+    const d = held?.i === i ? held : glide;
+    if (d?.back) {
+      // Always a move of its own.
+      if (d.first) return;
+      past.push(snapshot());
+      d.first = true;
+      last = -1;
+      moves++;
+      left--;
+      dead = null; // there may be a way again
+      if (clue?.back) clue = null;
+      return;
+    }
     if (last === i) return;
     past.push(snapshot());
-    const d = held?.i === i ? held : glide;
     if (d?.i === i) d.first = true;
     last = i;
     moves++;
@@ -344,7 +381,7 @@ export function liveBoard(k, box, lv, opt = {}) {
     look_();
     wake();
   }
-  function backUp(d, t) {
+  function retrace(d, t) {
     const { i, end } = d, before = now[i], to = d.trail.pop();
     now[i] = to;
     const hopped = !(end === 'head' ? before[1] === to[0] : before.at(-2) === to.at(-1));
@@ -354,7 +391,7 @@ export function liveBoard(k, box, lv, opt = {}) {
     noise.back();
     // Right back where it started: that wasn't a move after all.
     if (!d.trail.length && d.first) {
-      ({ last, moves } = past.pop());
+      ({ last, moves, left } = past.pop());
       d.first = false;
     }
     look_();
@@ -368,6 +405,7 @@ export function liveBoard(k, box, lv, opt = {}) {
     noise.slurp(ms);
     if (held?.i === i) held = null;
     if (glide?.i === i) glide = null;
+    backing = false;
     worms[i].el.classList.remove('held');
     worms[i].el.classList.add('going');
     svg.classList.remove('dragging');
@@ -396,7 +434,7 @@ export function liveBoard(k, box, lv, opt = {}) {
     watchStuck();
     wake();
   }
-  const stats = () => ({ moves, ...tally, secs: Math.round(tally.secs) });
+  const stats = () => ({ moves, ...tally, secs: Math.round(tally.secs), backs: backs - left });
 
   // Everyone pops out of their holes for a moment before the "well done".
   let timers = [];
@@ -425,12 +463,12 @@ export function liveBoard(k, box, lv, opt = {}) {
     }
     const tipOf = (cells) => (d.end === 'head' ? cells[0] : cells.at(-1));
     const trail = d.trail || [];
-    if (trail.length && q[0] === tipOf(trail.at(-1))) return backUp(d, t);
+    if (trail.length && q[0] === tipOf(trail.at(-1))) return retrace(d, t);
     const go = R.step(now, d.i, d.end, q[0]);
     if (go) return crawl(d, go, q[0], t);
     // Not straight on. The finger may have jumped back along the way it came…
     const goal = q.at(-1);
-    if (trail.some((c) => tipOf(c) === goal)) return backUp(d, t);
+    if (trail.some((c) => tipOf(c) === goal)) return retrace(d, t);
     // …or cut a corner, or gone over something. Worms that can go back may take a short way round; the others only
     // go straight there, because a square too many can't be taken back.
     for (let j = 0; j < q.length; j++) {
@@ -494,12 +532,12 @@ export function liveBoard(k, box, lv, opt = {}) {
     // A finger that was lost track of (it happens on an iPad) mustn't leave a worm held for good.
     if (held && e.isPrimary && e.pointerId !== held.id) letGo();
     if (won || held || hinting) return;
-    const p = point(e), c = square(p);
-    let i = now.findIndex((x) => x?.includes(c)), end = 'head';
+    const p = point(e), c = square(p), back = backing;
+    let i = now.findIndex((x) => x?.includes(c)), end = back ? 'tail' : 'head';
     if (i < 0) {
       // A near miss still counts, if a head (or a tail that can be pulled) is close by.
       let best = 0.95;
-      now.forEach((x, j) => x && [['head', x[0]], ...(twoWay ? [['tail', x.at(-1)]] : [])].forEach(([which, s]) => {
+      now.forEach((x, j) => x && [...(back ? [] : [['head', x[0]]]), ...(twoWay || back ? [['tail', x.at(-1)]] : [])].forEach(([which, s]) => {
         const [a, b] = xy(s), d = Math.hypot(a - p[0], b - p[1]);
         if (d < best) (best = d), (i = j), (end = which);
       }));
@@ -514,7 +552,7 @@ export function liveBoard(k, box, lv, opt = {}) {
     unhint(i);
     const tip = xy(end === 'head' ? now[i][0] : now[i].at(-1));
     // Picked up anywhere, the end that leads moves just as the finger does.
-    held = { i, end, id: e.pointerId, off: [tip[0] - p[0], tip[1] - p[1]], at: tip, queue: [], trail: [], finger: p, first: false };
+    held = { i, end, back, id: e.pointerId, off: [tip[0] - p[0], tip[1] - p[1]], at: tip, queue: [], trail: [], finger: p, first: false };
     worms[i].el.classList.add('held');
     worms[i].el.classList.remove('asleep');
     layer.append(worms[i].el);
@@ -525,7 +563,8 @@ export function liveBoard(k, box, lv, opt = {}) {
     try {
       svg.setPointerCapture(e.pointerId);
     } catch {}
-    if (!R.ways(now, i).length) bump(i);
+    if (!back && !R.ways(now, i).length) bump(i);
+    look_();
   }
   function move(e) {
     if (!held || e.pointerId !== held.id) return;
@@ -549,6 +588,7 @@ export function liveBoard(k, box, lv, opt = {}) {
     const d = held;
     if (!d) return;
     held = null;
+    if (d.back && d.first) backing = false; // that was one
     touch();
     worms[d.i].el.classList.remove('held');
     svg.classList.remove('dragging');
@@ -556,12 +596,13 @@ export function liveBoard(k, box, lv, opt = {}) {
       const hole = R.holeOf(d.i).cell, end = d.queue.at(-1) ?? (d.end === 'head' ? now[d.i][0] : now[d.i].at(-1));
       if (magnet && beside(end, hole)) d.queue.push(hole);
       d.tried = null;
-      glide = d.queue.length ? { i: d.i, end: d.end, queue: d.queue, trail: d.trail, first: d.first } : null;
+      glide = d.queue.length ? { i: d.i, end: d.end, back: d.back, queue: d.queue, trail: d.trail, first: d.first } : null;
     }
     if (glide) wake();
     else settled();
   }
   const endGlide = () => {
+    if (glide?.back && glide.first) backing = false;
     glide = null;
     settled();
   };
@@ -580,6 +621,9 @@ export function liveBoard(k, box, lv, opt = {}) {
   function put(was) {
     if (hinting) stopSolve?.(), (stopSolve = null), (hinting = false); // that hint was for another position
     ({ last, moves } = was);
+    left = was.left ?? left;
+    backing = false;
+    dead = null;
     held = glide = null;
     runs.clear();
     svg.classList.remove('dragging');
@@ -615,6 +659,17 @@ export function liveBoard(k, box, lv, opt = {}) {
     return true;
   }
 
+  /** The next drag pulls a worm backwards (or not after all). Only as often as `backs` says; Undo gives one back. */
+  function backUp(on = !backing) {
+    if (won || held || twoWay) return false;
+    touch();
+    backing = on && left > 0;
+    if (backing) hand?.remove();
+    unhint();
+    look_();
+    return backing;
+  }
+
   // Everyone who isn't home goes back to where they started (which always works out).
   function putBack() {
     if (won) return;
@@ -638,7 +693,7 @@ export function liveBoard(k, box, lv, opt = {}) {
   const options = () => ({ twoWay, now: now.map((c) => c?.slice() || null), cap: 60000 });
   const nameOf = (i) => `${COLOR_NAMES[lv.worms[i].color]} worm`;
   function unhint(keep = -1) {
-    if (clue?.back) return void (clue = null);
+    if (clue?.back) return void (dead || (clue = null));
     if (!clue || clue.move.worm === keep) return;
     worms[clue.move.worm].el.classList.remove('hinted');
     over.querySelector('.wm-way')?.remove();
@@ -649,6 +704,8 @@ export function liveBoard(k, box, lv, opt = {}) {
   function hint(cb = () => {}) {
     touch();
     if (won || held || glide || hinting || runs.size) return false;
+    backing = false;
+    look_();
     if (clue?.back) return goBack(cb);
     if (clue) return more(cb);
     const give = (m) => {
@@ -732,20 +789,37 @@ export function liveBoard(k, box, lv, opt = {}) {
   }
 
   /* ---------- noticing there's no way left ---------- */
+  // Worked out quietly in the background. Once there's no way left there never will be (short of Undo or a back-up), so it
+  // counts from there: after two more moves, or a while without any, they're told. Someone who keeps on trying has to hear it too.
+  let dead = null; // { moves } how far they were when it was found out
   function watchStuck() {
     clearTimeout(stuckTimer);
     stopWatch?.();
     stopWatch = null;
     if (won || twoWay || !opt.stuck) return;
+    if (dead) return tellStuck();
     opt.stuck(false);
     if (known.has(keyOf(now))) return;
-    // Worked out quietly in the background, and only mentioned after a good while of trying.
+    const at = moves;
     stuckTimer = setTimeout(() => {
       stopWatch = solveSoon(lv, { ...options(), ms: 6000 }, (s) => {
         stopWatch = null;
-        if (s?.stuck && !stopped) stuckTimer = setTimeout(() => !held && !won && opt.stuck(true), 14000);
+        if (!s?.stuck || stopped) return;
+        dead = { moves: at };
+        tellStuck();
       });
-    }, 1500);
+    }, 300);
+  }
+  function tellStuck() {
+    const tell = () => {
+      if (held || won || stopped || !dead) return;
+      Object.assign(dead, { told: true, moves: moves + 2 }); // and once more if they go on and on
+      if (!clue && past.length) clue = { back: true }; // one tap on the hint goes back to where it still worked
+      opt.stuck(true);
+    };
+    if (dead.told && moves < dead.moves + 2) return;
+    if (moves >= dead.moves + 2) stuckTimer = setTimeout(tell, 350);
+    else stuckTimer = setTimeout(tell, 9000);
   }
 
   now.forEach((_, i) => rest(i));
@@ -755,14 +829,15 @@ export function liveBoard(k, box, lv, opt = {}) {
   // For someone's first time: a hand that shows the first move, over and over, until the board is touched.
   let hand = null;
   if (opt.demo)
-    stopSolve = solveSoon(lv, { ...options(), twoWay: false }, (s) => {
+    stopSolve = solveSoon(lv, options(), (s) => {
       stopSolve = null;
       if (!s?.plan || stopped || held || past.length) return;
-      const { worm, way } = s.plan[0], cells = [now[worm][0], ...way.map(([, c]) => c)];
+      const { worm, way } = s.plan[0], end = way[0][0], cells = [end === 'head' ? now[worm][0] : now[worm].at(-1)];
+      for (const [e, c] of way) if (e === end) cells.push(c); else break;
       hand = node(over, `<g><text x="-.5" y=".9" font-size="1">👆</text><animateMotion dur="${1.2 + cells.length * 0.3}s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;.25;.85;1" path="M${cells.map((c) => xy(c).join()).join('L')}"/></g>`, 'wm-hand');
     });
   return {
-    undo, restart, putBack, hint, stats, state,
+    undo, restart, putBack, hint, backUp, stats, state,
     stop() {
       stopped = true;
       cancelAnimationFrame(raf);

@@ -5,9 +5,15 @@
  * `feel` is the log2 of how many moves a casual player needs on average: someone who sends home any worm that can go,
  * otherwise moves any worm anywhere, and starts over when there's no way left. One more is twice as many moves.
  *
- *   rate(level, options)           { moves, parks, plan, looked, feel, dead, first }, straight away
+ *   rate(level, options)           { moves, parks, plan, looked, feel, tries, dead, first }, straight away
  *   rateSoon(level, options, cb)   the same in small slices; returns a stop function
- * dead: the share of positions with no way left; first: how many different first moves there are.
+ * dead: the share of positions with no way left; first: how many different first moves there are; tries: how many times the
+ * casual player starts over before it works out.
+ * options: twoWay (worms can be pulled by the tail too, so nobody gets stuck), cap, tries, seed, and
+ *   blind   the player doesn't notice that there's no way left and goes on moving, as children do. Without it `feel` makes
+ *           forward-only puzzles look easier than they are.
+ *   foresight   on unless it's false: the player sees when one move is enough for everyone to get home. Children mostly don't,
+ *           and it makes puzzles with one big knot look much easier than they are.
  * { stuck: true } when it can't be solved; null when there are too many positions (over `cap`) or it took over `ms`.
  */
 import { search, soon } from './worms-solve.js';
@@ -32,11 +38,12 @@ export function dice(seed) {
 }
 
 /** Hands back control (yields) every so often, like search. */
-export function* rating(lv, { cap = 9000, tries = 260, seed = 7 } = {}) {
+export function* rating(lv, { cap = 9000, tries = 260, seed = 7, twoWay = false, blind = false, foresight = true } = {}) {
   // Every move there is, from position to position.
   let e = 0, big = false, edgesFrom = new Int32Array(1 << 14), edgesTo = new Int32Array(1 << 14), edgesWho = new Int8Array(1 << 14); // who: the worm, or -1 - the worm when it goes home
   const run = search(lv, {
     cap,
+    twoWay,
     edge(a, b, i, home) {
       if (e === edgesTo.length) {
         if (e >= MOST_EDGES) return void (big = true);
@@ -84,7 +91,7 @@ export function* rating(lv, { cap = 9000, tries = 260, seed = 7 } = {}) {
     if (go % 24 === 23) yield;
     let at = 1, last = -1;
     for (let m = 0; m < most && at !== goal; m++) {
-      if (far[at] < 0) {
+      if (far[at] < 0 && !blind) {
         moves += 2; // a moment before noticing
         break;
       }
@@ -98,7 +105,7 @@ export function* rating(lv, { cap = 9000, tries = 260, seed = 7 } = {}) {
           continue;
         }
         if (!counts[i]++) starts[i] = k;
-        if (to[k] === goal) homeEdge = k;
+        if (foresight && to[k] === goal) homeEdge = k;
       }
       if (homes && (to[homeEdge] === goal || r() < HOMING)) {
         at = to[homeEdge];
@@ -119,7 +126,7 @@ export function* rating(lv, { cap = 9000, tries = 260, seed = 7 } = {}) {
     if (at === goal) wins++;
   }
   moves += go * n * 0.5; // sending worms home takes a moment too
-  return { ...s, dead: 1 - line.length / K, feel: Math.log2(moves / Math.max(wins, 0.5)), first: first[2] - first[1] };
+  return { ...s, dead: 1 - line.length / K, feel: Math.log2(moves / Math.max(wins, 0.5)), tries: go / Math.max(wins, 0.5), first: first[2] - first[1] };
 }
 export function rate(lv, options) {
   const run = rating(lv, options);

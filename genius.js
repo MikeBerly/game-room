@@ -1,26 +1,32 @@
 /*
- * genius.js — 🧠 Worm Genius: hard worm puzzles. One rule everywhere: worms only go forward, so one can get in the
- * way for good, and Undo and Start over are always there.
+ * genius.js — 🧠 Worm Genius: worm puzzles for thinkers, in two kinds.
+ *   both ways      (`both`) a worm can be pulled by its head or by its tail, so nobody can ever get stuck
+ *   forward only   worms only go forward, so one can get in the way for good. Undo and Start over are always there, and three
+ *                  times a puzzle a worm may be pulled backwards after all (a back-up).
  *
- *   Levels     groups (genius-levels.js), all open. Harder brings in lids, Expert tunnels, Genius a gate, and then
- *              everything together; Impossible? is what it says. Next picks the level (nextUp): quick solvers jump ahead, but never past
- *              the first level of a new idea; after a lot of help it goes back to one that was skipped.
- *   This week  a puzzle a day, the same for the whole family, easiest on Monday and hardest on Sunday
- *   Names      a puzzle in the shape of each letter of the players' names
- *   Ours       puzzles made here (genius-maker.js), and the family's shelf of them
+ *   Levels     groups, all open. Tangles (genius-ways.js) go both ways, and bring in lids, swirls and gates one at a time. Think
+ *              Ahead is the gentle start of forward only. Then the hard ones (genius-levels.js): Hard, Harder with lids, Expert
+ *              with tunnels, Genius with a gate and then everything together; Impossible? is what it says. Next picks the level
+ *              (nextUp): quick solvers jump ahead, but never past the first level of a new idea; after a lot of help it goes
+ *              back to one that was skipped, and so it does when a puzzle was given up twice.
+ *   This week  two puzzles a day, one of each kind, the same for the whole family, easiest on Monday and hardest on Sunday
+ *   Names      a puzzle in the shape of each letter of the players' names, of either kind
+ *   Ours       puzzles made here (genius-maker.js; forward only), and the family's shelf of them
  *
- * A crown means solved in the fewest moves possible, without a hint. There's no timer; how long each puzzle took is
+ * A crown means solved in the fewest moves possible, without a hint or a back-up. There's no timer; how long each puzzle took is
  * only written down for the grown-ups' page.
  *
  * Saved (device, backed up by progress.js) as genius.{playerId}:
- *   { best: { [level]: fewest moves without a hint }, done: { [level]: 1 }, next: { id, at }, seen: { [idea]: 1 },
- *     made: { [id]: { name, code, par, hot, at, gone? } } }   hot: 0 to 6, how hard (genius-maker.js)
+ *   { best: { [level]: fewest moves without help }, done: { [level]: 1 }, next: { id, at, v }, seen: { [idea]: 1 },
+ *     made: { [id]: { name, code, par, hot, at, gone? } } }   hot: 0 to 6, how hard (genius-maker.js); v: 2 since there are Tangles
  * Only on this device: geniuslog.{playerId}, the last plays.
- * Shared (store.live): wormweek-{monday} { d0…d6: { [playerId]: moves } }, wormshelf { [id]: { by, name, code, par, hot, at } }
+ * Shared (store.live): wormweek-{monday} { d0…d6 (forward only), e0…e6 (both ways): { [playerId]: moves } },
+ *   wormshelf { [id]: { by, name, code, par, hot, at } }
  */
 import { liveBoard, pictureOf, LOOKS } from './worms-board.js';
 import { fromText, turned, problem } from './worms-rules.js';
 import { GROUPS, DAYS, LETTERS } from './genius-levels.js';
+import { EASIER, DAYS_BOTH, LETTERS_BOTH } from './genius-ways.js';
 import { weekOf } from './week.js';
 import { makerScreen, peppers, HOT } from './genius-maker.js';
 
@@ -31,8 +37,21 @@ export function idOf(code) {
   for (const ch of code) h = Math.imul(h ^ ch.codePointAt(0), 0x01000193);
   return 'g' + (h >>> 0).toString(36);
 }
-const level = ([name, par, code], more) => ({ id: idOf(code), name, par, code, ...more });
-export const PACKS = GROUPS.map((g, i) => ({ ...g, levels: g.levels.map((l, j) => level(l, { g: i, no: j + 1, look: g.look, idea: !j, boss: j === g.levels.length - 1, tag: `${g.name} ${j + 1}` })) }));
+const level = ([name, par, code], more) => ({ id: (more.both ? 'b' : '') + idOf(code), name, par, code, ...more });
+/** What's special on a board, as in IDEAS. */
+const specials = (lv) => [...(lv.holes.some((o) => o.lid) ? ['lid'] : []), ...(lv.tunnels.length ? ['tunnel'] : []), ...(lv.gate ? ['gate'] : [])];
+// `idea`: the level that brings in something new. Every group has one at the start, and Tangles has more on the way.
+export const PACKS = [...EASIER, ...GROUPS].map((g, i) => {
+  const met = new Set();
+  return {
+    ...g,
+    levels: g.levels.map((l, j) => {
+      const news = g.both ? specials(fromText(l[2])).filter((x) => !met.has(x)) : [];
+      news.forEach((x) => met.add(x));
+      return level(l, { g: i, no: j + 1, look: g.look, both: !!g.both, idea: !j || news.length > 0, boss: j === g.levels.length - 1, tag: `${g.name} ${j + 1}` });
+    }),
+  };
+});
 export const PATH = PACKS.flatMap((g) => g.levels);
 
 /**
@@ -41,7 +60,7 @@ export const PATH = PACKS.flatMap((g) => g.levels);
  */
 export function nextUp(path, i, how, done) {
   const open = (j) => !done[path[j].id];
-  if (how === 'stuck') for (let j = i - 1; j >= Math.max(0, i - 6); j--) if (open(j)) return j;
+  if (how === 'stuck') for (let j = i - 1; j >= Math.max(0, i - 6) && !path[j].both === !path[i].both; j--) if (open(j)) return j;
   const to = i + ({ fast: 4, well: 2 }[how] || 1);
   for (let j = i + 1; j < Math.min(to, path.length); j++) if (path[j].idea && open(j)) return j;
   for (let j = to; j < path.length; j++) if (open(j)) return j;
@@ -49,33 +68,42 @@ export function nextUp(path, i, how, done) {
   const left = path.flatMap((_, j) => (open(j) && j !== i ? [j] : []));
   return (how === 'fast' || how === 'well' ? left.at(-1) : left[0]) ?? -1;
 }
-export const howItWent = ({ hints, resets, secs }, par) => (hints > 2 ? 'stuck' : hints ? 'helped' : !resets && secs <= 10 + par * 5 ? 'fast' : 'well');
+export const howItWent = ({ hints, resets, secs, backs = 0 }, par) => (hints > 2 ? 'stuck' : hints || backs ? 'helped' : !resets && secs <= 10 + par * 5 ? 'fast' : 'well');
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const weekNo = (wk) => Math.round(new Date(`${wk}T12:00:00`).getTime() / (7 * 864e5));
 const FIRST_WEEK = weekNo('2026-12-28');
-/** The puzzle for a day (0 = Monday) of a week. When they've all been used they come round again, turned or mirrored. */
-export function dayLevel(wk, d) {
-  const n = weekNo(wk) - FIRST_WEEK, list = DAYS[d], many = list.length, [name, par, code] = list[((n % many) + many) % many];
+/** The puzzle for a day (0 = Monday) of a week, of either kind. When they've all been used they come round again, turned or mirrored. */
+export function dayLevel(wk, d, both = false) {
+  const n = weekNo(wk) - FIRST_WEEK, list = (both ? DAYS_BOTH : DAYS)[d], many = list.length, [name, par, code] = list[((n % many) + many) % many];
   const how = ((Math.floor(n / many) % 8) + 8) % 8;
-  return { id: `w${wk}-${d}`, name, par, code, board: how ? turned(fromText(code), how) : null, look: 'sky', day: d, week: wk, tag: DAY_NAMES[d] };
+  return { id: `${both ? 'wb' : 'w'}${wk}-${d}`, name, par, code, board: how ? turned(fromText(code), how) : null, look: both ? 'mint' : 'sky', both, day: d, week: wk, tag: DAY_NAMES[d] };
 }
 /** The letters of a name that have a puzzle, for a repeated letter a different one each time. */
-export function nameLevels(name) {
-  const count = {};
-  return [...String(name || '').normalize('NFD').toUpperCase()].filter((ch) => LETTERS[ch]).slice(0, 9).map((ch) => {
+export function nameLevels(name, both = false) {
+  const count = {}, from = both ? LETTERS_BOTH : LETTERS;
+  return [...String(name || '').normalize('NFD').toUpperCase()].filter((ch) => from[ch]).slice(0, 9).map((ch) => {
     const n = (count[ch] = (count[ch] ?? -1) + 1);
-    return level([ch, ...LETTERS[ch][n % LETTERS[ch].length]], { look: 'rose', tag: `Letter ${ch}` });
+    return level([ch, ...from[ch][n % from[ch].length]], { look: both ? 'violet' : 'rose', both, tag: `Letter ${ch}` });
   });
+}
+/** Where Play goes: on from the last one. Whoever left off before there were Tangles, and hadn't got far, starts with those. */
+export function goOn(path, { next, done }) {
+  const at = path.find((lv) => lv.id === next?.id && !done[lv.id]), first = path.find((lv) => !done[lv.id]);
+  if (at && (next.v || path.filter((lv) => done[lv.id]).length >= 8)) return at;
+  return first || path.at(-1);
 }
 
 const IDEAS = {
-  start: ['🪱', 'Worms only go forward. Drag one by any part and its head leads the way. Oops? Undo!'],
+  both: ['🧶', 'Pull a worm by its head or by its tail. Move them out of the way until everybody is home!'],
+  ahead: ['👀', 'These worms only go forward, so look ahead! Three times you can pull one back.'],
   lid: ['🔐', 'New! A lid opens when that many worms are home.'],
   tunnel: ['🌀', 'New! Go in one swirl, and come out of the other.'],
   gate: ['🚧', 'New! The gate is only open while a worm lies on the yellow button.'],
 };
-const ideasIn = (lv) => ['start', ...(lv.holes.some((o) => o.lid) ? ['lid'] : []), ...(lv.tunnels.length ? ['tunnel'] : []), ...(lv.gate ? ['gate'] : [])];
+const ideasIn = (lv, both) => [both ? 'both' : 'ahead', ...specials(lv)];
+const BACKS = 3;
+const KINDS = [['🧶', 'Both ways'], ['👀', 'Forward only']], kindOf = (lv) => KINDS[lv.both ? 0 : 1][1].toLowerCase();
 const WELL = ['You did it!', 'Clever!', 'Brilliant!', 'Super thinking!', 'What a puzzler!'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const LOG = 80;
@@ -89,7 +117,7 @@ export function geniusGame(k) {
     const saved = () => ({ best: {}, done: {}, seen: {}, made: {}, ...(device.get(KEY) || {}) });
     const save = (fields) => device.set(KEY, { ...saved(), ...fields });
     let week = '', today = 0, stopWeek = null; // which day it is: see newDay
-    let board = null, leaving = null, tab = null, family = {}, shelf = {}, timers = [];
+    let board = null, leaving = null, tab = null, family = {}, shelf = {}, timers = [], forward = false; // forward: which kind the names are
     const later = (fn, ms) => timers.push(setTimeout(fn, ms));
     function stop() {
       leaving?.();
@@ -112,10 +140,13 @@ export function geniusGame(k) {
     const boardOf = (lv) => lv.board || fromText(lv.code);
 
     /* ---------- where to go ---------- */
-    const suggested = (s = saved()) => PATH.find((lv) => lv.id === s.next?.id && !s.done[lv.id]) || PATH.find((lv) => !s.done[lv.id]) || PATH.at(-1);
-    const days = () => DAY_NAMES.map((_, d) => dayLevel(week, d));
+    const suggested = (s = saved()) => goOn(PATH, s);
+    const days = (both) => DAY_NAMES.map((_, d) => dayLevel(week, d, both));
+    // Today's: both ways first, and then the one that only goes forward. After a day's puzzle comes the other one of that day.
+    const todays = (s = saved()) => [dayLevel(week, today, true), dayLevel(week, today)].sort((a, b) => solved(a, s) - solved(b, s))[0];
+    const weekList = () => Array.from({ length: today + 1 }, (_, i) => [dayLevel(week, today - i, true), dayLevel(week, today - i)]).flat();
     // Everyone's name in puzzles, this player's own first.
-    const names = () => [kid, ...kids().filter((p) => p.id !== kid.id)].map((p) => ({ p, levels: nameLevels(p.name) })).filter((x) => x.levels.length).slice(0, 8);
+    const names = () => [kid, ...kids().filter((p) => p.id !== kid.id)].map((p) => ({ p, levels: nameLevels(p.name, !forward) })).filter((x) => x.levels.length).slice(0, 8);
     const face = (id) => esc(kidById(id)?.avatar || '🙂');
     const mine = (s = saved()) => Object.entries(s.made).filter(([, m]) => m && !m.gone).sort((a, b) => b[1].at - a[1].at).map(([id, m]) => ({ ...level([m.name, m.par, m.code], { look: 'mint', tag: 'My puzzle', hot: m.hot }), made: id }));
     const theirs = () =>
@@ -165,8 +196,9 @@ export function geniusGame(k) {
       return true;
     }
     function home(open = tab) {
+      stop(); // first, as it may change what's next
       newDay();
-      const s = saved(), go = suggested(s), day = dayLevel(week, today), all = PATH.every((lv) => solved(lv, s));
+      const s = saved(), go = suggested(s), day = todays(s), all = PATH.every((lv) => solved(lv, s));
       tab = open || `g${go.g}`;
       shown = new Map();
       const list = tabs(s);
@@ -174,14 +206,13 @@ export function geniusGame(k) {
       screen(
         `<div class="wg-top">
           <button class="wg-go play" data-go="${go.id}"><span class="wg-go-pic">${pictureOf(boardOf(go), LOOKS[go.look])}</span><span><b>▶️ Play</b><small>${esc(all ? 'You solved them all!' : `${go.tag} · ${go.name}`)}</small></span></button>
-          <button class="wg-go today" data-today><span class="wg-go-pic">${pictureOf(boardOf(day), LOOKS[day.look])}</span><span><b>📅 Today’s puzzle</b><small>${solved(day, s) ? `${mark(day, s)} Solved in ${s.best[day.id] ?? '…'} moves` : `${day.tag} · ${day.name}`}</small></span></button>
+          <button class="wg-go today" data-today><span class="wg-go-pic">${pictureOf(boardOf(day), LOOKS[day.look])}</span><span><b>📅 Today’s puzzle</b><small>${solved(day, s) ? `${mark(day, s)} Solved in ${s.best[day.id] ?? '…'} moves` : `${day.tag} · ${kindOf(day)}`}</small></span></button>
         </div>
         <div class="wg-tabs" role="tablist">${list.map((t) => `<button role="tab" class="wg-tab" data-tab="${t.id}" aria-selected="${t.id === tab}"><span>${t.em}</span><b>${t.name}</b>${t.more ? `<small>${t.more}</small>` : ''}</button>`).join('')}</div>
         <div data-panel>${panel(s)}</div>
         <button class="wg-adults" data-adults>📈 For grown-ups</button>`,
         'wg-main'
       ).onclick = pressed;
-      shown.set(day.id, { lv: day, list: days().slice(0, today + 1) });
     }
     function panel(s = saved()) {
       if (tab[0] === 'g') {
@@ -189,19 +220,23 @@ export function geniusGame(k) {
         return `<p class="wg-about">${g.about}</p><div class="wg-grid">${g.levels.map((lv) => thumb(lv, s, { label: lv.boss ? `🐉 ${lv.no}` : lv.no, cls: lv.id === go.id ? 'next' : '' })).join('')}</div>`;
       }
       if (tab === 'week') {
-        const list = days();
-        return `<p class="wg-about">A new puzzle every day, a bit harder each day until Sunday. Everyone gets the same one: who needs the fewest moves?</p><div class="wg-grid days">${list
-          .map((lv, d) =>
-            d > today
-              ? `<div class="wg-lv later" aria-label="${lv.tag}: not yet"><span class="wg-lv-pic">🔒</span><span class="wg-lv-no">${lv.tag.slice(0, 3)}</span></div>`
-              : thumb(lv, s, { label: lv.tag.slice(0, 3), list: list.slice(0, today + 1), cls: d === today ? 'next' : '', under: `<span class="wg-family">${results(d, lv).map(([id, n]) => `<span>${face(id)}${n}${n <= lv.par ? '👑' : ''}</span>`).join('')}</span>` })
-          )
-          .join('')}</div>`;
+        const order = weekList();
+        const row = (both) => {
+          const [em, name] = KINDS[both ? 0 : 1];
+          return `<h2 class="wg-kind">${em} ${name}</h2><div class="wg-grid days">${days(both)
+            .map((lv, d) =>
+              d > today
+                ? `<div class="wg-lv later" aria-label="${lv.tag}: not yet"><span class="wg-lv-pic">🔒</span><span class="wg-lv-no">${lv.tag.slice(0, 3)}</span></div>`
+                : thumb(lv, s, { label: lv.tag.slice(0, 3), list: order, cls: d === today ? 'next' : '', under: `<span class="wg-family">${results(lv).map(([id, n]) => `<span>${face(id)}${n}${n <= lv.par ? '👑' : ''}</span>`).join('')}</span>` })
+            )
+            .join('')}</div>`;
+        };
+        return `<p class="wg-about">Two new puzzles every day, a bit harder each day until Sunday. Everyone gets the same ones: who needs the fewest moves?</p>${row(true)}${row(false)}`;
       }
       if (tab === 'names')
-        return names()
+        return `<div class="wg-switch" role="group" aria-label="Which kind">${KINDS.map(([em, name], i) => `<button data-kind="${i}" aria-pressed="${forward === !!i}">${em} ${name}</button>`).join('')}</div>${names()
           .map(({ p, levels }) => `<section class="wg-name"><h2><span>${esc(p.avatar || '🙂')}</span> ${esc(p.name)}${levels.every((lv) => solved(lv, s)) ? ' 🏆' : ''}</h2><div class="wg-grid letters">${levels.map((lv) => thumb(lv, s, { label: lv.name, list: levels })).join('')}</div></section>`)
-          .join('');
+          .join('')}`;
       const my = mine(s), their = theirs();
       return `<p class="wg-about">Build your own puzzle, see how hard it is, then share it.</p><div class="wg-grid"><button class="wg-lv new" data-make><span class="wg-lv-pic">✏️</span><span class="wg-lv-no">New puzzle</span></button>${my
         .map((lv) => thumb(lv, s, { label: esc(lv.name), list: my, cls: 'named', under: `<span class="wg-under">${shelf[lv.made] ? '🎁 ' : ''}${lv.par} moves<br>${hot(lv)}</span>` }))
@@ -210,8 +245,9 @@ export function geniusGame(k) {
       }`;
     }
     // A day's results for the family, fewest first.
-    const results = (d, lv) => {
-      const all = { ...(family[`d${d}`] || {}) }, own = saved().best[lv.id];
+    const dayKey = (lv) => `${lv.both ? 'e' : 'd'}${lv.day}`;
+    const results = (lv) => {
+      const all = { ...(family[dayKey(lv)] || {}) }, own = saved().best[lv.id];
       if (own != null) all[kid.id] = own;
       return Object.entries(all).filter(([id, n]) => n > 0 && kidById(id)).sort((a, b) => a[1] - b[1]).slice(0, 6);
     };
@@ -230,8 +266,11 @@ export function geniusGame(k) {
         say(tabs(saved()).find((t) => t.id === tab).name);
       } else if ('today' in d) {
         tab = 'week';
-        const lv = dayLevel(week, today);
-        play(lv, days().slice(0, today + 1));
+        play(todays(), weekList());
+      } else if (d.kind) {
+        forward = d.kind === '1';
+        refresh();
+        say(KINDS[d.kind][1]);
       } else if (d.go) play(PATH.find((lv) => lv.id === d.go));
       else if (d.lv) {
         const { lv, list } = shown.get(d.lv) || {};
@@ -243,16 +282,17 @@ export function geniusGame(k) {
 
     /* ---------- playing ---------- */
     function play(lv, list = null) {
-      const s0 = saved(), b = boardOf(lv), news = ideasIn(b).filter((x) => !s0.seen[x]);
+      const s0 = saved(), b = boardOf(lv), news = ideasIn(b, lv.both).filter((x) => !s0.seen[x]), kind = KINDS[lv.both ? 0 : 1];
       const main = screen(
         `<div class="wg-play">
           <div class="wm-board" data-board></div>
           <aside class="wg-side">
-            <div class="wg-title"><b>${esc(lv.tag)}</b><span>${lv.boss ? '🐉 ' : ''}${esc(lv.name)}</span></div>
+            <div class="wg-title"><b>${esc(lv.tag)}</b><span>${lv.boss ? '🐉 ' : ''}${esc(lv.name)}</span><small class="wg-way">${kind[0]} ${kind[1]}</small></div>
             <div class="wg-count"><span><b data-moves>0</b>moves</span><span><b>${lv.par}</b>fewest</span><span ${s0.best[lv.id] == null ? 'hidden' : ''}><b>${s0.best[lv.id] ?? ''}${crowned(lv, s0) ? '👑' : ''}</b>my best</span></div>
             <p class="wg-note" data-note role="status"></p>
             <div class="wg-btns">
               <button class="btn big" data-undo disabled>↩️ Undo</button>
+              ${lv.both ? '' : '<button class="btn ghost wg-back" data-backup aria-pressed="false">⏪ Back up<i></i></button>'}
               <button class="btn ghost" data-restart>🔄 Start over</button>
               <button class="btn ghost" data-hint>💡 Hint</button>
               <button class="btn ghost" data-levels>🔢 Levels</button>
@@ -261,7 +301,7 @@ export function geniusGame(k) {
         </div>`,
         'wg-main playing'
       );
-      const $ = (q) => main.querySelector(q), undo = $('[data-undo]'), hint = $('[data-hint]');
+      const $ = (q) => main.querySelector(q), undo = $('[data-undo]'), hint = $('[data-hint]'), backup = $('[data-backup]');
       const note = (em, text) => ($('[data-note]').innerHTML = text ? `<span>${em}</span>${esc(text)}` : '');
       if (news.length) {
         save({ seen: { ...s0.seen, ...Object.fromEntries(news.map((x) => [x, 1])) } });
@@ -272,13 +312,20 @@ export function geniusGame(k) {
       const started = Date.now();
       board = liveBoard(k, $('[data-board]'), b, {
         look: LOOKS[lv.look],
-        demo: news.includes('start'),
-        change({ moves, canUndo }) {
+        twoWay: !!lv.both,
+        backs: lv.both ? 0 : BACKS,
+        demo: news.includes(lv.both ? 'both' : 'ahead') && !Object.keys(s0.done).length,
+        change({ moves, canUndo, backs, backing }) {
           $('[data-moves]').textContent = moves;
           undo.disabled = !canUndo;
+          if (backup) {
+            backup.disabled = !backs && !backing;
+            backup.setAttribute('aria-pressed', backing);
+            backup.lastElementChild.innerHTML = Array.from({ length: BACKS }, (_, i) => `<u class="${i < backs ? 'on' : ''}"></u>`).join('');
+          }
           if (moves !== lastMoves) {
             lastMoves = moves;
-            undo.classList.remove('wg-pulse');
+            for (const b of [undo, hint, backup]) b?.classList.remove('wg-pulse');
             hint.textContent = '💡 Hint';
             hint.disabled = false;
             if (moves) note('', '');
@@ -288,24 +335,29 @@ export function geniusGame(k) {
           if (lids) say('A lid opened!');
         },
         stuck(yes) {
-          undo.classList.toggle('wg-pulse', yes);
+          for (const b of [hint, backup]) b?.classList.toggle('wg-pulse', yes);
           if (!yes) return;
-          note('🤔', 'There’s no way from here. Undo a few moves!');
-          say('There’s no way from here. Undo a few moves!');
+          hint.textContent = '↩️ Take me back';
+          const can = backup && !backup.disabled;
+          note('🤔', can ? 'There’s no way from here. Back up a worm, or I can take you back!' : 'There’s no way from here. I can take you back to where it still works!');
+          say(can ? 'There’s no way from here. Back up a worm, or I can take you back!' : 'There’s no way from here. I can take you back!');
         },
         win: (stats) => ((over = true), finish(lv, stats)),
         done: (stats) => wellDone(main, lv, list, stats),
       });
       const mineNow = board;
-      // Left without finishing: only the grown-ups' page hears about it.
       leaving = () => {
         const st = mineNow.stats();
-        if (!over && (st.moves || st.hints || Date.now() - started > 20000)) log(lv, st, false);
+        if (!over && (st.moves || st.hints || st.resets || Date.now() - started > 20000)) gaveUp(lv, st);
       };
       main.onclick = (e) => {
         const d = e.target.closest('button')?.dataset;
         if (!d || !board) return;
         if ('undo' in d) board.undo();
+        else if ('backup' in d) {
+          if (board.backUp()) note('⏪', 'Now pull a worm backwards!'), say('Now pull a worm backwards!');
+          else note('', '');
+        }
         else if ('restart' in d) board.restart();
         else if ('levels' in d) home();
         else if ('hint' in d) {
@@ -324,34 +376,43 @@ export function geniusGame(k) {
         }
       };
     }
-    function log(lv, { moves, secs, hints, undos, resets }, ok) {
-      device.set(LOGKEY, [{ t: Date.now(), tag: lv.tag, name: lv.name, par: lv.par, moves, secs, hints, undos, resets, ok }, ...(device.get(LOGKEY) || [])].slice(0, LOG));
+    function log(lv, { moves, secs, hints, undos, resets, backs }, ok) {
+      device.set(LOGKEY, [{ t: Date.now(), tag: lv.day != null || /^Letter/.test(lv.tag) ? `${lv.tag} (${kindOf(lv)})` : lv.tag, name: lv.name, par: lv.par, moves, secs, hints, undos, resets, ...(backs ? { backs } : {}), ok }, ...(device.get(LOGKEY) || [])].slice(0, LOG));
     }
     // Written down at once, so leaving during the party loses nothing.
+    /** Left without solving it. The second time they'd really tried, Play offers another one: an easier one if there is one. */
+    function gaveUp(lv, stats) {
+      log(lv, stats, false);
+      const s = saved(), i = PATH.findIndex((x) => x.id === lv.id);
+      if (i < 0 || solved(lv, s) || suggested(s).id !== lv.id) return;
+      const tried = (device.get(LOGKEY) || []).filter((x) => !x.ok && x.tag === lv.tag && x.name === lv.name && (x.secs >= 45 || x.resets));
+      const to = tried.length > 1 && (stats.secs >= 45 || stats.resets) ? nextUp(PATH, i, 'stuck', s.done) : -1;
+      if (to >= 0) save({ next: { id: PATH[to].id, at: Date.now(), v: 2 } });
+    }
     function finish(lv, stats) {
-      const s = saved(), was = s.best[lv.id], best = stats.hints ? was : Math.min(was ?? Infinity, stats.moves);
+      const s = saved(), was = s.best[lv.id], best = stats.hints || stats.backs ? was : Math.min(was ?? Infinity, stats.moves);
       const done = { ...s.done, [lv.id]: 1 };
       let next = s.next;
       if (lv.g != null) {
         const to = nextUp(PATH, PATH.indexOf(PATH.find((x) => x.id === lv.id)), howItWent(stats, lv.par), done);
-        next = to < 0 ? null : { id: PATH[to].id, at: Date.now() };
+        next = to < 0 ? null : { id: PATH[to].id, at: Date.now(), v: 2 };
       }
       save({ done, ...(best != null ? { best: { ...s.best, [lv.id]: best } } : {}), ...(next ? { next } : {}) });
       log(lv, stats, true);
-      if (lv.day != null && best != null && best !== was) live?.update(`wormweek-${lv.week}`, { [`d${lv.day}`]: { [kid.id]: best } }).catch(() => {});
+      if (lv.day != null && best != null && best !== was) live?.update(`wormweek-${lv.week}`, { [dayKey(lv)]: { [kid.id]: best } }).catch(() => {});
       k.won?.();
     }
-    function wellDone(main, lv, list, { moves, hints }) {
-      const s = saved(), crown = !hints && moves <= lv.par;
+    function wellDone(main, lv, list, { moves, hints, backs }) {
+      const s = saved(), crown = !hints && !backs && moves <= lv.par;
       let next = null, jump = 0;
       if (lv.g != null) {
         next = suggested(s);
         if (solved(next, s)) next = null;
         else jump = PATH.indexOf(next) - PATH.findIndex((x) => x.id === lv.id);
       } else if (list) next = [...list.slice(list.findIndex((x) => x.id === lv.id) + 1), ...list].find((x) => !solved(x, s)) || null;
-      const others = lv.day != null ? results(lv.day, lv).filter(([id]) => id !== kid.id) : [];
+      const others = lv.day != null ? results(lv).filter(([id]) => id !== kid.id) : [];
       const newIdea = lv.g != null && next?.idea && !solved(next, s) && next.g > lv.g;
-      const line = crown ? `${moves} moves: the fewest possible!` : hints ? `Solved in ${moves} moves, with a little help.` : `${moves} moves. The fewest is ${lv.par}.`;
+      const line = crown ? `${moves} moves: the fewest possible!` : hints ? `Solved in ${moves} moves, with a little help.` : backs ? `Solved with ${backs} back-up${backs > 1 ? 's' : ''}. Can you do it without?` : `${moves} moves. The fewest is ${lv.par}.`;
       const box = document.createElement('div');
       box.className = 'wg-win';
       box.innerHTML = `<div class="wg-card" role="dialog" aria-label="Solved">
@@ -359,7 +420,7 @@ export function geniusGame(k) {
         <h2>${crown ? 'Worm genius!' : 'Solved!'}</h2>
         <p>${line}</p>
         ${others.length ? `<p class="wg-family">${others.map(([id, n]) => `<span>${face(id)} ${n}${n <= lv.par ? '👑' : ''}</span>`).join('')}</p>` : ''}
-        ${next ? `<button class="btn go big" data-next>▶️ ${newIdea ? `On to ${PACKS[next.g].name}!` : jump > 2 ? 'Skip ahead!' : 'Next puzzle'}</button><small>${esc(`${next.tag} · ${next.name}`)}</small>` : ''}
+        ${next ? `<button class="btn go big" data-next>▶️ ${newIdea ? `On to ${PACKS[next.g].name}!` : jump > 2 ? 'Skip ahead!' : 'Next puzzle'}</button><small>${esc(`${next.tag} · ${next.day != null ? kindOf(next) : next.name}`)}</small>` : ''}
         <div class="row">${crown ? '' : '<button class="btn ghost" data-again>👑 Try for the crown</button>'}<button class="btn ghost" data-levels>🔢 Levels</button></div>
       </div>`;
       main.querySelector('.wg-play')?.append(box);
@@ -446,9 +507,9 @@ export function geniusGame(k) {
         `<h2 class="fun-h">📈 How it’s going for ${esc(kid.name)}</h2>
         <p class="wg-about">${PATH.filter((lv) => solved(lv, s)).length} of ${PATH.length} levels solved, ${PATH.filter((lv) => crowned(lv, s)).length} of them in the fewest moves. ${mid ? `Of the last ${wins.length} solved, a typical one took ${time(mid.secs)}, and ${wins.filter((x) => x.hints).length} needed a hint.` : 'Nothing played on this device yet.'}</p>
         <p class="wg-about">Mostly under a minute and no hints: the levels are too easy. Several left unsolved in a row: too hard. A screenshot of this page is all that’s needed to adjust them.</p>
-        ${list.length ? `<div class="wg-table"><table><thead><tr><th>When</th><th>Puzzle</th><th>Time</th><th>Moves (fewest)</th><th>Hints</th><th>Undos</th><th>Start overs</th></tr></thead><tbody>${list
+        ${list.length ? `<div class="wg-table"><table><thead><tr><th>When</th><th>Puzzle</th><th>Time</th><th>Moves (fewest)</th><th>Hints</th><th>Back-ups</th><th>Undos</th><th>Start overs</th></tr></thead><tbody>${list
           .slice(0, 40)
-          .map((x) => `<tr class="${x.ok ? '' : 'left'}"><td>${when(x.t)}</td><td>${esc(x.tag)} · ${esc(x.name)}</td><td>${time(x.secs)}${x.ok ? '' : ', left'}</td><td>${x.moves} (${x.par})${x.ok && !x.hints && x.moves <= x.par ? ' 👑' : ''}</td><td>${x.hints || ''}</td><td>${x.undos || ''}</td><td>${x.resets || ''}</td></tr>`)
+          .map((x) => `<tr class="${x.ok ? '' : 'left'}"><td>${when(x.t)}</td><td>${esc(x.tag)} · ${esc(x.name)}</td><td>${time(x.secs)}${x.ok ? '' : ', left'}</td><td>${x.moves} (${x.par})${x.ok && !x.hints && !x.backs && x.moves <= x.par ? ' 👑' : ''}</td><td>${x.hints || ''}</td><td>${x.backs || ''}</td><td>${x.undos || ''}</td><td>${x.resets || ''}</td></tr>`)
           .join('')}</tbody></table></div>` : ''}
         <div class="row"><button class="btn" data-back>🔢 Back to the levels</button></div>`,
         'wg-main'

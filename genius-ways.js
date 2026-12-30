@@ -1,0 +1,245 @@
+// Worm Genius's gentler puzzles: [name, fewest moves, the board (worms-rules.js reads it), tries]. Written by
+// tools/worm-picker-ways.mjs from what tools/worm-finder.mjs found; tries is how often a casual player starts over before it
+// works out. `both`: worms can be pulled by either end.
+export const EASIER = [
+  {
+    name: "Tangles", em: "🧶", look: "mint", both: true, about: "Pull worms by their head or their tail. Nobody can get stuck, but it gets really tricky!",
+    levels: [
+      ["Whale",6,"xxxxxx.x/x....x.x/......../......../x.....xx~3ulu,2purdd,4ruur,1zrr~39,2k,4n,1m~~",1.2],
+      ["Tall Box",6,"..../..../..../..../..../....~40dru,0jldr,19ldrd,3eurd~4l,07,16,32~~",3.9],
+      ["Hammer",6,"....../....../....../xx..xx/xx..xx/xx..xx~1flddr,22drrd,4huull~16,2l,4x~~",5.4],
+      ["Cross",8,"..xx../....../x....x/x....x/....../..xx..~2jrul,3mlur,48ll,1aru,5zlu~20,3t,4q,1p,54~~",8.9],
+      ["Bone",6,"..xxxx../......../......../..xxxx..~4pulur,0cdrur,1ardl~4m,0n,1f~~",10.9],
+      ["Cross",9,"..xx../....../x....x/x....x/....../..xx..~2uruur,14rdll,3glll,0zluul~28,17,36,0o~~",8.5],
+      ["Bone",8,"..xxxx../......../......../..xxxx..~4adrr,5vuuldl,20ddru~47,51,2u~~",13.5],
+      ["Donut",10,"...../...../..x../...../.....~47rdrd,51ldr,0bldd,1lur~4m,5i,0o,13~~",24.6],
+      ["Ladder",7,"..x../..x../...../...../..x../..x..~0qlu,1ndruu,30ddd,5gurrd~06,11,3l1,5h2~~",6.8],
+      ["Plus",7,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~0frr,2rldr,5iurru~0l1,2n,5m1~~",16.9],
+      ["Diamond",10,"xxx.xxx/xx...xx/x.....x/......./x.....x/xx...xx/xxx.xxx~0Bruu,5Duurr,1ardl,2fdd~0n2,5g,1l,2x~~",25.9],
+      ["Bunny",8,"..xx../..xx../....../....../x....x~04dddd,4irrdl,1nuuu~0d2,401,17~~",34.1],
+      ["Robot",8,"x....x/x....x/xx..xx/....../....../x....x/x.xx.x~0qrrr,1ourru,3Buu,5Eul~03,1n,3l1,57~~",44.1],
+      ["Shoe Box",6,"...../...../...../.....~0elldr,11lddr,36rru~02,19,3f~gj~",6.8],
+      ["Star",11,"xxx.xxx/xxx.xxx/......./x.....x/x.....x/..xxx../.xxxxx.~0Aurr,1plll,3Mulu,2klll~0a,1z,3f,23~eg~",10],
+      ["Heart",10,"x..x..x/......./......./x.....x/xx...xx/xxx.xxx~01rdrd,3plld,47rdd,1cldrd~0v,34,4k,1g~Cw~",23.8],
+      ["Rocket",10,"xx.xx/x...x/x...x/x...x/...../...../.x.x.~4tuluuu,5bdrdll,2prrd~42,5y,27~6c~",60],
+      ["Donut",7,"...../...../..x../...../.....~59lllul,2lluuu,0drddl~5m,2i,0g~42~",115.4],
+      ["Stairs",6,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~2fldl,3mldl,4xrdr~27,3d,48~~zt",4.9],
+      ["Arrow",8,"xxxx.xxx/xxxx..xx/......../......../xxxx..xx/xxxx.xxx~3jrur,0lrdr,2Iuu,4oru~3B,0r,2g,4t~~i4",8.6],
+      ["Fish",8,"xxx..xx./x.....x./......../x.....x./xxx..xx.~3ndd,2rllul,44ld,0irr~3a,2l,4s3,07~~fd",31.9],
+      ["Arrow",13,"xxxx.xxx/xxxx..xx/......../......../xxxx..xx/xxxx.xxx~2dddl,0Iur,3jru,5ourd~2q1,0r,3m2,54~~cn",107.1],
+      ["Shoe Box",11,"...../...../...../.....~36lurr,5furr,43drd~3i,542,4g1~~67",144.8],
+      ["Plus",12,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~3ell,1wrulu,2grdl~3f1,192,2i~~wl",225.8],
+    ],
+  },
+  {
+    name: "Think Ahead", em: "👀", look: "sky", about: "Now worms only go forward. Look ahead before you move!",
+    levels: [
+      ["Arrow",5,"xxxx.xxx/xxxx..xx/......../......../xxxx..xx/xxxx.xxx~4idr,0Auuu,5ulu~4m,0g,5o~~",2.2],
+      ["Shoe Box",5,"...../...../...../.....~01dld,17rdd,5brd~0j,10,52~~",2.4],
+      ["Stairs",5,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~1fddd,5Eur,3edlu~16,57,3m~~",3.1],
+      ["Butterfly",6,"..xxx../...x.../x.....x/x.....x/...x.../..xxx..~0qdlu,2ydl,40rd,5frdr~0m,2j,4i,5d~~",2.8],
+      ["Two Rooms",6,"...x.../...x.../......./...x.../...x...~59dr,4tur,28ul,3luu~5b,4x,26,3f~~",5.7],
+      ["Donut",6,"...../...../..x../...../.....~28ddrd,1ard,02ldr,4lru~20,13,0e,4n~~",6.1],
+      ["Ladder",6,"..x../..x../...../...../..x../..x..~0drul,10dr,3jldr,2cdl~0l,14,3b,2f~~",6.5],
+      ["Big Box",7,"...../...../...../...../.....~35dddr,23dl,4nrul,5hulu~3g,2m,42,54~~",8.7],
+      ["Hourglass",6,"....../....../x....x/xx..xx/x....x/....../......~3sluu,1Full,4qddrr,5Arul~34,17,41,58~~",10.1],
+      ["Bone",7,"..xxxx../......../......../..xxxx..~0mrdl,2cdru,57dlu~0i,29,5a~~",12.3],
+      ["Tall Box",7,"..../..../..../..../..../....~1gurulu,00rrdr,3bldddr~13,0j,3h~~",13.3],
+      ["Boat",7,"xxx..xxx/xxx...xx/xxx.xxxx/......../x......x/xx....xx~3prrd,0ydrr,4uldd~3A,0j,4d~~",19.2],
+    ],
+  },
+];
+// A both-ways puzzle for every day: Monday to Sunday, one for each week in turn.
+export const DAYS_BOTH = [
+  [
+    ["Ladder",7,"..x../..x../...../...../..x../..x..~2ddd,3gddlu,49lu,10rddl~25,3e2,4t,1c~~",4],
+    ["Bone",6,"..xxxx../......../......../..xxxx..~4drdl,5jrull,2huuld~4g,5o,27~~",4.6],
+    ["Boat",8,"xxx..xxx/xxx...xx/xxx.xxxx/......../x......x/xx....xx~4sdrru,0qldrd,53rdl,1Huu~4I,0J,5v,1t~~",4.9],
+    ["Whale",8,"xxxxxx.x/x....x.x/......../......../x.....xx~0xuul,4jlul,5vul,2qrrdl~0b,4o,5y,2e~kt~",5.3],
+    ["Star",10,"xxx.xxx/xxx.xxx/......./x.....x/x.....x/..xxx../.xxxxx.~2mddl,5xdr,3null,1urruu~2a,5o,3M,13~~",5.4],
+    ["Donut",5,"...../...../..x../...../.....~27lurrd,3idr,0fdrrul~2d1,3a,092~~",4.4],
+    ["Plus",7,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~2gdr,08rddlll,4qdru~2c,0h,42~~",5.7],
+    ["Stairs",14,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~2tlu,3zld,46dr,1jrdrd~27,3e,4f,10~~",6],
+    ["Ladder",7,"..x../..x../...../...../..x../..x..~5julur,0nrd,1prulu~5h,0c,1i~4s~",4.1],
+    ["Little Box",11,"..../..../..../....~2curd,41ld,1euul~2b1,4f,131~~",6.3],
+  ],
+  [
+    ["Arrow",12,"xxxx.xxx/xxxx..xx/......../......../xxxx..xx/xxxx.xxx~5hdlu,0mrd,2Auuu,1Buuu~5j,0r,2q,1i~~",6.3],
+    ["Plus",8,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~0wruur,3jurd,52rdl~0n2,3g1,5c~~",6.4],
+    ["Bone",7,"..xxxx../......../......../..xxxx..~1krru,0cld,3uruu,2hulu~11,0p,3i,27~~",6.6],
+    ["Stairs",8,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~2crd,4edd,0tlld,56ru~2z,4E,00,5m~~",6.7],
+    ["Butterfly",8,"..xxx../...x.../x.....x/x.....x/...x.../..xxx..~50rdr,2srdl,4hdr,3irur,1mur~5q,2y,46,3E,1x~~",6.9],
+    ["Plus",9,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~08ru,4lrur,5crrr~0x,4n1,5j1~~2q",6.4],
+    ["Little Box",8,"..../..../..../....~0cuu,19uur,3euu~0b,1d2,371~~",6.6],
+    ["Bone",5,"..xxxx../......../......../..xxxx..~0ouurd,1vull,5eurd~0u,1p,51~ja~",6.7],
+    ["Little Box",12,"..../..../..../....~2elul,03ddd,4auu~21,052,441~~",7.1],
+    ["Bone",5,"..xxxx../......../......../..xxxx..~1ndl,0jurr,28ur~19,0e1,2m~~7a",6.8],
+  ],
+  [
+    ["Bunny",7,"..xx../..xx../....../....../x....x~5hlur,3sullu,17ldr~5j2,351,1r~~",7.2],
+    ["Long Box",12,"......./......./......./.......~4kul,07rul,1rllluruurr,2muld~4g,0a,19,22~~",7.3],
+    ["Plus",7,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~4ddr,0qrdl,1lrul~482,02,1h1~~w3",7.5],
+    ["Stairs",9,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~3zldr,28ldl,4qrr,5edru~3j,2m,41,50~~",7.9],
+    ["Tall Box",11,"..../..../..../..../..../....~24urdr,4juldlul,0blll~2n,43,0g~~",7.9],
+    ["Shoe Box",8,"...../...../...../.....~01rdl,1furr,5juluru~0g,101,5h2~~",7.5],
+    ["Arrow",6,"xxxx.xxx/xxxx..xx/......../......../xxxx..xx/xxxx.xxx~3rrrd,4qllu,14ddl~3h,4I1,1i2~vl~",8.1],
+    ["Plus",8,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~3jrdrd,18dll,49drd~32,1w,4i~lh~",8.2],
+    ["Mushroom",14,"xx...xx/x.....x/......./......./xx...xx/xx...xx~1hrd,0udr,48dld,52ddd,2wlu,3klu~14,0b,4m5,5r,23,3a~~",8.2],
+    ["Plus",10,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~0wur,28ddlu,42rddd~0i1,2g,4c2~~",7.3],
+  ],
+  [
+    ["Donut",8,"...../...../..x../...../.....~24lld,3dddllur,11lddd~2b2,391,1j~~",8.9],
+    ["Ladder",7,"..x../..x../...../...../..x../..x..~0quld,4aruul,1nurd,3elld~09,48,1f,3t~g5~",10.2],
+    ["Stairs",7,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~0eldr,2xrdr,41ld~0q1,2c1,4m~~rl",15.3],
+    ["Big Box",11,"...../...../...../...../.....~10dddd,09llul,2mul,3ouul~161,0l,231,3n1~~",10.3],
+    ["Shoe Box",5,"...../...../...../.....~0glur,1hurdr,48lul~03,19,4e~60~",12.7],
+    ["Cat",9,".xxxxx./..xxx../......./......./......./x.....x~3Bruru,1mdlu,0yld,5erulu,2qurd~3A1,1h,0n,5d,2D3~~",10.3],
+    ["Star",11,"xxx.xxx/xxx.xxx/......./x.....x/x.....x/..xxx../.xxxxx.~4tdl,0oulll,2vlu,5xuld~4G2,0F,2a1,5j3~~",11.5],
+    ["Bunny",6,"..xx../..xx../....../....../x....x~3ell,0gldldr,47uld~3m2,0b1,44~~",13.3],
+    ["Big Box",11,"...../...../...../...../.....~4kurul,5lrrur,26ul,38ldrr~49,5o1,2h,323~~",13.8],
+    ["Shoe Box",10,"...../...../...../.....~40ddd,3durd,0illuru~44,331,012~~",17],
+  ],
+  [
+    ["Cross",9,"..xx../....../x....x/x....x/....../..xx..~27lu,0mdl,4eru,1tdl,3vlu~25,0p2,4q2,1a,3g~8l~",17.6],
+    ["Bone",10,"..xxxx../......../......../..xxxx..~2mrd,4luru,3cdllur~29,4h,37~~",17.6],
+    ["Diamond",12,"xxx.xxx/xx...xx/x.....x/......./x.....x/xx...xx/xxx.xxx~0oddd,3fddr,23dldr,4puu~0r,3j,2w,4B~~",17.9],
+    ["Bunny",8,"..xx../..xx../....../....../x....x~2fldl,14dddr,31ld,5qrr~2d1,1i,3h,57~~lb",19.2],
+    ["Tree",17,"xxx.xxx/xx...xx/x.....x/xx...xx/x.....x/......./xxx.xxx~0Arr,4iul,2Fll,5ordr,1trr~0f,4n,2h,5z,1g~~",20.5],
+    ["Tall Box",11,"..../..../..../..../..../....~0jlldl,14urd,2bdlul,58dr~06,1m,22,53~~",22.7],
+    ["Hammer",7,"....../....../....../xx..xx/xx..xx/xx..xx~14llld,3gurd,0quuurdd~161,3r1,00~~",23.1],
+    ["Bone",6,"..xxxx../......../......../..xxxx..~2bdrr,3gru,1eddruu~2p,3a1,1i~~od",20],
+    ["Diamond",8,"xxx.xxx/xx...xx/x.....x/......./x.....x/xx...xx/xxx.xxx~1bldr,4nldr,0odrru,5Dld~1B,4f2,0p3,5j1~~",18.1],
+    ["Arrow",9,"xxxx.xxx/xxxx..xx/......../......../xxxx..xx/xxxx.xxx~1cdrrd,4hrrdl,2srd~1p,4A1,2o~~s4",22.7],
+  ],
+  [
+    ["Tree",14,"xxx.xxx/xx...xx/x.....x/xx...xx/x.....x/......./xxx.xxx~0xdr,3wdlu,4tdruu,5hurdd~0g,3z,4j,5f~~",25.9],
+    ["Stairs",6,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~00dr,2kdru,1tddl~0f,2y2,1e1~~lj",27.3],
+    ["Plus",10,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~4quull,3xuur,2frr~4n,3j,2w~~",30.6],
+    ["Donut",16,"...../...../..x../...../.....~2ild,05rru,4jdl,1gdluu~2e1,081,40,14~~",34.9],
+    ["Bone",8,"..xxxx../......../......../..xxxx..~4ouu,0arr,2nulu~491,0l1,2p~~hd",30],
+    ["Plus",10,"xx..xx/xx..xx/....../....../xx..xx/xx..xx~4ddruu,2xul,0nllu~4h,22,0i~~",34.9],
+    ["Stairs",8,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~3tlu,0jrd,5zllu,1cur~3e,0l3,51,102~~",37.5],
+    ["Shoe Box",11,"...../...../...../.....~3frurur,1jll,5druu~332,161,55~~",42.9],
+    ["Heart",10,"x..x..x/......./......./x.....x/xx...xx/xxx.xxx~1pul,2gluld,0Cuu,5culdll~122,2j2,01,5n1~~",65.2],
+    ["Donut",11,"...../...../..x../...../.....~46ddl,3eldr,14ldr,00rrd~4a3,3o1,152,0m~~",83.3],
+  ],
+  [
+    ["Bunny",10,"..xx../..xx../....../....../x....x~0suuuur,1kdruul,4juulu~01,1b,4h~~",83.3],
+    ["Turtle",9,"xxx..xxx/.x....x./......../......../.x....x.~0vuu,4kuuld,1Blll,3srru~0q,4i2,1r1,3p~~",93.8],
+    ["Boat",10,"xxx..xxx/xxx...xx/xxx.xxxx/......../x......x/xx....xx~2slu,0bur,3ordrr,5Hrr~2q1,0B2,3c,5v~~Au",115.4],
+    ["Two Rooms",13,"...x.../...x.../......./...x.../...x...~21dr,4brul,5prd,37dr,0jlll,1surd~2w,4n,50,3r,06,1k~~",115.4],
+    ["Cat",13,".xxxxx./..xxx../......./......./......./x.....x~0gllddru,1jlldr,2Euld,3Arrul,58lu~0q,1r,26,3k,5c~~",125],
+    ["Fish",11,"xxx..xx./x.....x./......../x.....x./xxx..xx.~3vul,0juur,2quuld,5suurdd~3r,0f,27,5D~~",177.8],
+    ["Arrow",11,"xxxx.xxx/xxxx..xx/......../......../xxxx..xx/xxxx.xxx~2Bulu,3lul,1purrd,5vlu~2o3,3n,142,5g~~",93.8],
+    ["Boat",9,"xxx..xxx/xxx...xx/xxx.xxxx/......../x......x/xx....xx~1zul,5ylu,3Cldlu,2juru~1u,5t,3o,2G~~",115.4],
+    ["Stairs",14,"..xxxx/...xxx/....xx/x....x/xx..../xxx.../xxxx..~2fdld,3sdlu,4eulu,1dlu~20,3t2,4m3,1E~~",164.7],
+    ["Bone",10,"..xxxx../......../......../..xxxx..~0krr,1orur,31drr~0g,1e2,301~~",167.8],
+  ],
+];
+// Two both-ways ones for each letter: [fewest moves, board, tries].
+export const LETTERS_BOTH = {
+  A: [
+    [8,"x....x/....../..xx../....../....../..xx../..xx..~4nlur,11dl,2ydru,0klu,59ur,3plddr~4i,1s,2c,0a,5q,3r~~",5.7],
+    [9,"x....x/....../..xx../....../....../..xx../..xx..~5plddr,01rrd,3iur,2sluru,4tdldr~56,0k,3h,2v,47~~",45.5],
+  ],
+  B: [
+    [9,".....x/....../..xx../.....x/..xx../....../.....x~2tdl,49ul,0krrur,3urd,18llu,5Duld~2a,4c,0E,31,14,5s~~",5.7],
+    [12,".....x/....../..xx../.....x/..xx../....../.....x~3ordd,08rrdr,51rr,1Cru,2mlllu,4tdld~30,0i,56,14,2u,47~~",60],
+  ],
+  C: [
+    [5,"x...../....../..xxxx/..xxxx/..xxxx/....../x.....~15dllu,0uur,2iru~1v,0w,24~~",3.4],
+    [9,"x...../....../..xxxx/..xxxx/..xxxx/....../x.....~0ouuru,1pddru,33rrd,5Eul~0a,18,3z,5j~~",39.5],
+  ],
+  D: [
+    [6,".....x/....../..xx../..xx../..xx../....../.....x~2pdl,4jld,0all,1mruu~2d,4g,0B,1A~~",5.6],
+    [10,".....x/....../..xx../..xx../..xx../....../.....x~0zld,28ru,3pulur,1hddl,5oddru,4add~0C,2x,30,1w,57,4D~~",8.3],
+  ],
+  E: [
+    [8,"....../....../..xxxx/.....x/..xxxx/....../......~3Dul,1plu,02dl,21ld,4krr~3A,1C,0v,2j,4d~~",4.8],
+    [14,"....../....../..xxxx/.....x/..xxxx/....../......~1wrd,3vulu,2Eur,4udr~1c,38,2j,42~~",25],
+  ],
+  F: [
+    [7,"....../....../..xxxx/.....x/.....x/..xxxx/..xxxx~21dl,3vdluur,4cdrr,1qru~2s,32,48,10~~",6.8],
+    [9,"....../....../..xxxx/.....x/.....x/..xxxx/..xxxx~2urul,5rlurr,4auldl,0juld~27,56,4B,0b~~",25.9],
+  ],
+  G: [
+    [10,"x...../....../..xxxx/..x.../..xx../....../x.....~3yuurd,18urd,5aur,2zdl,4idd,0jddr~3C,1c,56,2d,4D,0b~~",4],
+    [6,"x...../....../..xxxx/..x.../..xx../....../x.....~0lrd,5jldr,22dlu,1yru~0E,5n,2x,1c~~",20.8],
+  ],
+  H: [
+    [16,"..xx../..xx../....../....../....../..xx../..xx..~0luld,1Buu,3nulu,2qrrdd,5bul,4Auu~0F,1t,3i,27,5j,4d~~",5.4],
+    [13,"..xx../..xx../....../....../....../..xx../..xx..~4bul,5Euru,2ldll,3Bluu,1kurr,0jluru~4m,5h,2n,3a,11,0s~~",39.5],
+  ],
+  I: [
+    [7,"....../....../xx..xx/xx..xx/xx..xx/....../......~2bulll,0udrur,51ld,1Eur~2x,07,58,1a~~",2.9],
+    [10,"....../....../xx..xx/xx..xx/xx..xx/....../......~3zldll,0Bur,5flulul,1krdl~39,02,5A,1F~~",23.1],
+  ],
+  J: [
+    [7,"xx..../xx..../xxx..x/xxx..x/..x..x/.....x/x...xx~4Duur,2lruul,35llld~4b,2v,3y~~",5.7],
+    [7,"xx..../xx..../xxx..x/xxx..x/..x..x/.....x/x...xx~3sdlldr,13rddd,52drd~3b,1u,5o~~",25.4],
+  ],
+  K: [
+    [8,"..xx../..x.../.....x/....xx/.....x/..x.../..xx..~10dru,0odrd,2luurd,3Euul,5crd~1p,0k,2e,3A,5F~~",2.4],
+    [9,"..xx../..x.../.....x/....xx/.....x/..x.../..xx..~1fddr,3gur,4duul,0vuuru,2xrdr~1z,3q,4u,06,2i~~",15.3],
+  ],
+  L: [
+    [6,"..xxxx/..xxxx/..xxxx/..xxxx/..xxxx/....../......~0Ellull,1jldr,3curd~01,10,3F~~",4],
+    [10,"..xxxx/..xxxx/..xxxx/..xxxx/..xxxx/....../......~0xdl,10rddd,2wll,3cddr~06,1E,2F,3z~~",27.3],
+  ],
+  M: [
+    [8,"..xxx../...x.../......./......./..x.x../..xxx../..xxx..~0Lruulu,1juurd,3olurr,2Hluuru,4fulur~09,1e,3E,2r,4v~~",5.2],
+    [10,"..xxx../...x.../......./......./..x.x../..xxx../..xxx..~3ylur,2sur,4nrruu,17drr,0jruul,5Lru~30,28,41,1z,0h,5t~~",17.4],
+  ],
+  N: [
+    [5,"..xxx../...xx../....x../......./..x..../..xx.../..xxx..~01ddd,19dd,3ldd~0x,1M,3o~~",1.1],
+    [5,"..xxx../...xx../....x../......./..x..../..xx.../..xxx..~0gdld,21ldr,1Huluu~0y,2o,1h~~",1.2],
+  ],
+  O: [
+    [10,"x....x/....../..xx../..xx../..xx../....../x....x~5cddru,38urr,16ru,09rdd~5t,3y,1h,0d~~",4.4],
+    [11,"x....x/....../..xx../..xx../..xx../....../x....x~38rurdd,2Elul,57ur,1Buuu,4sruuu~36,2c,5C,1y,4o~~",37.5],
+  ],
+  P: [
+    [7,".....x/....../..xx../....../.....x/..xxxx/..xxxx~24lll,1nlur,00ddr,38rrr~2B,17,0q,3j~~",2],
+    [11,".....x/....../..xx../....../.....x/..xxxx/..xxxx~08ru,40drdld,1kldldd,3nuulddl~0s,42,14,31~~",25],
+  ],
+  Q: [
+    [11,"x....xx/......x/..xx..x/..xx..x/..xx..x/......./x......~4irull,02rr,1Iull,3Mllul,2sru,5ful~41,0E,1l,3e,2F,5w~~",2.2],
+    [11,"x....xx/......x/..xx..x/..xx..x/..xx..x/......./x......~0quulu,18rur,4Kll,2Aluur,3wuu,5Lrulu~0H,1t,47,2C,3B,51~~",22.7],
+  ],
+  R: [
+    [7,".....x/....../..xx../....../.....x/..x.../..xx..~4vdl,5slurr,27dluu,34dr,1xrdr~41,5q,2h,3o,19~~",8],
+    [10,".....x/....../..xx../....../.....x/..x.../..xx..~2sluru,3quld,18lul,5hulul,4zdlul~2u,3n,1i,56,4d~~",11.4],
+  ],
+  S: [
+    [8,"x...../....../..xxxx/....../xxxx../....../.....x~5mll,1jul,0tldr,37rurdr~5x,1D,01,3i~~",3.3],
+    [9,"x...../....../..xxxx/....../xxxx../....../.....x~4mrddlu,29lu,33rd,1dul~4b,2x,3i,1E~~",18.5],
+  ],
+  T: [
+    [6,"....../....../xx..xx/xx..xx/xx..xx/xx..xx/xx..xx~0xlur,14dldl,37rull~0b,1C,3D~~",5],
+    [9,"....../....../xx..xx/xx..xx/xx..xx/xx..xx/xx..xx~0ldluu,22drr,4Dlu,50rd~0b,25,43,54~~",40.5],
+  ],
+  U: [
+    [9,"..xx../..xx../..xx../..xx../..xx../....../x....x~47lddr,5wdl,2ydlu,3odr~4m,5a,2p,3t~~",4.5],
+    [9,"..xx../..xx../..xx../..xx../..xx../....../x....x~4urdr,04rd,1grddd,3Eull~47,0s,1o,3p~~",19.5],
+  ],
+  V: [
+    [7,"..xxx../..xxx../..xxx../..x.x../x.....x/xx...xx/xxx.xxx~0dul,4rulu,5odr~0u,4e,5t~~",5.8],
+    [8,"..xxx../..xxx../..xxx../..x.x../x.....x/xx...xx/xxx.xxx~2crdd,0vrruu,5fuu,1trdrr~2e,05,5J,17~~",15.5],
+  ],
+  W: [
+    [8,"..xxx../..xxx../..x.x../......./......./...x.../..xxx..~28ldr,5Drurd,4Hlur,0dldr,3vulll~2w,5s,4h,0u,3M~~",1.4],
+    [6,"..xxx../..xxx../..x.x../......./......./...x.../..xxx..~3duld,1ndd,21ddlu,0tddl~3l,1z,2w,0o~~",4.5],
+  ],
+  X: [
+    [6,"..xx../..xx../x....x/xx..xx/x....x/..xx../..xx..~15ld,0drdr,3sddr,57lu~1p,0v,3g,5z~~",5],
+    [9,"..xx../..xx../x....x/xx..xx/x....x/..xx../..xx..~06rdrd,5zlul,1urur,3lur~0B,55,1b,31~~",18.8],
+  ],
+  Y: [
+    [9,"..xx../..xx../....../x....x/xx..xx/xx..xx/xx..xx~26dr,0qru,50rd,4Cur~25,0a,5k,4g~~",5],
+    [7,"..xx../..xx../....../x....x/xx..xx/xx..xx/xx..xx~1cur,0xdluuu,55ldd,2fdr~1h,00,51,2b~~",23.1],
+  ],
+  Z: [
+    [11,"....../....../xxx.../xx...x/x...xx/....../......~03dl,1yrdll,3qdlu,5fdd,2udrr,45ddld~0k,14,37,51,2x,4a~~",1.8],
+    [11,"....../....../xxx.../xx...x/x...xx/....../......~4gdl,56rur,23dd,0Aruurr,14rdd~4x,5C,20,0a,1u~~",7.1],
+  ],
+};
