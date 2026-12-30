@@ -28,7 +28,7 @@ const X = [1, HP], Y = [0, HP];
 export const GROUND = -3.5; // how far the ground is below the board's floor
 const SUN = [-0.33, -0.86, 0.56]; // (from above and in front, a bit from the left: pieces throw their shadow on the board)
 const base = { fog: 0.0085, sun: SUN, sunColor: '#fff6e2', sunPower: 0.86, up: '#f2f5ff', upPower: 0.7, down: '#d9cbdc', downPower: 0.62, road: { style: 0, a: '#fff', b: '#fff', edge: '#fff' }, land: { kind: 0, top: '#94d85a', top2: '#c4e06a', rock: '#c49a68', sand: '#dcc088', water: '#4fb0e4' }, pal: PLACES.farm.pal };
-const make = (q) => ({ ...base, ...q, sky: { ...q.sky }, land: { ...base.land, ...q.land }, pal: { ...base.pal, ...q.pal } });
+export const make = (q) => ({ ...base, ...q, sky: { ...q.sky }, land: { ...base.land, ...q.land }, pal: { ...base.pal, ...q.pal } });
 
 export const THEMES = {
   toy: make({ shape: 'room', panel: '#ecdcbf', holes: '#cfb68a', frame: '#dc9f5a', dots: '#6a5cff', sky: { top: '#a9d4f2', mid: '#c4e4f7', low: '#e7cfae' }, friend: 'bunny' }),
@@ -81,15 +81,15 @@ const OWN = {
 export const thing = (kind, r, pal) => (OWN[kind] || MORE[kind] || SCENERY[kind])(r, pal);
 
 /* ---------- putting a place together ---------- */
-const poseAt = (x, y, z, a = 0) => { const c = Math.cos(a), s = Math.sin(a); return [x, y, z, c, s, 0, -s, c, 0, 0, 0, 1]; };
+export const poseAt = (x, y, z, a = 0) => { const c = Math.cos(a), s = Math.sin(a); return [x, y, z, c, s, 0, -s, c, 0, 0, 0, 1]; };
 const LITE = { orb: 'blob', rod: 'peg', ball: 'orb', cyl: 'rod', cone: 'spike' }, lite = (q) => (LITE[q.m] && q.mat !== SW ? { ...q, m: LITE[q.m] } : q);
-const none = () => ({ big: new Big(), idx: [], wet: new Big(), wetIdx: [], alive: [] });
-function put(P, T, r, kind, x, y, z, a, k, far) {
+export const none = () => ({ big: new Big(), idx: [], wet: new Big(), wetIdx: [], alive: [] });
+export function put(P, T, r, kind, x, y, z, a, k, far) {
   const parts = thing(kind, r, T.pal), pose = poseAt(x, y, z, a);
   for (const q of parts) P.big.part(P.idx, pose, far ? lite(q) : q, k);
   if (parts.moves) P.alive.push({ f: { x, y, z, rx: pose[3], ry: pose[4], rz: 0, tx: pose[6], ty: pose[7], tz: 0, nx: 0, ny: 0, nz: 1 }, k, ph: r() * 9, moves: parts.moves });
 }
-function sheet(P, T, xs, ys, at, seed, sea) {
+export function sheet(P, T, xs, ys, at, seed, sea) {
   const w = xs.length, h = ys.length, L = T.land, V = [], top = hex(L.top), top2 = hex(L.top2), i0 = P.big.n, water = hex(L.water), known = new Map();
   for (const y of ys) for (const x of xs) V.push(at(x, y));
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -104,7 +104,7 @@ function sheet(P, T, xs, ys, at, seed, sea) {
     if (sea != null && Math.min(V[a][2], V[b][2], V[c][2], V[d][2]) < sea + 0.05) { const [e, f, g, k] = [a, b, c, d].map(v); P.wetIdx.push(e, f, g, e, g, k); }
   }
 }
-const spread = (a, b, n, p = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = (i / n) * 2 - 1; return lerp(a, b, (Math.sign(u) * Math.abs(u) ** p + 1) / 2); });
+export const spread = (a, b, n, p = 1) => Array.from({ length: n + 1 }, (_, i) => { const u = (i / n) * 2 - 1; return lerp(a, b, (Math.sign(u) * Math.abs(u) ** p + 1) / 2); });
 
 /** Everything that stands in a place, with a board of w by h squares in the middle (board: null for none). */
 export function buildPlace(id, { w = 12, h = 8, board = {}, seed = 5 } = {}) {
@@ -137,7 +137,7 @@ export function buildPlace(id, { w = 12, h = 8, board = {}, seed = 5 } = {}) {
   return P;
 }
 /** Indoors: a playroom, or a workshop at night. */
-function room(P, T, r, w) {
+export function room(P, T, r, w) {
   const U = w / 2, works = T.shape === 'works', B = 6.5, top = 13, add = (list, x, y, z, k = 1, a = 0) => { for (const q of list) P.big.part(P.idx, poseAt(x, y, z, a), q, k); };
   // the floor, plank by plank (or plate by plate), and the wall
   if (works) { for (let i = -9; i < 9; i++) for (let j = -7; j < 3; j++) add([box(0, 0, -0.1, 1.48, 1.48, 0.1, (i + j) % 2 ? '#3c4676' : '#434e80', MT)], i * 3 + 1.5, j * 3 + 1, GROUND); }

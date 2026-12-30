@@ -45,6 +45,7 @@ const own = (name) => ({
 const WARDROBE = 12;
 const HOCKEY = ['stars', 'crowns', 'num', 'trick', 'streak', 'high', 'kit'];
 const MARBLE = ['s', 'fix', 'two', 'builds'];
+const WOBBLE = ['s', 'two', 'num'];
 
 /*
  * Each part: read(device, id) -> what this iPad has, in the shared shape (or null)
@@ -93,6 +94,13 @@ const PARTS = {
   },
   dinos: { ...own('dinos'), join: each(max) }, // My dinosaurs: how often each has hatched
   hero: { ...own('hero'), join: newest }, // My character: the last one picked
+  wobble3: {
+    // Wobble Bridge: its bridges (a bit each: across, dry, the star, the crown), those crossed together, and how far the number
+    // bridge has got. Hat, planks, speed and how many they piled up stay on each iPad (the numbers are shared by the game itself).
+    read: (d, id) => { const v = picks(own('wobble3').read(d, id), WOBBLE); for (const k of WOBBLE) if (isObj(v[k]) && !Object.keys(v[k]).length) delete v[k]; return Object.keys(v).length ? v : null; },
+    join: (a, b) => { const v = { s: each((x, y) => (x || 0) | (y || 0))(a?.s, b?.s), two: each(max)(a?.two, b?.two), num: { ...((a?.num?.n || 0) >= (b?.num?.n || 0) ? a?.num : b?.num) } }; for (const k of WOBBLE) if (!Object.keys(v[k]).length) delete v[k]; return v; },
+    write: (d, id, v) => own('wobble3').write(d, id, { ...(own('wobble3').read(d, id) || {}), ...v }),
+  },
   marble3: {
     // Marble Run: its puzzles (a bit each: solved, the stars, the crown), machines mended and built together, and machines of their
     // own. Which marble, how fast and which place stay on each iPad.
