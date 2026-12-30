@@ -6,6 +6,7 @@ import { Road } from '../hop3-road.js';
 import { LEVELS, Order, OrderRoad } from '../hop3-orders.js';
 import { newRun, step, sizeOf, placeOf, floorAt, HW, PH } from '../hop3-sim.js';
 import { Coach, wayFor, startLevel } from '../hop3-coach.js';
+import { NUMBERS } from '../hop3-numbers.js';
 import { rng } from '../puzzles.js';
 
 const lay = (words, way = 'easy') => { const r = new Road(way); r.add(words); return r; };
@@ -81,6 +82,27 @@ test('a child who double-taps, forgets to tap and mistimes: with the lesson hard
   const a = mean(true), b = mean(false), all = JSON.stringify([a, b]);
   assert.ok(a.bumps < 1 && a.doubles < 1.5 && a.t < 80, all);
   assert.ok(b.bumps > a.bumps * 3 && b.doubles < 3, all);
+});
+test('a wide stream needs two taps, whoever runs there: a mat with two dots, and a ring in the air', () => {
+  const words = '. . . . . . ~ ~ . . . . . . .', far = (taps, level) => { const { run, names } = go(words, taps, { level, to: 9.6 }); return !names.includes('fall') && run.b > 9; };
+  for (const level of [0, 1, 2, 3]) {
+    let one = 0, two = 0;
+    for (let b = 4.4; b < 5.9; b += 0.1) { one += far([b], level); for (let d = 0.3; d < 1.1; d += 0.1) two += far([b, b + d], level); }
+    assert.ok(one === 0 && two > 25, `level ${level}: ${one} with one tap, ${two} with two`);
+  }
+  // somebody who doesn't tap: the coach waits on the mat and at the ring, and shows both taps
+  const road = lay(words), run = newRun(road, { way: wayFor('easy', 3) }), c = new Coach({ level: 3 }), marks = [], said = [], names = [];
+  for (let t = 0; t < 60 && run.b < 10; t += 1 / 60) { const m = c.look(run), rate = c.rate(run, 1 / 60); if (m && !marks.includes(m)) marks.push(m); if (rate === -1) c.press(run); step(run, Math.max(0, rate) / 60, rate === -1, (n) => { names.push(n); c.hear(n, run); }); for (let w = c.said(); w; w = c.said()) said.push(w); }
+  assert.deepEqual([run.bumps, names.includes('double'), said.includes('two')], [0, true, true], `${names}`);
+  const [a, b] = marks; assert.ok(a.taps === 2 && a.at.on && b.second && !b.at.on && Math.abs(a.then.y - b.at.y) < 1.2, 'the mat, then the ring');
+});
+test('one stream or fruit after the other: Number Road starts with one tap, brings two in slowly, and says so when somebody always taps twice', () => {
+  const wide = (id) => NUMBERS.find((l) => l.id === id).road.filter((w) => /~ ~ /.test(w) && !w.includes('<')).length;
+  assert.deepEqual([wide('n5'), wide('n10') > 0, wide('n10') < wide('ntwos'), wide('ntwos') >= 5], [0, true, true, true]);
+  const c = new Coach({ level: 3 }), road = lay('. . . . a . . . . a . . . .'), run = newRun(road, { way: wayFor('easy', 3) }), said = [];
+  for (let i = 0; i < 3; i++) c.hear('flip', run);
+  c.look(run); for (let w = c.said(); w; w = c.said()) said.push(w);
+  assert.deepEqual([said, c.mark.taps], [['one'], 1]);
 });
 test('who starts where: new, or bumping a lot, the whole lesson; who mostly gets home without a bump needs none', () => {
   assert.deepEqual([startLevel({ brought: 0 }), startLevel({ brought: 24, clean: 3 }), startLevel({ brought: 24, clean: 10 }), startLevel({ brought: 24, clean: 20 })], [3, 3, 2, 0]);

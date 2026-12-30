@@ -146,31 +146,31 @@ export const NUMBERS = [
     '. . x . . . . .', '. . x . . . . .', '. x . . . x . .', '. . . .=2* .=2G .=2* . .', '. . x . . . * .',
   ], { pace: 1.15, tip: 'Hop on the numbers, one after the other!' }),
   L('n10', 'Count to Ten', 'spots10', 'numbers', { seq: range(1, 10), fruit: 'sgk', say: 'Let\u2019s count to ten!' }, [
-    '. . x . . . x .', '. . . x . . . .', '. . x x . . . .', '. x . . . ~ . .', '. . x . . x . .', '. . x .=2* .=2G .=2* . .', '. . x x . . . .',
+    '. . x . . . x .', '. . . x . . . .', '. . x x . . . .', '. x . . . ~ . .', '. . . . ~ ~ . . .', '. . x . . x . .', '. . . ~ ~ . x . .', '. . x .=2* .=2G .=2* . .', '. . x x . . . .',
   ], { pace: 1.1 }),
   L('nhow', 'How Many?', 'fox', 'orchard', { quiz: 'how', ask: 5, fruit: 'aeo', say: 'Can you count? Hop up to the high balloon, or stay low!' }, [
     '. . . . . . . Q', '. . y . . . . . . Q', '. . . . .=2* .=2G .=2* . . . . Q', '. . y . . . . . . Q', '. . * . . . . . Q',
   ], { pace: 1.12, tip: 'Tap: you jump to the high one. Don\u2019t tap: you run into the low one.' }),
   L('nrocket', 'Countdown', 'spacedog', 'numbers', { seq: range(1, 10).reverse(), fruit: 'tgk', rocket: true, say: 'My rocket needs juice! Count down from ten!' }, [
-    '. . x . . x . .', '. . x x . . . .', '. . ^ . . x . .', '. . T .+4G . . x .', '. . x x . . . .', '. x . . ~ . x .', '. . x . . * . .',
+    '. . x . . x . .', '. . x x . . . .', '. . . ~ ~ . x . .', '. . ^ . . x . .', '. . T .+4G . . x .', '. . x x . . . .', '. x . . ~ . x .', '. . x . . * . .',
   ], { pace: 1.05 }),
   L('nnext', 'What Comes Next?', 'ant', 'beach', { quiz: 'next', ask: 6, fruit: 'bga', say: 'I walk in a row. Which number comes next?' }, [
     '. . . . . . . Q', '. . y . . . . . . Q', '. . y y . . . . . . Q', '. . . ~ . . . . . Q', '. . y; .+4G y . . . . . . Q', '. . y . . . . . . Q',
   ], { pace: 1.1 }),
-  L('ntwos', 'Two by Two', 'bunny', 'snow', { seq: range(2, 20, 2), fruit: 'h', say: 'Cherries come in twos! Two, four, six\u2026' }, [
-    '. . x . . . x .', '. / x . . \\ . .', '. . x x . . . .', '. . ^ . . x . .', '. . x .=2* .=2G .=2* . .', '. x . . ~ . x .', '. . x . x . . .', '. . x . . . . .',
-  ], { pace: 1.05 }),
+  L('ntwos', 'Two by Two', 'bunny', 'snow', { seq: range(2, 20, 2), fruit: 'h', say: 'I hop in twos! Tap, tap, over the water! Two, four, six\u2026' }, [
+    '. . . . ~ ~ . x . .', '. . . ~ ~ . x . .', '. . x . . . . .', '. . . ~ ~ . x . .', '. . . ~ ~ . x . .', '. . x .=2* .=2G .=2* . .', '. . . ~ ~ . x . .', '. . x . . x . .',
+  ], { pace: 1.1, more: ['. . . ~ ~ . x . .', '. . x . . . . .'] }),
   L('nbig', 'The Bigger One', 'elephant', 'jungle', { quiz: 'big', ask: 6, fruit: 'bgc', say: 'I like big numbers! Which one is bigger?' }, [
     '. . . . . . . Q', '. . y . . . . . . Q', '. . . ^ . . . . . Q', '. . <vine ~ ~+2* ~ > . . . . . . Q', '. . . .=2* .=2G .=2* . . . . Q', '. . y y . . . . . . Q',
   ], { pace: 1.08 }),
   L('nfives', 'High Five!', 'starfish', 'beach', { seq: range(5, 50, 5), fruit: 'smo', say: 'I have five arms! Count in fives with me!' }, [
-    '. . x . . . x .', '. . x . . ~ . .', '. . x . . ~ x .', '. . T .+4G . . x .', '. . x x . . . .', '. . ^ . . x . .', '. x . . . x . .',
+    '. . x . . . x .', '. . x . . ~ . .', '. . . ~ ~ . x . .', '. . T .+4G . . x .', '. . x x . . . .', '. . ^ . . x . .', '. x . . . x . .',
   ], { pace: 1.02 }),
   L('nmore', 'One More!', 'moonmouse', 'market', { quiz: 'more', ask: 6, fruit: 'lek', say: 'One more, please! Which number is that?' }, [
     '. . . . . . . Q', '. . y . . . . . . Q', '. . T . . . . . . Q', '. . y . ^ . . . . . Q', '. . T .=3* .=3G .=3* . . . . Q', '. . y y . . . . . . Q',
   ], { pace: 1.06 }),
   L('ntens', 'All the Way to 100', 'octopus', 'clouds', { seq: range(10, 100, 10), fruit: 'eur', say: 'Ten, twenty, thirty\u2026 all the way to one hundred!' }, [
-    '. . x . . . x .', '. . x . ~ . x .', '. . <fly ~+2* ~+3x ~+3* ~+2x ~+4* ~+4G ~+2* > . . .', '. . x . . ^ . .', '. . x x . . . .', '. x . . ~ . x .', '. . x . . . . .',
+    '. . x . . . x .', '. . . ~ ~ . x . .', '. . <fly ~+2* ~+3x ~+3* ~+2x ~+4* ~+4G ~+2* > . . .', '. . x . . ^ . .', '. . x x . . . .', '. x . . ~ . x .', '. . x . . . . .',
   ], { pace: 1 }),
   L('nplus', 'Plus, Plus, Plus', 'alien', 'numbers', { quiz: 'plus', ask: 6, fruit: 'tuv', say: 'Beep! How many are there together?' }, [
     '. . . . . . . Q', '. . y . . . . . . Q', '. . ~y . . . . . . Q', '. . . .=1 .=2* .=3G .=3 . . . . Q', '. . y ^ . . . . . . Q', '. . y y . . . . . . Q',

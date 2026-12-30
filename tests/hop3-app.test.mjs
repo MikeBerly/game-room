@@ -270,7 +270,7 @@ test('the hop lesson: the mats lead somebody who never taps home on Easy, and th
   await page.evaluate(() => { game().begin('splash'); });
   await page.click('.fh-gobtn', { force: true });
   await until(() => game().state === 'play' && game().st.coach);
-  assert.ok((await said()).some((t) => /yellow mat/.test(t)));
+  assert.ok((await said()).some((t) => /for the mat/.test(t)));
   await until(() => game().state === 'end');
   assert.equal(await page.evaluate(() => game().cur.order.done), true);
   await page.click('[data-r="end"] [data-do="again"]');

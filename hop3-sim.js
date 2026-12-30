@@ -96,7 +96,7 @@ export function landing(run, a) {
     const nb = b + 0.03, ny = yOn(a, nb);
     for (const t of c.tops) { if (t.a > nb + 0.1) break; if (nb < t.a - 0.04 || nb > t.b + 0.04) continue; const z = topZ(t, nb); if (y >= z - 0.02 && ny <= z) return { b: nb, on: 'top', top: t }; }
     const f = floorAt(c, nb, run.fi - 2);
-    if (f && ny <= zOf(f, nb)) return { b: nb, on: 'floor' };
+    if (f && ny <= zOf(f, nb) && y > zOf(f, nb) - 0.5) return { b: nb, on: 'floor' }; // (not: into the bank from below)
     if (ny < SEA) return { b: nb, on: 'hole' };
     b = nb; y = ny;
   }
@@ -112,7 +112,7 @@ const likes = (run, th) => (th.k !== 'fruit' ? 0 : run.wants ? run.wants(th.f, t
  */
 function aim(run, a) {
   const c = run.course, { w, avoid } = run.way, n0 = a.b0;
-  let best = null, num = false;
+  let best = null, num = false, reach = avoid;
   const offer = (b, z, d, cost) => { const n = b - n0; if (n > 0.16 && Math.abs(d) <= w && (!best || cost < best.cost)) best = { n, z, cost }; };
   for (let i = run.i; i < c.things.length && c.things[i].b < n0 + 4.2; i++) {
     const th = c.things[i];
@@ -132,11 +132,14 @@ function aim(run, a) {
     offer(b, z, b - n0 - (s ?? a.vy / a.g), 0.5 + Math.abs(b - n0 - (s ?? 1)));
   }
   if (!best) {
-    const off = (b, z, d) => { if (Math.abs(d) <= avoid && b - n0 > 0.2) best = { n: b - n0, z }; };
+    const off = (b, z, d) => { if (Math.abs(d) <= reach && b - n0 > 0.2) best = { n: b - n0, z }; };
     const bad = (b) => c.things.find((th) => th.b > b - 1 && th.b < b + 1 && alive(run, th) && (th.k === 'spike' || fruitById[th.f]?.spiky || likes(run, th) < 0) && b - th.b > -half(run, th) - 0.05 && b - th.b < half(run, th) + PASS);
     const spot = (b) => { const f = floorAt(c, b, run.fi - 2); return f && zOf(f, b); };
     if (L.on === 'hole') {
       const next = c.floor.find((f) => f.a > n0 + 0.3 && f.a > L.b - 1.2), was = [...c.floor].reverse().find((f) => f.b < L.b + 0.2 && f.b > n0 + 0.2);
+      let here = null;
+      for (let k = Math.max(0, run.fi - 2); k < c.floor.length && c.floor[k].a < n0; k++) here = c.floor[k];
+      if (next && here && next.a - here.b > 1.5 && next.a - here.b < 3.2 && run.jumps < 2 && !run.way.help) reach = Math.min(reach, 0.3); // (a wide stream is for two hops: nobody gets over it with one)
       if (next) off(next.a + 0.14, zOf(next, next.a + 0.14), next.a + 0.14 - L.b);
       if (!best && was) off(was.b - 0.12, zOf(was, was.b - 0.12), L.b - was.b + 0.12);
     } else {
@@ -244,8 +247,9 @@ function ahead(run, act = null, wait = 0) {
     else if ((n === 'land' || n === 'tramp' || n === 'clunk' || n === 'vine') && t >= wait) down ??= c.b;
   };
   for (; t < wait - 0.01 && !hurt; t += 0.05) step(c, dt, false, ev);
+  if (wait && !c.on) return -100; // (over the edge by then)
   if (!hurt) act?.(c, ev);
-  while (!hurt && c.state === 'play' && c.b < run.b + 5 && (down == null || c.b < down + 0.42)) step(c, dt, false, ev);
+  while (!hurt && c.state === 'play' && c.b < run.b + 5 && (down == null || c.b < down + 0.6)) step(c, dt, false, ev);
   return v + (c.gold - gold) * 25 + (c.coins - coins) * 0.4 - (hurt ? 100 : 0);
 }
 /** A tap on the ground: a hop, or, when it is too early for a good one, a hop in a moment. */
