@@ -85,7 +85,7 @@ export function wobble3Game(k) {
     const tells = (t, s) => { bubble(t, s); say(t); };
     /** Which buttons there are now. */
     function hud(o) { if ('help' in o) show('help', !!o.help); if ('side' in o) { show('side', !!o.side); if (typeof o.side === 'string') $('side').innerHTML = o.side; } }
-    const wave = () => { const el = $('help'); el.classList.remove('wave'); void el.offsetWidth; el.classList.add('wave'); };
+    const wave = () => { const el = $('help'); el.classList.remove('waving'); void el.offsetWidth; el.classList.add('waving'); };
 
     /* ---------- little pictures ---------- */
     const me = (p = kid) => `<span class="rt3-me" style="--kid:${esc(p.color || '#ff7a3d')}">${hero?.svg?.(p.id) || esc(p.avatar || '🙂')}</span>`;
@@ -130,7 +130,7 @@ export function wobble3Game(k) {
     function enter(id, ...a) {
       audio(); clearTimeout(behindT); mode?.stop?.(); book.refresh();
       stage(); st.quiet = false; st.tick = null; st.paint = null; st.room = null; st.high = 0; st.zoom = 0; mutes();
-      hud({ help: false, side: false }); G.meter(false); $('help').classList.remove('wave');
+      hud({ help: false, side: false }); G.meter(false); $('help').classList.remove('waving');
       $('over').innerHTML = ''; root.dataset.mode = id; bubble(''); shout('');
       mode = modeOf(id); state = 'play';
       open(null); show('hud', true);

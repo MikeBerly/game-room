@@ -91,7 +91,7 @@ export function puzzleMode(G) {
     state = 'edit'; tries++; touched = G.T; st.halt(); st.mood('oh'); paint();
     if (tries === 3 || (tries > 3 && tries % 4 === 0)) { G.tells(`${result} Tap me, I can help!`); st.mood('hello'); wave(); } else G.tells(result || pick(NOPE), 2.4);
   }
-  const wave = () => { const el = $('help'); el.classList.remove('wave'); void el.offsetWidth; el.classList.add('wave'); };
+  const wave = () => { const el = $('help'); el.classList.remove('waving'); void el.offsetWidth; el.classList.add('waving'); };
 
   /* ---------- it worked ---------- */
   function card() {
