@@ -255,6 +255,7 @@ export function wormGame(k) {
         else if ('hint' in d)
           board.hint((what) => {
             // Too much of a tangle (or, in One Way, stuck): everyone still out goes back to where they started.
+            if (what === 'back') say('It still works from here!');
             if (what !== 'stuck' && what !== 'lost') return;
             say(what === 'stuck' ? 'That one’s stuck! Let’s put them back and try again.' : 'Let’s put them back and try again.');
             board.putBack();

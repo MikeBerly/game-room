@@ -72,13 +72,14 @@ export function problem(lv) {
 }
 
 /**
- * What may happen on a level. twoWay: worms can also be pulled by the tail (Wiggly Worms).
+ * What may happen on a level. twoWay: worms can also be pulled by the tail (Wiggly Worms, and Worm Genius's tangles).
+ * tail(): asked when they can't, whether this once it's allowed all the same (a back-up).
  *   start()                 how things stand at the beginning
  *   step(now, i, end, c)    worm i's head (or tail) goes onto square c: { cells, home, hop }, or null if it can't.
  *                           home: it's gone into its hole; hop: the tunnel mouth it came out of
  *   ways(now, i)            every step worm i could take: [[end, square], …]
  */
-export function rulesOf(lv, { twoWay = false } = {}) {
+export function rulesOf(lv, { twoWay = false, tail = () => false } = {}) {
   const { w, h, floor, worms, holes, gate } = lv;
   const out = new Map(lv.tunnels.flatMap(([a, b]) => [[a, b], [b, a]]));
   const holeAt = new Map(holes.map((o) => [o.cell, o])), mine = worms.map((v) => holes.find((o) => o.color === v.color));
@@ -97,7 +98,7 @@ export function rulesOf(lv, { twoWay = false } = {}) {
   }
   function step(now, i, end, c) {
     const at = now[i];
-    if (!at || c < 0 || (end === 'tail' && !twoWay) || !near(end === 'head' ? at[0] : at.at(-1)).includes(c)) return null;
+    if (!at || c < 0 || (end === 'tail' && !twoWay && !tail()) || !near(end === 'head' ? at[0] : at.at(-1)).includes(c)) return null;
     const hole = holeAt.get(c);
     if (hole && inUse(now, hole)) return hole === mine[i] && !lidLeft(now, hole) ? { cells: null, home: true } : null;
     const one = onto(now, i, end, at, c);

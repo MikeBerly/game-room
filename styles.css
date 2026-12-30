@@ -1844,6 +1844,7 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
 .wm-worm.hinted { animation: wm-hint 1s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
 .wm-worm.hinted .wm-out { stroke: #fff; stroke-width: .9; }
 .wm-hand { opacity: .92; }
+.wm-tails { pointer-events: none; animation: wm-glow .7s ease-in-out infinite alternate; }
 .wm-way { pointer-events: none; animation: wm-glow 1s ease-in-out infinite alternate; }
 .wm-flower { opacity: 0; transition: opacity .3s .15s; }
 .wm-pit { transform-box: fill-box; transform-origin: center; transition: transform .3s ease-in, opacity .3s ease-in; }
@@ -1870,7 +1871,7 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
 @keyframes wm-pop { from { transform: scale(0); } }
 @keyframes wm-dance { from { transform: rotate(-14deg); } to { transform: translateY(-.14px) rotate(14deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .wm-eyes, .wm-worm.hinted, .wm-way, .wm-spin, .wm-dance { animation: none; }
+  .wm-eyes, .wm-worm.hinted, .wm-way, .wm-tails, .wm-spin, .wm-dance { animation: none; }
 }
 
 /* ---------- 🧠 Worm Genius (genius.js, genius-maker.js) ---------- */
@@ -1912,6 +1913,14 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
 .wg-grid.days { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .wg-name h2 { margin: 12px 0 0; font-size: 24px; }
 .wg-grid.letters { grid-template-columns: repeat(auto-fill, minmax(104px, 118px)); }
+.wg-kind { margin: 14px 0 0; font-size: 21px; font-weight: 900; }
+.wg-switch { display: flex; gap: 6px; width: max-content; max-width: 100%; margin: 4px auto 0; padding: 5px; border-radius: 999px; background: #e6def5; }
+.wg-switch button { border: 0; border-radius: 999px; padding: 8px 20px; min-height: 48px; font-size: 18px; font-weight: 800; background: none; color: #574a68; }
+.wg-switch button[aria-pressed='true'] { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(43, 34, 56, .2); }
+.wg-title .wg-way { flex-basis: 100%; text-align: center; font-size: 15px; font-weight: 800; color: var(--muted); }
+.wg-back i { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.wg-back u { width: 11px; height: 11px; border-radius: 50%; background: #d9d2e6; } .wg-back u.on { background: #6d28d9; }
+.wg-back[aria-pressed='true'] { background: #6d28d9; color: #fff; border-color: #6d28d9; } .wg-back[aria-pressed='true'] u { background: #ffffff55; } .wg-back[aria-pressed='true'] u.on { background: #fff; }
 .wg-adults { align-self: center; background: none; border: 0; font-size: 16px; font-weight: 800; color: var(--muted); min-height: 44px; padding: 0 18px; margin-top: 6px; }
 .fun.wg-main.playing { padding: 4px 18px 14px; }
 .wg-play { position: relative; display: grid; gap: 12px; grid-template-rows: minmax(0, 1fr) auto; height: calc(100dvh - 100px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 420px; }
@@ -1970,14 +1979,19 @@ h1 .dino { display: inline-block; height: 1.1em; vertical-align: -0.2em; }
   .wg-side { gap: 5px; }
   .wg-note { min-height: 0; font-size: 15px; }
   .wg-title b { font-size: 20px; }
+  .wg-note span { font-size: 22px; } .wg-note { line-height: 1.15; }
   .wg-btns { gap: 6px; }
-  .wg-btns .btn, .wk-tools .btn { min-height: 38px; font-size: 15px; }
+  .wg-play .wg-btns { grid-template-columns: 1fr 1fr; }
+  .wg-play .wg-btns .btn { padding: 2px 6px; line-height: 1.1; }
+  .wg-play .wg-btns .wg-back { grid-column: 1 / -1; order: -1; } .wg-play .wg-btns .btn.big { font-size: 16px; }
+  .wg-btns .btn, .wk-tools .btn { min-height: 42px; font-size: 15px; }
   .wg-btns .btn.big { font-size: 17px; padding: 4px 16px; }
 }
-@media (orientation: portrait) { .wg-tabs:not(.worlds) { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (orientation: portrait), (max-width: 1000px) { .wg-tabs:not(.worlds) { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @media (max-width: 620px) {
   .wg-top { grid-template-columns: 1fr; }
   .wg-tab b { font-size: 13px; }
+  .wg-tabs:not(.worlds) .wg-tab b { font-size: clamp(11px, 3vw, 13px); }
   .wg-grid.days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .wg-own { grid-template-columns: 1fr; }
   .fun.wg-main { padding-left: 12px; padding-right: 12px; }
