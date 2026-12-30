@@ -19,8 +19,9 @@ const WAIT = [[6.05, -1.45], [7.35, -1.3], [6.6, 1.6], [7.95, 1.65]], BENCH = 0.
 const LANE = { l: 0.34, r: -0.06 }, RAFT = { y: -4.35, z: SEA + 0.12 }, GOOD = '#35c27a', HM = '#ffb31f', BAD = '#ff4d6d';
 
 export class Crossing {
-  constructor(G, level, { players = [G.kid], ev = () => {}, may = () => true, did = () => {} } = {}) {
+  constructor(G, level, { players = [G.kid], ev = () => {}, may = () => true, did = () => {}, known = [] } = {}) {
     Object.assign(this, { G, level, players, tell: ev, may, did, fingers: new Map(), acc: 0, note: 0, creakAt: 0, went: [], show: {}, marks: {}, moved: 0, paused: false, tipped: 0, over: false, beat: 0 });
+    this.known = new Set(known); // (expert bridges: whose dots are known)
     this.b = new Bridge(level, (n, ...a) => this.on(n, ...a), { two: players.length > 1 });
     const st = (this.st = G.stage()), b = this.b;
     st.scene({ place: level.place, plank: G.book.plank, hooks: b.hung.length > 0, wheels: Array.isArray(level.post) });
@@ -28,7 +29,7 @@ export class Crossing {
     const n = { l: 0, r: 0 };
     for (const side of ['l', 'r']) { const l = b.folk.filter((f) => f.side === side), big = [...l].sort((x, y) => y.m - x.m || x.id - y.id).slice(0, Math.max(0, l.length - 2)); let front = 0, back = l.length === 3 ? 2.5 : 2; for (const f of l) f.slot = big.includes(f) ? back++ : front++; }
     this.bench = ['l', 'r'].map((side) => b.folk.filter((f) => f.side === side).length > 2);
-    for (const f of b.folk) { const a = st.actor(`f${f.id}`, { who: f.who, m: f.m, roll: f.roll, pips: f.m }), [x, y, z] = this.waitAt(f); a.set(x, y, z); a.face = Math.PI + (f.side === 'l' ? -0.5 : 0.5); a.yaw = a.face; }
+    for (const f of b.folk) { const a = st.actor(`f${f.id}`, { who: f.who, m: FOLK[f.who].m, roll: f.roll, pips: this.dots(f), pack: f.pack }), [x, y, z] = this.waitAt(f); a.set(x, y, z); a.face = Math.PI + (f.side === 'l' ? -0.5 : 0.5); a.yaw = a.face; }
     b.sleep.forEach((s, i) => { const a = st.actor(`z${i}`, { who: s.who, m: s.m, pips: s.m, sit: 'sleep' }); a.ride(s.x, 0.5); });
     b.me.forEach((m, i) => { const p = players[i], a = st.actor(`me${i}`, { ...G.figure(p), m: 0, k: 0.94 }); a.ride(m.x, -0.62); });
     this.wide = Math.max(1.1, b.hung.length * 0.68 + 0.1);
@@ -41,6 +42,11 @@ export class Crossing {
   waitAt(f) { const s = f.side === 'l' ? -1 : 1, [x, y] = f.slot === 2.5 ? [7.4, 1.6] : WAIT[f.slot % 4]; return [s * x, y, TOP + (f.slot >= 2 ? BENCH : 0)]; }
   homeAt(f) { const s = f.side === 'l' ? 1 : -1, n = this.b.folk.filter((o) => o.side === f.side && o.st === 'home' && o !== f).length, [x, y] = HOME[n % HOME.length]; return [s * x, y, TOP + STEP]; }
   toRaft(q, h) { const n = this.b.hung.length, x = (h.id - (n - 1) / 2) * 1.36; q.hook = null; q.tx = x; q.ty = RAFT.y; q.tz = RAFT.z + 0.22 + (h.n < 0 ? 0.1 : heightOf(h.n)); }
+  /** What the label over somebody says: their dots, or '?' as long as nobody knows. */
+  knows(f) { return !this.level.tickets || this.known.has(f.id); }
+  dots(f) { return this.knows(f) ? f.m : '?'; }
+  /** Now their dots are known (and those of everybody who is the same). */
+  know(list) { for (const f of list) if (!this.known.has(f.id)) { this.known.add(f.id); for (const o of this.b.folk) if (o.who === f.who && o.pack == null && f.pack == null) this.known.add(o.id); } }
   me(i = 0) { return this.st.actor(`me${i}`); }
   body(f) { return this.st.actor(`f${f.id}`); }
 
@@ -59,7 +65,7 @@ export class Crossing {
   }
   pose(f) {
     const a = this.body(f), s = f.side === 'l' ? -1 : 1, { b, G } = this;
-    a.pips = f.st === 'home' || f.st === 'swim' ? 0 : f.m;
+    a.pips = f.st === 'home' ? (this.level.tickets && G.T - f.homeT < 1.6 ? f.m : 0) : f.st === 'swim' ? 0 : this.dots(f);
     a.glow = this.show.who?.includes(f.id) && f.st === 'wait' ? 1 : 0;
     a.hold = f.st === 'on' && (f.hold && b.steep) && !f.roll ? 1 : 0;
     if (f.st === 'on') { if (a.u == null && !a.jump) a.ride(f.x, LANE[f.side]); if (a.u != null) a.u = this.net ? a.u + (f.x - a.u) * this.soft : f.x; a.face = Math.PI + (f.halt ? 0 : -s * 0.6 * -1); a.hop = 0; } else if (f.st === 'ready') { const n = b.queue.filter((i) => b.folk[i].side === f.side).indexOf(f.id); a.walk(s * (EDGE + 0.45 + Math.max(0, n) * 0.85), LANE[f.side] - 0.2, TOP); a.hop = 0.05; } else if (f.st === 'wait' && !a.jump && !a.wet) { const [x, y, z] = this.waitAt(f); a.walk(x, y, z); a.hop = 0; a.wave = this.over ? 0 : (G.T * 0.09 + a.ph) % 1 > 0.93 ? 1 : 0; } else if (f.st === 'home') { a.dance = this.over ? 1 : G.T - (f.homeT || 0) < 1.6 ? 1 : 0; a.wave = this.over ? 1 : 0; }
@@ -69,7 +75,7 @@ export class Crossing {
     const { b, st, G } = this; let n = 0;
     for (const f of b.folk) { if (f.st !== 'on') { f.note = null; continue; } const k = Math.floor((f.x + HALF) / 0.9); if (f.note == null) { f.note = k; n++; continue; } if (k !== f.note) { f.note = k; n++; } }
     if (n && G.T - this.note > 0.14 && !b.creaking) { this.note = G.T; st.snd.next(0.85); }
-    if (b.creaking && G.T > this.creakAt) { const u = b.bad / TIP; this.creakAt = G.T + lerp(0.5, 0.2, u); st.snd.play('creak', u); st.shake = Math.max(st.shake, 0.12 + u * 0.35); }
+    if (b.creaking && G.T > this.creakAt) { const u = b.bad / (b.hold ?? TIP); this.creakAt = G.T + lerp(0.5, 0.2, u); st.snd.play('creak', u); st.shake = Math.max(st.shake, 0.12 + u * 0.35); }
   }
   weather(dt) {
     const { b, st, G } = this, w = b.wind(), k = 1 - Math.exp(-dt * 4);
@@ -91,7 +97,7 @@ export class Crossing {
   meter() {
     const { b, G, st } = this, el = G.level;
     if (!el) return;
-    const x = clamp(-st.th / 0.36, -1, 1), bad = b.wetT > 0 ? 0 : clamp(b.bad / TIP, 0, 1), key = `${x.toFixed(2)} ${bad.toFixed(2)} ${b.creaking}`;
+    const x = clamp(-st.th / 0.36, -1, 1), bad = b.wetT > 0 ? 0 : clamp(b.bad / (b.hold ?? TIP), 0, 1), key = `${x.toFixed(2)} ${bad.toFixed(2)} ${b.creaking}`;
     if (key === this.metered) return;
     this.metered = key; el.style.setProperty('--x', x.toFixed(3)); el.style.setProperty('--bad', bad.toFixed(2)); el.classList.toggle('bad', b.creaking); el.classList.toggle('good', Math.abs(st.th) < LEAN * 0.5);
   }
@@ -106,13 +112,14 @@ export class Crossing {
       case 'unready': S.play('back'); break;
       case 'step': { const a = this.body(f); if (f.roll) { a.ride(f.x, LANE[f.side]); S.play('roll'); } else { a.leap(...st.pos(f.x + f.dir * 0.25, 0, LANE[f.side]), { dur: 0.24, high: 0.25, then: (o) => f.st === 'on' && o.ride(f.x, LANE[f.side]) }); S.play('step', f.m); } st.dust(-f.dir * HALF, -0.4, SURF, 3 + f.m); break; }
       case 'home': {
+        if (this.level.tickets) this.know([f]);
         const a = this.body(f), [hx, hy, hz] = this.homeAt(f), n = this.b.home; f.homeT = G.T + 0.8;
         a.leap(hx, hy, hz, { dur: 0.85, high: 1.3, flip: f.roll ? 0 : 1, then: (o) => { st.dust(o.x, o.y, o.z, 4); st.hearts3(o.x, o.y, o.z + 1.3, 4); } }); a.face = Math.PI + (f.side === 'l' ? 0.5 : -0.5);
         S.play('home', n); G.count(n, this.b.folk.length, f);
         this.went = [...this.went.filter((t) => G.T - t < 1.3), G.T]; if (this.went.length > 1 && !this.b.over) G.shout(`<b>${['', '', 'Two', 'Three', 'Four', 'Five', 'Six'][Math.min(6, this.went.length)]} at once!</b>`, 'gold wb3-at', 1100);
         break;
       }
-      case 'back': { const a = this.body(f); a.leap(...this.waitAt(f), { dur: 0.6, high: 0.7 }); S.play('no'); break; }
+      case 'back': { if (this.level.tickets) this.know([f]); const a = this.body(f); a.leap(...this.waitAt(f), { dur: 0.6, high: 0.7 }); S.play('no'); break; }
       case 'creak': S.play('creak', 0.2); break;
       case 'phew': if (x > 0.7) { S.play('phew'); } break;
       case 'hook': S.play('hook', Math.abs(x.n)); st.shake = Math.max(st.shake, 0.08); break;
@@ -132,6 +139,7 @@ export class Crossing {
   }
   splash({ side, wet, off }) {
     const { st, G } = this;
+    if (this.level.tickets) this.know(wet);
     this.tipped = side; this.th0 = st.th; this.letGo(); this.show = {};
     st.snd.play('tip'); st.shake = 1;
     const dive = (a, i, home) => { a.hold = a.dance = a.wave = 0; const x = clamp(a.x + side * 0.7, -4.6, 4.6), y = -2.7 - (i % 3) * 0.55; a.leap(x, y, SEA, { dur: 0.62 + i * 0.05, high: 0.9, flip: a.roll ? 0 : -side, then: (o) => { o.wet = 1; st.splashAt(o.x, o.y, 0.6 + o.k * 0.4); if (i < 3) st.snd.play('splash', 0.8); o.speed = 4.4; o.walk(home, y, SEA); st.after(2, () => { o.speed = 3.6; }); } }); };
@@ -212,6 +220,8 @@ export class Crossing {
   letGo() { for (const F of this.fingers.values()) if (F.kind === 'load') { const q = this.st.loadOf(F.h.id); q.held = false; this.toRaft(q, F.h); } this.fingers.clear(); this.st.aim = null; }
 
   /* ---------- help ---------- */
+  /** Not this one now: they only hop. */
+  nope(f) { const a = this.body(f); if (a) a.hop = 0.35; this.G.play('tap'); }
   glow(who = null, hang = null) { this.show = { who, hang }; }
   paint(d) {
     const { st, b, show } = this;

@@ -13,6 +13,11 @@
  *   ice     everybody slides towards the low side        wind   blows on one side, announced
  *   sleep   somebody asleep on the bridge                gull   sits down on an end until it is shooed away (a tap)
  *   post    the middle isn't in the middle, or it moves
+ * The expert bridges (wobble3-expert.js) have three more:
+ *   tickets one for every trip. A trip is everybody who steps on until the first of them is across; whoever is sent later waits at
+ *           the gate until the bridge is empty, and needs the next ticket. None left and somebody still waits: 'out'
+ *   packs   what they carry, in the order of l and r: null for nothing, or a parcel that weighs so much more (0: it is empty)
+ *   hold    how many seconds of creaking it takes until it tips
  *
  *   const b = new Bridge(level, ev)     ev(name, …) says what happened
  *   b.send(id), b.halt(id), b.walk(x, who = 0), b.hang(id, spot | null), b.shoo()
@@ -46,9 +51,9 @@ const words = (s) => (Array.isArray(s) ? s : (s || '').split(/\s+/).filter(Boole
 
 export class Bridge {
   constructor(L = {}, ev = () => {}, { two = false } = {}) {
-    this.L = L; this.ev = ev; this.two = two; this.bears = L.bears || 9; this.meM = L.me ?? 2;
+    this.L = L; this.ev = ev; this.two = two; this.bears = L.bears || 9; this.meM = L.me ?? 2; if (L.hold) this.hold = L.hold;
     let n = 0;
-    this.folk = ['l', 'r'].flatMap((side) => words(L[side]).map((who) => { const f = FOLK[who]; return { id: n++, who, m: f.m, v: f.v || 1, roll: f.roll || 0, side, dir: side === 'l' ? 1 : -1, st: 'wait', x: 0, vx: 0, halt: false, at: 0 }; }));
+    this.folk = ['l', 'r'].flatMap((side) => words(L[side]).map((who) => { const f = FOLK[who], pack = L.packs?.[n] ?? null; return { id: n++, who, m: f.m + (pack || 0), pack, v: f.v || 1, roll: f.roll || 0, side, dir: side === 'l' ? 1 : -1, st: 'wait', x: 0, vx: 0, halt: false, at: 0 }; }));
     this.me = two ? [{ x: -2.4, lo: -HALF, hi: -0.35 }, { x: 2.4, lo: 0.35, hi: HALF }] : [{ x: 0, lo: -HALF, hi: HALF }];
     for (const q of this.me) { q.to = q.home = q.x; q.v = 0; }
     this.hung = [...(L.hang || []).map((k) => ({ n: k })), ...(L.lift || []).map((k) => ({ n: -k }))].map((q, id) => ({ id, ...q, at: null, t: 0 }));
@@ -56,7 +61,7 @@ export class Bridge {
     this.sleep = (L.sleep || []).map(([who, i]) => ({ who, m: FOLK[who].m, x: spotX(i) }));
     this.star = L.star == null ? null : { x: L.star, got: 0 };
     this.queue = []; // who is about to step on
-    Object.assign(this, { t: 0, th: 0, w: 0, q: 0, bad: 0, wetT: 0, wet: 0, splashes: 0, creaks: 0, creaking: false, over: false, gull: null, gulls: 0, extra: 0 });
+    Object.assign(this, { t: 0, th: 0, w: 0, q: 0, bad: 0, wetT: 0, wet: 0, splashes: 0, creaks: 0, creaking: false, tired: 0, over: false, gull: null, gulls: 0, extra: 0, trips: 0, trip: null, out: false });
     this.th = this.rest();
   }
 
@@ -90,7 +95,7 @@ export class Bridge {
   /** Somebody gets ready to step on. A second tap: no, wait. */
   send(id) {
     const f = this.folk[id];
-    if (!f || this.over || f.st !== 'wait') return false;
+    if (!f || this.over || this.out || f.st !== 'wait') return false;
     f.st = 'ready'; this.queue.push(id); this.ev('ready', f);
     return true;
   }
@@ -133,23 +138,26 @@ export class Bridge {
     for (const f of this.folk) {
       if (f.st !== 'on') continue;
       if (f.roll) { f.vx += (ROLL * Math.sin(this.th) - 0.35 * f.vx) * dt; f.x += f.vx * dt; }
-      else { if (f.halt && !steep && this.t - (f.since || 0) > REST) { f.halt = false; this.ev('go', f); } const v = steep || f.halt ? 0 : WALK * f.v * f.dir; f.vx = v + slide; f.x += f.vx * dt; f.hold = steep; }
+      else { if (f.halt && !steep && this.t - (f.since || 0) > REST) { f.halt = false; this.ev('go', f); } const v = steep || f.halt ? 0 : WALK * f.v * f.dir; f.vx = v + slide; if (v && f.vx * f.dir < 0.45 * WALK) f.vx = 0.45 * WALK * f.dir; /* (uphill on ice: slow, but they get there) */ f.x += f.vx * dt; f.hold = steep; }
       const end = HALF + (f.roll ? 0.3 : 0.25);
-      if (f.x * f.dir > end) { f.st = 'home'; f.at = this.t; this.ev('home', f); } else if (f.x * f.dir < -end) { f.st = 'wait'; f.halt = false; this.ev('back', f); }
+      if (f.x * f.dir > end) { f.st = 'home'; f.at = this.t; if (this.trip) this.trip.shut = true; this.ev('home', f); } else if (f.x * f.dir < -end) { f.st = 'wait'; f.halt = false; this.ev('back', f); }
     }
     for (const m of this.me) { const was = m.x; m.x += clamp(m.to - m.x, -RUN * dt, RUN * dt); m.v = (m.x - was) / dt; }
+    // a trip: until the bridge is empty again
+    if (this.trip && !this.folk.some((f) => f.st === 'on')) { this.trip = null; this.ev('trip', this.trips); if (L.tickets && this.trips >= L.tickets && this.left) { this.out = true; this.queue = []; for (const f of this.folk) if (f.st === 'ready') f.st = 'wait'; this.ev('out'); } }
     // who steps on: one after another, and nobody steps on a bridge that creaks
     for (const s of ['l', 'r']) {
       const id = this.queue.find((i) => this.folk[i].side === s), f = this.folk[id];
-      if (!f || (steep && !f.roll)) continue;
+      if (!f || (steep && !f.roll) || (L.tickets && this.trip?.shut)) continue;
       const x0 = -f.dir * (f.roll ? HALF - 0.3 : HALF);
       if (this.folk.some((o) => o.st === 'on' && o.side === s && Math.abs(o.x - x0) < 1.15)) continue;
       this.queue = this.queue.filter((i) => i !== id);
+      if (!this.trip) { this.trip = { shut: false }; this.trips++; this.ev('ticket', this.trips); }
       Object.assign(f, { st: 'on', x: x0, vx: f.roll ? f.dir * PUSH : 0, halt: false, at: this.t }); this.ev('step', f);
     }
     if (this.star && !this.star.got && this.me.some((m) => Math.abs(m.x - this.star.x) < 0.42)) { this.star.got = this.t; this.ev('star'); }
     // does it hold?
-    if (steep) { if (!this.creaking) { this.creaking = true; this.creaks++; this.ev('creak'); } this.bad += dt; if (this.bad >= (this.hold ?? TIP)) this.splash(); } else { if (this.creaking) { this.creaking = false; this.ev('phew', this.bad); } this.bad = Math.max(0, this.bad - 2 * dt); }
+    if (steep) { if (!this.creaking) { this.creaking = true; this.creaks++; this.ev('creak'); } this.bad += dt; if (this.bad >= (this.hold ?? TIP)) this.splash(); } else { if (this.creaking) { this.creaking = false; this.tired++; this.ev('phew', this.bad); } if (!this.on.length) this.tired = 0; this.bad = Math.max(0, this.bad - (2 * dt) / (1 + 0.4 * this.tired)); /* (many creaks on the way: it recovers more slowly, so that nobody hangs there for ever) */ }
     if (!this.over && !this.left && this.folk.length) { this.over = true; this.ev('won'); }
   }
   /** Everybody falls in. Nobody minds: they swim back to where they came from. */
@@ -173,8 +181,8 @@ export class Bridge {
   }
 
   /* ---------- what it says about how it went ---------- */
-  /** Stars: everybody across, nobody got wet, and the star over the bridge. The crown: with all three, and it never creaked. */
-  get stars() { return [true, !this.wet, this.star ? !!this.star.got : true]; }
+  /** Stars: everybody across, nobody got wet, and the star over the bridge (expert bridges: as few trips as `best`). The crown: with all three, and it never creaked. */
+  get stars() { return [true, !this.wet, this.L.tickets ? this.trips <= (this.L.best || this.L.tickets) : this.star ? !!this.star.got : true]; }
   get crown() { return this.stars.every(Boolean) && !this.creaks; }
 
   /* ---------- as text, for the other iPad ---------- */
@@ -196,7 +204,7 @@ export class Bridge {
   /** The same once more, to try something out. */
   copy() {
     const o = Object.assign(Object.create(Bridge.prototype), this, { ev: () => {} });
-    o.folk = this.folk.map((f) => ({ ...f })); o.me = this.me.map((m) => ({ ...m })); o.hung = this.hung.map((h) => ({ ...h })); o.queue = [...this.queue]; o.star = this.star && { ...this.star }; o.gull = this.gull && { ...this.gull };
+    o.folk = this.folk.map((f) => ({ ...f })); o.me = this.me.map((m) => ({ ...m })); o.hung = this.hung.map((h) => ({ ...h })); o.queue = [...this.queue]; o.star = this.star && { ...this.star }; o.gull = this.gull && { ...this.gull }; o.trip = this.trip && { ...this.trip };
     return o;
   }
 }

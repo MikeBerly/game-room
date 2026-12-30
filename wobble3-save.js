@@ -3,7 +3,7 @@
  *
  * On the iPad (through store.js):
  *   wobble3.{id}   s { [bridge]: bits }      1 everybody across, 2 nobody got wet, 4 the star, 8 the crown (all that in one
- *                                            go, and it never creaked)
+ *                                            go, and it never creaked). An expert bridge has an x at the end: garden1x
  *                  two { [bridge]: 1 }       crossed together with somebody
  *                  num { n, step }           the number bridge: how many are done, how hard it is now
  *                  (progress.js keeps a copy of these three)
@@ -25,7 +25,7 @@ export const WAYS = {
 };
 const EVERY = 90e3, WAY = Object.keys(WAYS);
 
-export function wobbleBook({ kid, device, live = null, others = () => [], onCleanup = () => {}, changed = () => {}, levels = [] }) {
+export function wobbleBook({ kid, device, live = null, others = () => [], onCleanup = () => {}, changed = () => {}, levels = [], expert = [] }) {
   const KEY = `wobble3.${kid.id}`, OLD = `wobble.${kid.id}`, BK = `wobble3-${kid.id}`, shared = !!live?.shared;
   const saved = { s: {}, two: {}, num: {}, best: {}, ...(device.get(KEY) || {}) };
   let heard = false, waiting = false, sentAt = -1e12, last = '', old = device.get(OLD) || {};
@@ -41,11 +41,14 @@ export function wobbleBook({ kid, device, live = null, others = () => [], onClea
     get stars() { return levels.reduce((n, p) => n + book.starsOf(p.id), 0); },
     get solved() { return levels.filter((p) => book.done(p.id)).length; },
     get crowns() { return levels.filter((p) => book.crown(p.id)).length; },
+    /** The same for the expert bridges. */
+    get hardStars() { return expert.reduce((n, p) => n + book.starsOf(p.id), 0); },
+    get hardCrowns() { return expert.filter((p) => book.crown(p.id)).length; },
     get pairs() { return Object.keys(saved.two).length; },
     get numbers() { return saved.num.n || 0; },
     get oldStars() { return Object.values(old.stars || {}).reduce((n, v) => n + (v || 0), 0); },
     /** Everything that counts for a new hat or new planks. */
-    get total() { return book.stars + book.crowns + book.pairs + Math.min(90, book.numbers) + book.oldStars; },
+    get total() { return book.stars + book.crowns + book.hardStars + book.hardCrowns + book.pairs + Math.min(90, book.numbers) + book.oldStars; },
     /** A bridge is crossed: got = [across, dry, star], and the crown. Returns the bits that are new, and what it opened. */
     win(id, got, crown) {
       const was = saved.s[id] || 0, bits = DONE | (got[1] ? DRY : 0) | (got[2] ? STAR : 0) | (crown ? CROWN : 0), before = book.total;

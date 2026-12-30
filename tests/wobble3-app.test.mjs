@@ -122,6 +122,46 @@ test('too heavy on one side: a warning, a splash, everybody swims back; then the
   await done();
 });
 
+test('after three splashes the help comes by itself: arrows over the ones who go together, the others wait, and the bridge is a bit stronger', async () => {
+  const { page, hit, until, said, done } = await open({ saved: { 'wobble3.ana': { ...KNOWN, s: { garden1: 7 } } } });
+  await page.click('[data-level="garden2"]'); await until(() => wb().mode?.c);
+  // the calf alone, and me on the same side: that is too much
+  await page.evaluate(() => { window.each = () => { const b = wb().mode?.c?.b; if (!b || b.splashes >= 3) { window.each = null; return; } b.walk(-5); if (!b.on.length && !b.queue.length && !(b.wetT > 0) && b.me[0].x < -4.5) b.send(0); }; });
+  await until(() => wb().mode.c.b.splashes >= 2 && wb().mode.c.b.wetT <= 0); assert.ok(!(await page.evaluate(() => wb().mode.c.show.who)), 'not yet after two');
+  await until(() => wb().mode.c.b.splashes === 3 && wb().mode.c.show.who?.length);
+  assert.ok((await said()).some((t) => /show you who goes together/.test(t))); assert.ok(await page.evaluate(() => wb().mode.c.b.bears > wb().mode.L().bears));
+  const [who, other] = await page.evaluate(() => { const c = wb().mode.c; return [[...c.show.who], c.b.folk.find((f) => !c.show.who.includes(f.id))?.id]; });
+  if (other != null) { await hit('folk', other); await until(() => said.some((t) => /arrow go first|Not yet/.test(t))); assert.equal(await page.evaluate((i) => wb().mode.c.b.folk[i].st, other), 'wait'); }
+  // and it stays until everybody is across: here somebody does what the arrows say
+  await page.evaluate(() => { window.each = () => { const c = wb().mode?.c; if (!c || c.b.over) return; for (const i of c.show.who || []) if (c.b.folk[i].st === 'wait') wb().mode.c.b.send(i), 0; c.b.walk(Math.max(-5, Math.min(5, c.b.me[0].x - 14 * c.b.th))); if (!c.b.on.length && !c.b.queue.length && c.show.who?.every((i) => c.b.folk[i].st !== 'wait')) c.glow(null, null); }; });
+  await hit('folk', who[0]); await until(() => wb().mode.c.b.home > 0);
+  await done();
+});
+
+test('expert bridges: question marks, tickets, dots that stay known; out of tickets it starts again; and stars of their own', async () => {
+  const { page, hit, until, said, store, done } = await open({ saved: { 'wobble3.ana': { ...KNOWN, s: { garden1: 15 } } } });
+  await page.click('[data-do="hard"]'); await until(() => document.querySelector('.mb3-panel.hard [data-level="garden1x"]'));
+  assert.match(await page.textContent('.wb3-hardly'), /All the bridges/); await page.click('.wb3-cards [data-level="garden1x"]'); await until(() => wb().mode?.c?.b);
+  const pips = () => page.evaluate(() => wb().mode.c.b.folk.map((f) => wb().st.actor(`f${f.id}`).pips)), tickets = () => page.evaluate(() => [document.querySelectorAll('.wb3-tickets i').length, document.querySelectorAll('.wb3-tickets .used').length]);
+  await until(() => wb().st.actor('f0').pips); assert.ok((await pips()).every((q) => q === '?')); assert.deepEqual(await tickets(), [3, 0]); assert.ok((await said()).some((t) => /Nobody shows their dots/.test(t)));
+  // one goes: a ticket is gone, and once they are across their dots are known
+  await page.evaluate(() => { window.each = () => { const b = wb()?.mode?.c?.b; if (b && !b.over) b.walk(Math.max(-5, Math.min(5, b.me[0].x - 14 * b.th))); }; });
+  await hit('folk', 0); await until(() => wb().mode.c.b.trips === 1); assert.deepEqual(await tickets(), [3, 1]);
+  await until(() => wb().mode.c.known.has(0) && !wb().mode.c.b.trip && !(wb().mode.c.b.wetT > 0));
+  // the other tickets go the same way, and then it starts again: with all tickets, and with what is known by now
+  await page.evaluate(() => { window.was = wb().mode.c; const go = window.each; window.each = () => { go(); const b = window.was.b; if (!b.out && !b.on.length && !b.queue.length && !(b.wetT > 0)) b.send(b.folk.find((f) => f.st === 'wait')?.id); if (wb().mode.c !== window.was) window.each = go; }; });
+  await until(() => wb().mode.c !== window.was && wb().mode.c?.b.t > 0.2); assert.ok(await page.evaluate(() => window.was.b.out && !window.was.b.over)); assert.deepEqual(await tickets(), [3, 0]); assert.ok((await said()).some((t) => /Out of tickets/.test(t)));
+  await until(() => wb().st.actor('f0').pips); const p = await pips(); assert.ok(p[0] !== '?', `${p}`);
+  // the light bulb: first the dots, then who goes together
+  if (p.includes('?')) { await page.click('[data-r="help"]'); await until(() => wb().mode.c.known.size === wb().mode.c.b.folk.length); }
+  await page.click('[data-r="help"]'); await until(() => wb().mode.c.show.who?.length);
+  // done as it is written down: three stars and the crown, kept under a name of its own
+  await page.evaluate(async () => { window.each = null; const { groupOf, play } = await import('./wobble3-solve.js'), { Bridge } = await import('./wobble3-sim.js'); const m = wb().mode, b = m.c.b; for (const ids of m.L().trips) { play(b, groupOf(b.copy(), ids)); for (let i = 0; i < 40 && !b.over; i++) b.step(); } });
+  await until(() => wb().mode.state === 'end' && document.querySelector('[data-r="end"] [data-do="next"]')); assert.equal((await store('wobble3.ana')).s.garden1x, 15); assert.match(await page.textContent('[data-r="end"]'), /Only 2 trips/);
+  await page.click('[data-r="end"] [data-do="next"]', { force: true }); await until(() => wb().mode.L().id === 'garden2x');
+  await done();
+});
+
 test('weights: a dotted line shows where the bridge will be, one on a hook, and off again', async () => {
   const { page, fingers, line, until, mode, done } = await open({ saved: { 'wobble3.ana': { ...KNOWN, s: { garden1: 7 } } } });
   await page.click('[data-tab="beach"]'); await page.click('.mb3-card[data-level="beach2"]'); await until(() => wb().mode?.state === 'on' && wb().st.loadOf(0));

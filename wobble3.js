@@ -2,6 +2,7 @@
  * wobble3.js — 🌉 Wobble Bridge: its first screen, and everything its ways to play have in common.
  *
  *   everybody across   40 bridges in eight places, all open (wobble3-levels.js), three stars each and a crown      wobble3-play.js
+ *   expert             the same places, harder: no dots, a ticket for every trip (wobble3-expert.js)                wobble3-play.js
  *   pile them up       they come by balloon, and it never ends: how many can the bridge hold?                     wobble3-pile.js
  *   number bridge      make it level with numbers, then count the ducks across                                    wobble3-number.js
  *   together           a side each, or taking turns, on one iPad or on two                                        wobble3-duo.js
@@ -14,6 +15,7 @@ import { WobbleStage } from './wobble3-stage.js';
 import { heroCell } from './hop3-stage.js';
 import { RUNNERS, nameOf } from './hop3-runners.js';
 import { LEVELS, PLACES, levelById, bitsOf } from './wobble3-levels.js';
+import { EXPERT, expertById } from './wobble3-expert.js';
 import { FOLK } from './wobble3-sim.js';
 import { HATS, PLANKS, hatById, plankById } from './wobble3-looks.js';
 import { wobbleBook } from './wobble3-save.js';
@@ -24,7 +26,7 @@ import { duoMode } from './wobble3-duo.js';
 
 const COLS = 8, ROWS = 6; // of the sheet with the pictures: 40 bridges, then the ways to play
 export const PIC = { pile: 40, number: 41, two: 42, old: 43 };
-export const picPos = (i) => `background-position:${(i % COLS) * (100 / (COLS - 1))}% ${Math.floor(i / COLS) * (100 / (ROWS - 1))}%`;
+export const picPos = (i, rows = ROWS) => `background-position:${(i % COLS) * (100 / (COLS - 1))}% ${Math.floor(i / COLS) * (100 / (rows - 1))}%`;
 /** Who can walk on the bridge for a player: they join once a bridge with them is done (or for some stars). */
 const NAMES = { calf: 'Little cow', trex: 'T. rex', longneck: 'Long-neck', threehorn: 'Three-horn', clubtail: 'Club-tail', plateback: 'Plate-back', moonmouse: 'Moon mouse', threeeye: 'Three-eyes', egg: 'Egg baby', polarbear: 'Polar bear' };
 export const nameFor = (id) => NAMES[id] || nameOf(id);
@@ -38,7 +40,7 @@ export function wobble3Game(k) {
 
   return function wobble(kid, { party = false } = {}) {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const book = wobbleBook({ kid, device, live, others: family, onCleanup, changed: () => (state === 'menu' ? repaint() : mode?.news?.()), levels: LEVELS }), saved = book.saved;
+    const book = wobbleBook({ kid, device, live, others: family, onCleanup, changed: () => (state === 'menu' ? repaint() : mode?.news?.()), levels: LEVELS, expert: EXPERT }), saved = book.saved;
 
     app.innerHTML = soloShell(kid, '🌉 Wobble Bridge', `<div class="roll mb3 wb3">
       <div class="mb3-pad" data-r="pad"></div>
@@ -87,7 +89,7 @@ export function wobble3Game(k) {
 
     /* ---------- little pictures ---------- */
     const me = (p = kid) => `<span class="rt3-me" style="--kid:${esc(p.color || '#ff7a3d')}">${hero?.svg?.(p.id) || esc(p.avatar || '🙂')}</span>`;
-    const pic = (i, cls = '') => `<span class="r3-pic wb3-pic ${cls}" style="${picPos(i)}"></span>`;
+    const pic = (i, cls = '') => `<span class="r3-pic wb3-pic ${cls}" style="${picPos(i, cls === 'x' ? 5 : ROWS)}"></span>`, card = (l) => pic(l.n, l.tickets ? 'x' : ''); // (the expert bridges have a sheet of their own)
     const face = (id, p = kid, cls = '') => (id === 'me' ? `<span class="wb3-face me ${cls}">${me(p)}</span>` : `<span class="wb3-face ${cls}" style="${facePos(id)}"></span>`);
     const starRow = (n, crown, of = 3) => `<span class="mb3-stars" aria-label="${n} of ${of} stars">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}">⭐</i>`).join('')}${crown ? '<u>👑</u>' : ''}</span>`;
     const plankPic = (p) => `<span class="wb3-plank" style="--side:${p.side};--post:${p.post}">${Array.from({ length: 7 }, (_, i) => `<i style="background:${p.c(i)}"></i>`).join('')}</span>`;
@@ -139,21 +141,24 @@ export function wobble3Game(k) {
 
     /* ---------- the first screen ---------- */
     let tab = PLACES.some((p) => p.id === saved.tab) ? saved.tab : PLACES[0].id, behindT = 0;
+    /** The bridges they are looking at: the normal ones, or the expert ones. */
+    const shown = () => (saved.hard ? EXPERT : LEVELS), stars = (hard) => (hard ? `⭐ ${book.hardStars}${book.hardCrowns ? ` 👑 ${book.hardCrowns}` : ''}` : `⭐ ${book.stars}${book.crowns ? ` 👑 ${book.crowns}` : ''}`);
     /** The bridge to do next: the first that isn't done, from the place they are looking at on; then the ones without all the stars. */
-    function upNext(from = LEVELS.findIndex((l) => l.place === tab)) { const l = [...LEVELS.slice(from), ...LEVELS.slice(0, from)]; return l.find((q) => !book.done(q.id)) || l.find((q) => book.starsOf(q.id) < 3) || l.find((q) => !book.crown(q.id)) || l[0]; }
+    function upNext(from = LEVELS.findIndex((l) => l.place === tab)) { const L = shown(), l = [...L.slice(from), ...L.slice(0, from)]; return l.find((q) => !book.done(q.id)) || l.find((q) => book.starsOf(q.id) < 3) || l.find((q) => !book.crown(q.id)) || l[0]; }
     const WAYS = [
       { id: 'pile', name: 'Pile them up', say: 'Pile them up! How many can the bridge hold?', small: () => (book.best() ? `My best: ${book.best()}` : 'How many?') },
       { id: 'number', name: 'Number bridge', say: 'The number bridge!', small: () => (book.numbers ? `${book.numbers} done` : '1, 2, 3 …') },
       { id: 'two', name: 'Together', say: 'Two together!', small: () => 'A side each' },
     ];
     function renderMenu() {
-      const l = upNext(), who = whoOf(kid);
-      $('menu').innerHTML = `<a class="roll-round roll-back" href="${backHref(kid, party)}" aria-label="Back">‹</a><h2>Wobble Bridge</h2>
-        <button class="mb3-total" data-do="dress" aria-label="Me on the bridge. ${book.stars} stars">${face(who)}${book.hat ? `<span class="wb3-em">${hatById[book.hat].em}</span>` : ''}<span>⭐ ${book.stars}${book.crowns ? ` 👑 ${book.crowns}` : ''}</span></button>
-        <div class="mb3-ways wb3-ways"><button class="mb3-next" data-level="${l.id}">${pic(l.n)}<span><b>▶ ${esc(l.name)}</b><small>${esc(PLACES.find((p) => p.id === l.place).name)} ${l.no}</small></span></button>${WAYS.map((w) => `<button data-way="${w.id}">${pic(PIC[w.id])}<b>${w.name}</b><small>${esc(w.small())}</small></button>`).join('')}</div>
-        <div class="mb3-tabs">${PLACES.map((q) => { const n = LEVELS.filter((x) => x.place === q.id).reduce((a, x) => a + book.starsOf(x.id), 0); return `<button data-tab="${q.id}" aria-pressed="${q.id === tab}"><span>${q.em}</span><b>${esc(q.name)}</b><small>${n === 15 ? '✅' : `⭐ ${n}/15`}</small></button>`; }).join('')}</div>
-        <div class="r3-cards mb3-cards wb3-cards">${LEVELS.filter((q) => q.place === tab).map((q) => `<button class="r3-card mb3-card${book.starsOf(q.id) === 3 ? ' all' : book.done(q.id) ? ' done' : ''}${q === l ? ' next' : ''}" data-level="${q.id}">${pic(q.n)}<span class="wb3-bits">${bitsOf(q).join('')}</span><span class="r3-name"><b>${q.no}</b> ${esc(q.name)}</span>${starRow(book.starsOf(q.id), book.crown(q.id))}</button>`).join('')}</div>
-        ${oldHref ? `<div class="mb3-more"><a class="rt3-wide" href="${oldHref(kid)}">${pic(PIC.old)}<span><b>Old favourites</b><small>The first 24 bridges, with fruit, crocodiles and a volcano</small></span></a></div>` : ''}`;
+      const l = upNext(), who = whoOf(kid), hard = !!saved.hard, L = shown();
+      $('menu').classList.toggle('hard', hard);
+      $('menu').innerHTML = `<a class="roll-round roll-back" href="${backHref(kid, party)}" aria-label="Back">‹</a><h2>${hard ? '😎 Expert bridges' : 'Wobble Bridge'}</h2>
+        <button class="mb3-total" data-do="dress" aria-label="Me on the bridge. ${book.stars} stars">${face(who)}${book.hat ? `<span class="wb3-em">${hatById[book.hat].em}</span>` : ''}<span>${stars(hard)}</span></button>
+        <div class="mb3-ways wb3-ways"><button class="mb3-next" data-level="${l.id}">${card(l)}<span><b>▶ ${esc(l.name)}</b><small>${esc(PLACES.find((p) => p.id === l.place).name)} ${l.no}</small></span></button>${WAYS.map((w) => `<button data-way="${w.id}">${pic(PIC[w.id])}<b>${w.name}</b><small>${esc(w.small())}</small></button>`).join('')}</div>
+        <div class="mb3-tabs">${PLACES.map((q) => { const n = L.filter((x) => x.place === q.id).reduce((a, x) => a + book.starsOf(x.id), 0); return `<button data-tab="${q.id}" aria-pressed="${q.id === tab}"><span>${q.em}</span><b>${esc(q.name)}</b><small>${n === 15 ? '✅' : `⭐ ${n}/15`}</small></button>`; }).join('')}</div>
+        <div class="r3-cards mb3-cards wb3-cards">${L.filter((q) => q.place === tab).map((q) => `<button class="r3-card mb3-card${book.starsOf(q.id) === 3 ? ' all' : book.done(q.id) ? ' done' : ''}${q === l ? ' next' : ''}" data-level="${q.id}">${card(q)}<span class="wb3-bits">${q.tickets ? `🎫${q.tickets}${q.packs ? ' 📦' : ''} ` : ''}${bitsOf(q).join('')}</span><span class="r3-name"><b>${q.no}</b> ${esc(q.name)}</span>${starRow(book.starsOf(q.id), book.crown(q.id))}</button>`).join('')}</div>
+        <div class="mb3-more wb3-more"><button class="rt3-wide wb3-hardly" data-do="hard"><span class="wb3-em">${hard ? '🙂' : '😎'}</span><span><b>${hard ? 'All the bridges' : `Expert bridges${saved.met?.hard ? '' : ' <i>NEW</i>'}`}</b><small>${hard ? `With dots ⭐ ${book.stars}` : book.hardStars ? stars(true) : 'No dots, and a ticket for every trip'}</small></span></button>${oldHref ? `<a class="rt3-wide" href="${oldHref(kid)}">${pic(PIC.old)}<span><b>Old favourites</b><small>The first 24 bridges, with fruit, crocodiles and a volcano</small></span></a>` : ''}</div>`;
     }
     function repaint() { if (!root.isConnected) return; const y = $('menu').scrollTop; if (party) modeOf('two').lobby?.(); else renderMenu(); $('menu').scrollTop = y; if (!$('dressScreen').classList.contains('hidden')) renderDress(); }
     /** Behind the menu everybody is walking across, in the place they are looking at. */
@@ -178,7 +183,7 @@ export function wobble3Game(k) {
     function renderDress() {
       const who = whoOf(kid), next = book.next, y = $('dress').scrollTop;
       const it = (attr, id, on, ok, inner, name, small) => `<button class="${ok ? '' : 'locked'}" data-${attr}="${id}" aria-pressed="${on}" aria-label="${esc(name)}">${inner}<small>${small}</small></button>`;
-      $('dress').innerHTML = `<button class="roll-round roll-back" data-do="menu" aria-label="Back">‹</button><h2>Me on the bridge</h2><p class="roll-sub mb3-sum">⭐ ${book.stars + book.oldStars}${book.crowns ? ` &nbsp;👑 ${book.crowns}` : ''}${book.numbers ? ` &nbsp;🔢 ${Math.min(90, book.numbers)}` : ''}${book.pairs ? ` &nbsp;🤝 ${book.pairs}` : ''}${next ? ` &nbsp;·&nbsp; ${next.need - book.total} more for ${next.em}` : ''}</p>
+      $('dress').innerHTML = `<button class="roll-round roll-back" data-do="menu" aria-label="Back">‹</button><h2>Me on the bridge</h2><p class="roll-sub mb3-sum">⭐ ${book.stars + book.hardStars + book.oldStars}${book.crowns + book.hardCrowns ? ` &nbsp;👑 ${book.crowns + book.hardCrowns}` : ''}${book.numbers ? ` &nbsp;🔢 ${Math.min(90, book.numbers)}` : ''}${book.pairs ? ` &nbsp;🤝 ${book.pairs}` : ''}${next ? ` &nbsp;·&nbsp; ${next.need - book.total} more for ${next.em}` : ''}</p>
         <div class="wb3-shelf">${HATS.map((h) => it('hat', h.id, h.id === book.hat, book.has(h), `<span class="wb3-em">${h.em}</span>`, h.name, book.has(h) ? esc(h.name) : `⭐ ${h.need}`)).join('')}</div>
         <div class="wb3-shelf wide">${PLANKS.map((p) => it('plank', p.id, p.id === book.plank, book.has(p), plankPic(p), p.name, book.has(p) ? esc(p.name) : `⭐ ${p.need}`)).join('')}</div>
         <div class="wb3-shelf">${it('who', 'me', who === 'me', true, face('me'), 'Me!', 'Me!')}${CREW.map((c) => { const ok = joined(c); return it('who', c.id, c.id === who, ok, face(c.id), c.name, ok ? esc(c.name) : c.at ? PLACES.find((p) => p.id === levelById[c.at[0]].place).em : `⭐ ${c.need}`); }).join('')}</div>`;
@@ -212,10 +217,11 @@ export function wobble3Game(k) {
       }
       if (mode?.click?.(el, q)) return undefined;
       if (q.p) return modeOf('two').click(el, q); // (who plays with whom)
-      if (q.level) { const l = levelById[q.level]; saved.tab = tab = l.place; book.keep(); return enter('play', l); }
+      if (q.level) { const l = levelById[q.level] || expertById[q.level]; saved.hard = !!l.tickets; saved.tab = tab = l.place; book.keep(); return enter('play', l); }
       if (q.tab) { tab = saved.tab = q.tab; book.keep(); repaint(); soonBehind(); const p = PLACES.find((o) => o.id === tab); return say(`${p.name}! ${p.idea}`); }
       if (q.pile || q.pway) return modeOf('pile').click(el, q);
       if (q.way) { say(WAYS.find((w) => w.id === q.way).say); return modeOf(q.way).open ? modeOf(q.way).open() : enter(q.way); }
+      if (q.do === 'hard') { saved.hard = !saved.hard; saved.met = { ...(saved.met || {}), hard: 1 }; book.keep(); repaint(); $('menu').scrollTop = 0; return say(saved.hard ? 'Expert bridges! Nobody shows their dots.' : 'All the bridges!'); }
       if (q.do === 'dress') { renderDress(); return open('dressScreen'); }
       if (q.r === 'stop') return pause();
       return undefined;

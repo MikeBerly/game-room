@@ -37,6 +37,14 @@ const dotCell = (n) => ({ name: `d${n}`, size: 128, draw(g, s) {
   for (const [a, b] of P) { g.beginPath(); g.arc(a * s, b * s, s * 0.062, 0, 7); g.fill(); }
 } });
 
+/** Nobody knows yet how heavy. */
+const askCell = { name: 'd?', size: 128, draw(g, s) {
+  g.fillStyle = '#ffd23f'; g.strokeStyle = '#1d2142'; g.lineWidth = s * 0.035; g.beginPath(); g.arc(s / 2, s / 2, s * 0.24, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#1d2142'; g.font = `900 ${s * 0.38}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', s / 2, s * 0.525);
+} };
+/** A parcel on the head: they all look the same. */
+const PARCEL = [box(0, 0, 0.2, 0.27, 0.24, 0.2, '#e6b679', S), box(0, 0, 0.2, 0.06, 0.247, 0.206, '#ff4d6d', G), box(0, 0, 0.2, 0.277, 0.05, 0.206, '#ff4d6d', G), ...[-1, 1].map((s) => orb(s * 0.1, 0, 0.45, [0.11, 0.05, 0.07], '#ff4d6d', G))];
+
 /* ---------- drawing ---------- */
 /** Round things that are small on the screen get by with fewer corners: [up to how many px across half of it, the simpler model]. */
 const PLAIN = { ball: [[15, 'orb'], [40, 'bead']], orb: [[9, 'blob']], cyl: [[15, 'rod']], cone: [[12, 'spike']], ring: [[24, 'hoop']], rod: [[4, 'peg']] }, plain = new WeakMap();
@@ -108,7 +116,7 @@ export class WobbleStage extends MarbleStage {
     super(host, o);
     this.snd = new WobbleSounds(o.audio || (() => null));
     Object.assign(this, { th: 0, px: 0, plank: 'wood', actors: new Map(), loads: new Map(), m: {}, paint: null, aim: null, cloud: null, gull: null, hooks: false, wheels: false, danger: 0, zoom: 0, lift: 0, placeId: 'garden', starAt: null });
-    this.pics([1, 2, 3, 4, 5, 6].map(dotCell));
+    this.pics([...[1, 2, 3, 4, 5, 6].map(dotCell), askCell]);
   }
   make() {
     this.cv = document.createElement('canvas'); this.cv.className = 'roll3-canvas'; this.cv.setAttribute('aria-hidden', 'true'); this.host.prepend(this.cv);
@@ -251,7 +259,9 @@ export class WobbleStage extends MarbleStage {
     drawRunner(d, a.who, P, { t: t + a.ph, step: a.step, still: a.still, wave: Math.max(a.wave, a.hold ? 0.8 : 0), dance: a.dance, sit: a.sit ? 1 : 0, dizzy: a.dizzy, k: a.k, flat: Math.max(a.flat, breathe), pic: a.pic, air: j ? 1 : 0, up: j ? 1 - (2 * j.t) / j.dur : 0, flip: j?.flip ? smooth(j.t / j.dur) * j.flip : 0 });
     const high = (a.tall || (a.who === 'me' ? a.pic?.h || 1.62 : 1.5)) * a.k;
     if (a.hat && !j?.flip) { const H = hatById[a.hat], up = a.who === 'me' ? high * (a.pic?.top ?? 0.93) : HEAD[a.who] ? HEAD[a.who] * a.k : high * 0.99, z = up + (a.still < 0.6 ? Math.abs(Math.sin(a.step * Math.PI)) * 0.05 : 0); if (H) { const Q = d.Q[0], hk = a.k * (a.who === 'me' ? 1.05 : 1); Q.set(P); for (let i = 0; i < 3; i++) { Q[i] += P[9 + i] * z; for (const e of [3, 6, 9]) Q[e + i] *= hk; } if (a.who === 'me') Q[1] -= 0.02; d.model(Q, H.parts, hk); } }
-    if (a.pips) this.label(d, `d${a.pips}`, a.x + s * (high + 0.36), a.y - 0.1, a.z + hop + c * (high + 0.4), 0.86);
+    const top = high + (a.pack != null ? 0.42 : 0);
+    if (a.pack != null && !j?.flip) { const Q = d.Q[0], z = (HEAD[a.who] ? HEAD[a.who] * a.k : high * 0.97) + (a.still < 0.6 ? Math.abs(Math.sin(a.step * Math.PI)) * 0.05 : 0); Q.set(P); for (let i = 0; i < 3; i++) Q[i] += P[9 + i] * z; d.model(Q, PARCEL); }
+    if (a.pips) this.label(d, `d${a.pips}`, a.x + s * (top + 0.36), a.y - 0.1, a.z + hop + c * (top + 0.4), 0.86);
     if (a.sit === 'sleep') for (let i = 0; i < 2; i++) { const u = (t * 0.4 + i / 2) % 1; this.label(d, '💤', a.x + 0.35 + u * 0.5, a.y - 0.2, a.z + high * 0.75 + u * 0.9, 0.34 * Math.sin(u * Math.PI) + 0.05); }
     if (a.glow) { const u = 0.5 + 0.5 * Math.sin(t * 6); d.model(this.pose(a.x, a.y, a.z + 0.05), [ring(0, 0, 0, 0.62 * a.k + 0.05 * u, '#ffd23f', 0.3, GL)], 1, 0.5); d.model(this.pose(a.x, a.y - 0.2, a.z + high + 0.95 + 0.14 * u), ARROW, 1, 0.4); }
     return undefined;
