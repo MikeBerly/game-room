@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { LEVELS } from '../wobble3-levels.js';
-import { solve, fetchStar, groupFor } from '../wobble3-solve.js';
+import { solve, fetchStar, groupFor, strongFor, easier } from '../wobble3-solve.js';
 import { Bridge } from '../wobble3-sim.js';
 import { play, pile, turns, KIDS, PILERS } from './wobble3-child.mjs';
 
@@ -23,6 +23,22 @@ test('help is quick, and knows something at the start of every bridge', () => {
 
 test('a child who thinks who goes together gets everybody across nearly everywhere, and mostly dry', () => {
   for (const L of LEVELS) { const l = many((i) => play(L, KIDS['almost 6, thinks'], i)); assert.ok(share(l, (q) => q.done) >= 0.85, `${L.id}: ${share(l, (q) => q.done)}`); assert.ok(share(l, (q) => q.dry) >= 0.6, `${L.id} dry: ${share(l, (q) => q.dry)}`); }
+});
+
+test('nobody gets stuck: whoever is left over alone can still go, if need be on a stronger bridge', () => {
+  let stronger = 0;
+  for (const L of LEVELS) for (const f of new Bridge(L).folk) {
+    const b = new Bridge(L); b.folk.forEach((o) => { if (o.id !== f.id) o.st = 'home'; });
+    const g = strongFor(b); assert.ok(g && g.who.length === 1, `${L.id} ${f.who}`); if (g.bears > b.bears) stronger++;
+  }
+  assert.ok(stronger > 0 && stronger < 60, `${stronger}`);
+  assert.deepEqual([2, 3, 5, 40].map((n) => Math.round(easier({ bears: 10 }, n))), [10, 12, 16, 30]);
+});
+
+for (const part of [0, 1, 2]) test(`somebody little who taps anybody gets across every bridge, because the help comes after three splashes (${part + 1} of 3)`, () => {
+  let wet = 0, n = 0;
+  for (const L of LEVELS.filter((q) => q.n % 3 === part)) for (let s = 1; s <= 4; s++) { const q = play(L, KIDS['almost 4, helped'], s * 5, { limit: 300 }); assert.ok(q.done && q.wet <= 14, `${L.id}: ${JSON.stringify(q)}`); wet += q.wet; n++; }
+  assert.ok(wet / n < 3.2, `${wet / n} splashes each`);
 });
 
 test('the first bridge of every place is for everybody, whoever they tap', () => {

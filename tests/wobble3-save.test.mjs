@@ -51,7 +51,7 @@ test('stars only get more; the crown is something extra; hats and planks open on
   assert.deepEqual(device.get('wobble3.ana').s, { [a.id]: 15, [b.id]: 3 });
   book.pair('beach1'); book.pair('beach1'); book.pair('beach2'); assert.deepEqual([book.pairs, book.total], [2, 8], 'crossed together: each once');
   for (let i = 0; i < 100; i++) book.number(3); assert.deepEqual([book.numbers, book.step, book.total], [100, 3, 8 + 90], 'numbers count up to ninety');
-  assert.ok([...HATS, ...PLANKS].every((q) => q.need <= LEVELS.length * 4));
+  assert.ok([...HATS, ...PLANKS].every((q) => q.need <= LEVELS.length * 8));
 });
 
 test('how many were piled up: kept on the iPad, shared with the others, the better one counts, and little is sent', async (t) => {

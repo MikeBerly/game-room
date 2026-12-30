@@ -32,6 +32,8 @@ export const PLANKS = [
   { id: 'bones', em: '🦴', name: 'Dino bones', need: 80, c: (i) => ['#fff6e0', '#f6ead0'][i % 2], mat: S, side: '#d9c49a', rail: '#fff6e0', knob: '#ff8a3a', post: '#6ab84e', bones: true },
   { id: 'steel', em: '🤖', name: 'Robot', need: 100, c: (i) => (i % 4 < 2 ? '#a9bce4' : '#8fa4d0'), mat: MT, side: '#ffd23f', rail: '#38e8ff', knob: '#ff5a4a', post: '#4a5688', glow: true },
   { id: 'night', em: '🌠', name: 'Starry night', need: 130, c: (i) => ['#2b3a86', '#33449a', '#26337a'][i % 3], mat: G, side: '#1d2660', rail: '#ffe27a', knob: '#ffe27a', post: '#7a4bff', stars: true, glow: true },
+  { id: 'piano', em: '🎹', name: 'Piano', need: 160, c: (i) => (i % 2 ? '#2b3040' : '#ffffff'), mat: G, side: '#8a1f3c', rail: '#ffd23f', knob: '#ffd23f', post: '#2b3040' },
+  { id: 'lava', em: '🌋', name: 'Lava', need: 200, c: (i) => ['#5a2a2f', '#ff6a1f', '#4a2329', '#6b3036'][i % 4], mat: G, side: '#3a1a20', rail: '#ff9a2a', knob: '#ffd23f', post: '#4a2329', glow: true },
 ];
 export const plankById = Object.fromEntries(PLANKS.map((p) => [p.id, p]));
 const made = new Map(), keep = (k, f) => { if (!made.has(k)) made.set(k, f()); return made.get(k); };
@@ -96,6 +98,9 @@ export const HATS = [
   { id: 'party', em: '🥳', name: 'Party hat', need: 85, parts: [cone(0, 0, 0.3, 0.27, 0.34, '#8f7bff', SW), orb(0, 0, 0.66, 0.09, '#ffd23f', G)] },
   { id: 'wizard', em: '🧙', name: 'Wizard hat', need: 105, parts: [rod(0, 0, 0, 0.48, 0.03, '#4a3aa8'), cone(0, 0, 0.42, 0.29, 0.44, '#4a3aa8', G, [1, 0.12]), rod(0, 0, 0.06, 0.295, 0.05, '#ffd23f'), star(0.05, -0.23, 0.32, 0.1, '#ffe27a', GL), star(-0.1, -0.17, 0.5, 0.06, '#ffe27a', GL)] },
   { id: 'flowers', em: '💐', name: 'Flower crown', need: 125, parts: [ring(0, 0, 0.02, 0.29, '#5cb85c', 0.5), ...many(7, (i) => { const a = -1.35 + i * 0.45; return at(petals(RAIN[i], '#fff3a0'), Math.sin(a) * 0.3, -Math.cos(a) * 0.3, 0.06); })] },
+  { id: 'dino', em: '🦖', name: 'Dino hood', need: 145, parts: [ball(0, 0.02, 0, [0.35, 0.36, 0.3], '#5cb85c', S), ...[-0.24, -0.08, 0.1, 0.26].map((y, i) => cone(0, y, 0.33 - Math.abs(y) * 0.35, 0.1, 0.13, i % 2 ? '#ffd23f' : '#ff9f43')), ...[-1, 1].map((e) => orb(e * 0.17, -0.27, 0.16, 0.075, '#ffffff', G)), ...[-1, 1].map((e) => orb(e * 0.17, -0.335, 0.165, 0.035, INK, G))] },
+  { id: 'cake', em: '🎂', name: 'Birthday cake', need: 180, parts: [rod(0, 0, 0.07, 0.33, 0.09, '#ffb3d1', S), rod(0, 0, 0.19, 0.335, 0.035, '#ffffff', G), rod(0, 0, 0.3, 0.23, 0.08, '#fff0b8', S), rod(0, 0, 0.4, 0.235, 0.03, '#ff8fc4', G), ...many(8, (i) => { const a = (i / 8) * TAU; return [orb(Math.sin(a) * 0.29, Math.cos(a) * 0.29, 0.25, 0.045, RAIN[i % 7], G)]; }), rod(0, 0, 0.52, 0.03, 0.1, '#5ab8ff', G), orb(0, 0, 0.67, [0.045, 0.045, 0.075], '#ffc21f', GL)] },
+  { id: 'rocket', em: '🚀', name: 'Rocket', need: 220, parts: [rod(0, 0, 0.3, 0.17, 0.2, '#ffffff', G), cone(0, 0, 0.64, 0.17, 0.15, '#ff5b5b', G), orb(0, -0.15, 0.36, 0.075, '#5ab8ff', G), ...many(3, (i) => { const a = (i / 3) * TAU + 0.5; return [box(Math.sin(a) * 0.2, Math.cos(a) * 0.2, 0.15, 0.06, 0.06, 0.13, '#ff5b5b')]; }), cone(0, 0, 0.04, 0.1, 0.09, '#ffc21f', GL, [1, Math.PI])] },
 ];
 export const hatById = Object.fromEntries(HATS.map((h) => [h.id, h]));
 

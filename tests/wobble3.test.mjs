@@ -59,6 +59,7 @@ test('a hook holds one weight, balloons pull up, a melon rolls down, ice slides,
   const m = new Bridge({ l: 'melon', bears: 12 }); m.walk(5); run(m, 1.5); m.send(0); run(m, 12); assert.ok(m.over, 'it rolls to where I stand');
   const n = new Bridge({ l: 'melon', bears: 12 }); n.walk(-4); run(n, 1.5); n.send(0); run(n, 6); assert.ok(!n.over && n.folk[0].st === 'wait', 'and back the other way');
   const i = new Bridge({ l: 'lamb', ice: true, bears: 20 }), k = new Bridge({ l: 'lamb', bears: 20 }); for (const q of [i, k]) { q.walk(4); run(q, 1); q.send(0); run(q, 2); } assert.ok(i.folk[0].x > k.folk[0].x + 0.3, 'faster down the ice');
+  const u = new Bridge({ l: 'lamb', ice: 2, bears: 22 }); u.walk(-5); run(u, 1); u.send(0); run(u, 60); assert.ok(u.over, 'and up the ice slowly, but never for ever');
   const w = new Bridge({ wind: { first: 5, every: 12, dur: 4, way: 'rl', push: 5 } });
   assert.deepEqual([w.wind(1).soon, w.wind(1).k], [null, 0]); near(w.wind(3).soon, 2); assert.equal(w.wind(7).k, 1); assert.equal(w.wind(7).dir, 1); assert.equal(w.wind(19).dir, -1);
   assert.ok(FOLK.mouse.m === 1 && FOLK.longneck.m === 6);
@@ -126,7 +127,7 @@ test('Number bridge: there is always a right number, never two, and a step is ne
 });
 
 test('hats and planks come one after the other, and all can be had', () => {
-  const all = [...HATS, ...PLANKS], most = LEVELS.length * 4;
+  const all = [...HATS, ...PLANKS], most = LEVELS.length * 8; // (the expert bridges, too)
   assert.equal(new Set(all.map((q) => q.id)).size, all.length);
   for (const q of all) assert.ok(q.name && q.need >= 0 && q.need <= most, `${q.id} ${q.need}`);
   assert.ok(all.filter((q) => q.need > 0 && q.need <= 9).length >= 2, 'the first ones come soon');

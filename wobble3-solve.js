@@ -4,6 +4,9 @@
  *
  *   groupFor(b)        the best thing to do now: { who: [{ id, wait }], hang: { [weight]: spot | null }, later?: { … } } or null
  *   solve(level)       a whole bridge: the groups one after the other, or null
+ *   strongFor(b)       the same, and how strong the bridge has to be for it if nothing works any more
+ *   groupOf(b, ids)    how exactly these can go together, or null
+ *   fewest(level)      in how few trips it can be done, and who goes with whom then
  *   steer(b, who)      where a careful player would stand now
  *   run(b, groups)     plays them
  */
@@ -39,13 +42,13 @@ function* choose(list, max) {
     if (got.length) yield got;
     if (got.length >= max) return;
     const seen = new Set();
-    for (let j = i; j < n; j++) { const k = list[j].side + list[j].who; if (seen.has(k)) continue; seen.add(k); yield* go(j + 1, [...got, list[j]]); }
+    for (let j = i; j < n; j++) { const k = list[j].side + list[j].who + (list[j].pack || ''); if (seen.has(k)) continue; seen.add(k); yield* go(j + 1, [...got, list[j]]); }
   }
   yield* go(0, []);
 }
 /** The groups that might work, without the wobble: quick to work out. Best first. */
-function* groups(b, { max = 4, tries = 4000, loose = false } = {}) {
-  const wait = b.folk.filter((f) => f.st === 'wait').sort((a, c) => c.m - a.m), P = pushes(b), p = typeof b.L.post === 'number' ? b.L.post : 0, reach = b.meM * HALF, tol = b.bears * (loose ? 1.05 : 0.86);
+function* groups(b, { max = 4, tries = 4000, loose = false, ids = null } = {}) { // (ids: exactly these)
+  const wait = b.folk.filter((f) => f.st === 'wait' && (!ids || ids.includes(f.id))).sort((a, c) => c.m - a.m), P = pushes(b), p = typeof b.L.post === 'number' ? b.L.post : 0, reach = b.meM * HALF, tol = b.bears * (loose ? 1.05 : 0.86);
   const base = -PLANK * p + b.sleep.reduce((a, s) => a + s.m * (s.x - p), 0) - b.me.length * b.meM * p, found = [];
   // round things go alone, with a weight where they should roll to if it helps
   const near = (v) => P.reduce((a, c) => (Math.abs(c[0] - v) < Math.abs(a[0] - v) - 0.01 ? c : a))[1];
@@ -53,6 +56,7 @@ function* groups(b, { max = 4, tries = 4000, loose = false } = {}) {
   let n = 0;
   for (const g of choose(wait.filter((f) => !f.roll), max)) {
     if (n > tries) break;
+    if (ids && g.length < ids.length) continue;
     // the first one starts now; the others now or a bit later (behind each other on the same side)
     const go = (i, w) => {
       if (i === g.length) {
@@ -112,13 +116,53 @@ export function groupFor(b, { look = 60, max = 4, creak = false } = {}) {
   }
   return null;
 }
+/** How strong a bridge is for somebody little after so many splashes: from the third one on a fifth stronger each time. */
+export const easier = (L, splashes) => (L.bears || 9) * Math.min(3, 1 + 0.2 * Math.max(0, splashes - 2));
+/**
+ * The same, but there is always an answer: if nobody can go any more (somebody very heavy is left over alone), it says how strong the
+ * bridge has to be. sure: 0.8 means it has to work on a bridge that bears a fifth less, too, so that there is room for mistakes.
+ */
+export function strongFor(b, { sure = 1 } = {}) {
+  for (let k = 1; k < 4; k *= 1.2) { const c = b.copy(); c.bears = b.bears * k * sure; const g = groupFor(c, { look: 40 }) || groupFor(c, { creak: true, look: 60 }); if (g) return { ...g, bears: b.bears * k }; }
+  return null;
+}
+/** How exactly these can cross together without a creak: a group, or null. */
+export function groupOf(b, ids, { look = 14, creak = false } = {}) {
+  for (const loose of [false, true]) { let n = 0; for (const g of groups(b, { max: ids.length, loose, ids })) {
+    if (g.who.length < ids.length) continue;
+    if (n++ > look) break;
+    for (const rest of b.L.wind || Array.isArray(b.L.post) ? [0, 3, 6, 9] : [0]) if (play(b.copy(), { ...g, rest }, { creak })) return { ...g, rest };
+  } }
+  return null;
+}
+/**
+ * A bridge in as few trips as possible: { best, ways, trips: [[ids], …] }. ways: how many different ways there are with so few.
+ * Works out for everybody who can go together at all, then puts those together.
+ */
+export function fewest(L, { max = 4 } = {}) {
+  const b0 = new Bridge({ ...L, tickets: 0 }), n = b0.folk.length, ok = [], seen = new Map();
+  steer(b0, 0).forEach((x, i) => { b0.me[i].x = b0.me[i].to = x; }); b0.th = b0.rest(); // (standing where it is level, if somebody sleeps on it)
+  for (let m = 1; m < 1 << n; m++) {
+    const ids = b0.folk.filter((f) => m & (1 << f.id)).map((f) => f.id), F = ids.map((i) => b0.folk[i]);
+    if (ids.length > max || (ids.length > 1 && F.some((f) => f.roll))) continue;
+    const key = F.map((f) => f.side + f.who + (f.pack || '')).sort().join();
+    if (!seen.has(key)) seen.set(key, !!groupOf(b0.copy(), ids));
+    if (seen.get(key)) ok.push([m, ids]);
+  }
+  const full = (1 << n) - 1, best = new Array(full + 1).fill(99), ways = new Array(full + 1).fill(0), from = [];
+  best[0] = 0; ways[0] = 1;
+  for (let m = 1; m <= full; m++) { const low = m & -m; for (const [g, ids] of ok) if (g & low && (g & m) === g) { const q = best[m ^ g] + 1; if (q < best[m]) { best[m] = q; ways[m] = ways[m ^ g]; from[m] = [g, ids]; } else if (q === best[m] && q < 99) ways[m] += ways[m ^ g]; } }
+  if (best[full] > 90) return null;
+  const trips = []; for (let m = full; m; m ^= from[m][0]) trips.push(from[m][1]);
+  return { best: best[full], ways: ways[full], trips, ok: ok.map((q) => q[1]) };
+}
 /** The whole bridge without a creak: [group, …], or null. With the star (fetched when the bridge is empty, or on the way). */
 export function solve(L, { two = false, look = 40, max = 4, deep = 4000 } = {}) {
   let n = 0;
   const dead = new Set();
   const go = (b, list) => {
     if (b.over) return list;
-    const key = b.folk.filter((f) => f.st !== 'home').map((f) => f.side + f.who).sort().join();
+    const key = b.folk.filter((f) => f.st !== 'home').map((f) => f.side + f.who + (f.pack || '')).sort().join();
     if (dead.has(key)) return null;
     for (const loose of [false, true]) { let tried = 0; for (const g of groups(b, { max, loose })) {
       if (tried++ > look || n++ > deep) break;
