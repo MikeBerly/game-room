@@ -75,7 +75,7 @@ const LEVELS = [
   { name: 'Hot and windy', em: '🔥', time: 35, drop: [6, 9], pool: [...BASIC, 'rock'], fire: [6, 9], wind: [9, 13, 0.9], balloons: true },
   { name: 'Delivery dash', em: '🏃', drop: [6, 9], pool: [...BASIC, ...ROLL], deliver: 7, birds: [9, 13], balloons: true },
   { name: 'Ice in the volcano', em: '🧊', time: 35, drop: [6, 9], pool: BASIC, ice: true, fire: [6, 9] },
-  { name: 'Everything!', em: '🎢', time: 40, drop: [5, 8], pool: [...BASIC, 'rock', ...ROLL], slide: [0.1, 8], fire: [6, 9], birds: [9, 12], balloons: true },
+  { name: 'Everything!', em: '🎢', time: 40, drop: [6, 9], pool: [...BASIC, 'rock', ...ROLL], slide: [0.08, 10], fire: [8, 11], birds: [9, 12], balloons: true },
   { name: 'Volcano finale', em: '🌋', drop: [6, 9], pool: [...BASIC, 'rock', 'melon'], deliver: 8, slide: [0.08, 10], fire: [7, 10], balloons: true },
 ];
 const PER_WORLD = 8;
@@ -101,7 +101,11 @@ const PLANKS = [
 ];
 const HEARTS = 3;
 const FALL_AT = 0.5; // radians: further than this it never leans
-const LEAN_AT = 0.3, HOLD = 3; // more than this for so many seconds, and you fall in
+const LEAN_AT = 0.22, HOLD = 3; // more than this for so many seconds, and you fall in
+// How much too heavy one side has to be for that: a little less with every level of a world (more where presents are carried).
+// What the crane drops always asks for a step, and a step is always enough: at most REACH more than that.
+const TOO_HEAVY = [0.7, 0.55], REACH = 0.8;
+const tooHeavy = (L) => TOO_HEAVY[0] + (TOO_HEAVY[1] - TOO_HEAVY[0]) * ((LEVELS.indexOf(L) % PER_WORLD) / (PER_WORLD - 1)) + (L.deliver ? 0.3 : 0);
 const PERSON = 3; // your character's weight
 const PRESENT = 1.5; // a present's weight, while you carry it (you walk slower, too)
 const PLANK = 3; // the plank's own weight (matters when the post isn't in the middle)
@@ -262,7 +266,7 @@ export function wobbleGame(k) {
       const next = {};
       const KINDS = ['drop', 'tray', 'birds', 'wind', 'fish', 'croc', 'fire'];
       const plan = () => {
-        next.drop = between(L.drop);
+        next.drop = 2.5;
         next.tray = 0.5;
         for (const key of ['birds', 'wind', 'fish', 'croc', 'fire']) next[key] = L[key] ? between(L[key]) : Infinity;
       };
@@ -442,6 +446,10 @@ export function wobbleGame(k) {
       $('[data-stop]').onclick = () => menu();
 
       /* things that happen */
+      /** How much heavier the right side is than the left without me (all: with what is still falling). */
+      const load = (all) => things.reduce((a, t) => a + (t.fall > 0 && !all ? 0 : THINGS[t.kind].m * (t.u - g.f)), 0) + PLANK * (0.5 - g.f);
+      /** Which end a seagull or the wind takes: when it leans already, the one that helps. */
+      const kindSide = () => { const l = load(true); return Math.abs(l) > 0.3 ? -Math.sign(l) : Math.random() < 0.5 ? -1 : 1; };
       function happen(dt) {
         for (const key of ['birds', 'wind', 'fish', 'croc', 'fire']) if (next[key] === Infinity && L[key]) next[key] = between(L[key]); // endless: new things start happening
         for (const key of KINDS) next[key] -= dt;
@@ -458,20 +466,28 @@ export function wobbleGame(k) {
         }
         if (next.drop <= 0) {
           next.drop = between(L.drop);
-          const kind = L.pool[Math.floor(Math.random() * L.pool.length)];
-          addThing(kind, MIN_U + Math.random() * (MAX_U - MIN_U));
+          // to one side or the other and heavy enough, so that somebody has to walk; but never more than walking can put right
+          const now = load(true), heavy = tooHeavy(L), side = Math.random() < 0.5 ? -1 : 1;
+          let best = null;
+          for (let j = 0; j < 8; j++) {
+            const kind = L.pool[Math.floor(Math.random() * L.pool.length)], { m } = THINGS[kind], want = (j < 4 ? side : -side) * (heavy * 1.25 + Math.random() * (REACH - heavy * 0.25));
+            const u = clamp(g.f + (want - now) / m, MIN_U, MAX_U), l = Math.abs(now + m * (u - g.f));
+            if (!best || (best.l < heavy * 1.2 && l > best.l) || (best.l > heavy + REACH && l < best.l)) best = { kind, u, l };
+          }
+          const { kind } = best;
+          addThing(kind, best.u);
           banner(`🏗️ A ${THINGS[kind].name}!`, 1000);
         }
         if (next.birds <= 0) {
           next.birds = between(L.birds);
-          const side = Math.random() < 0.5 ? -1 : 1;
+          const side = kindSide();
           addThing('bird', side < 0 ? MIN_U + 0.02 : MAX_U - 0.02, 0.9, 5 + Math.random() * 2);
           banner(side < 0 ? '🐦 ⬅️ A seagull!' : 'A seagull! ➡️ 🐦', 1200);
           say('A seagull!');
         }
         if (next.wind <= 0) {
           next.wind = between(L.wind);
-          g.wind = (Math.random() < 0.5 ? -1 : 1) * L.wind[2];
+          g.wind = kindSide() * L.wind[2];
           g.windT = 3;
           const w = document.createElement('div');
           w.className = `wb-wind ${g.wind > 0 ? 'right' : 'left'}`;
@@ -548,7 +564,7 @@ export function wobbleGame(k) {
           }
           // round things roll downhill; boxes slide only when it's really steep (or on ice); balloons stay put
           if (th.rolls) t.v += Math.sin(g.th) * 2.2 * dt;
-          else if (!th.floats && t.kind !== 'bird' && (L.ice || Math.abs(g.th) > 0.24)) t.v += Math.sin(g.th) * (L.ice ? 1.3 : 0.9) * dt;
+          else if (!th.floats && t.kind !== 'bird' && (L.ice || Math.abs(g.th) > LEAN_AT + 0.2)) t.v += Math.sin(g.th) * (L.ice ? 1.3 : 0.9) * dt;
           t.v *= th.rolls || L.ice ? 0.995 : 0.9;
           t.u += t.v * dt;
           if (t.u < -0.02 || t.u > 1.02) {
@@ -559,7 +575,7 @@ export function wobbleGame(k) {
           torque += th.m * (t.u - g.f);
         }
         // It comes to rest where the weights want it. Too far, and there are HOLD seconds to put it right.
-        const a = 6 * (clamp(0.11 * torque, -0.5, 0.5) - g.th) - 4.5 * g.w;
+        const a = 6 * (clamp((LEAN_AT / tooHeavy(L)) * torque, -FALL_AT, FALL_AT) - g.th) - 4.5 * g.w;
         g.w += a * dt;
         g.th += g.w * dt;
         if (Math.abs(g.th) > LEAN_AT) {
@@ -595,7 +611,7 @@ export function wobbleGame(k) {
         }
         const lean = Math.min(1, Math.abs(g.th) / LEAN_AT);
         const needle = $('[data-needle]');
-        needle.style.left = `${50 + clamp(g.th / FALL_AT, -1, 1) * 50}%`;
+        needle.style.left = `${50 + clamp((g.th / LEAN_AT) * 0.6, -1, 1) * 50}%`;
         needle.style.background = lean < 0.6 ? '#22c55e' : lean < 1 ? '#f59e0b' : '#ef4444';
         $('[data-time]').textContent = endless ? `⏱️ ${Math.floor(g.t)} s` : delivering ? `🎁 ${g.delivered}/${L.deliver}` : `⏱️ ${Math.max(0, Math.ceil(L.time - g.t))} s`;
       }
