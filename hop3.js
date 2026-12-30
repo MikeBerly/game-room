@@ -232,7 +232,7 @@ export function hop3Game(k) {
       if (throwing()) openThrows();
       asked = null;
       const lesson = cur.coach?.level > 1 && (saved.hopSeen || 0) < 3, move = runnerById[cur.players[0].id]?.move;
-      if (lesson) { saved.hopSeen = (saved.hopSeen || 0) + 1; book.keep(); return say('Look for the yellow mat! Tap when you are on it, and you hop!'); }
+      if (lesson) { saved.hopSeen = (saved.hopSeen || 0) + 1; book.keep(); return say('Look for the mat! Tap when you are on it, and you hop!'); }
       if (move && cur.players.length < 2 && !(saved.moves || {})[move] && !cur.level.num) { saved.moves = { ...(saved.moves || {}), [move]: 1 }; book.keep(); return say(`${nameOf2(cur.players[0].id)}! ${MOVES[move].say}`); }
       return say(cur.kind === 'throw' ? (duo ? 'Go!' : `${cur.thrower.name} throws!`) : cur.players.length > 1 ? 'Ready, steady, go!' : pick(['Off we go!', 'Go!', 'Here we go!']));
     }
@@ -399,6 +399,7 @@ export function hop3Game(k) {
 
     /* ---------- learning when to hop (hop3-coach.js) ---------- */
     let tapSaid = -9;
+    let twoSaid = -9, oneSaid = -9, bothSaid = -99, twos = 0;
     function coaching(dt) {
       const c = cur.coach, run = cur.players[0].run;
       c.look(run);
@@ -406,7 +407,7 @@ export function hop3Game(k) {
       if (q === -1) { c.press(run); st.tap(0); q = 1; }
       if (c.waiting && !c.rang) { c.rang = true; st.snd.play('wait'); } else if (!c.waiting) c.rang = false;
       for (let w = c.said(); w; w = c.said()) {
-        if (w === 'tap') { if (T - tapSaid > 1.6) { tapSaid = T; say('Hop!'); } } else if (w === 'soon') aside('A bit too early! Tap on the mat.');
+        if (w === 'tap') { if (T - tapSaid > 1.6) { tapSaid = T; say(c.mark?.second ? 'Again!' : c.mark?.taps === 2 ? 'Tap!' : 'Hop!'); } } else if (w === 'two') { if (T - twoSaid > 5) { twoSaid = T; say(twos++ < 2 ? 'A wide one! Tap, and tap again at the ring!' : 'Tap, tap!'); } } else if (w === 'one') { if (T - oneSaid > 25) { oneSaid = T; say('One dot: just one tap!'); } } else if (w === 'both') { st.snd.play('chain', 6); if (T - bothSaid > 9) { bothSaid = T; aside(pick(['Tap, tap! Just right!', 'Two taps! Super!', 'Up, and up again!'])); } } else if (w === 'soon') aside('A bit too early! Tap on the mat.');
         else if (w === 'slow') { if (T - tapSaid > 7) { tapSaid = T; aside('Tap on the mat, before the fruit!'); } } else if (w === 'better') { shout('<span>👏</span><small>Great hopping!</small>', 'gold', 1500); st.snd.play('chain', 10); say('Great hopping! You did that all by yourself!'); } else if (w === 'alone') { shout('<span>🏅</span><small>You can hop!</small>', 'gold', 1900); st.snd.play('best'); st.confetti(cur.road.X(st.b) + 2, -0.3, st.high + 2.2, 50); say('You know when to hop! Now you can do it without the mats!'); } else if (w === 'help') aside('Look for the mat! Tap when you are on it.');
       }
       if (c.changed) { c.changed = false; if (cur.kind !== 'far') run.way = wayFor('easy', c.level); }

@@ -9,12 +9,16 @@
  *   level 3  the mat, and the world waits for the tap        2  the mat, and the world slows down there for a moment
  *         1  only the mat                                    0  nothing any more
  *
+ * Some streams are too wide for one hop. There the mat has two dots instead of one: tap, and tap again in the air, where a ring
+ * with a dot hangs. (Everywhere else a second tap does nothing but a somersault: way.wise in hop3-sim.js.)
+ *
  *   const coach = new Coach({ level, log, wait })      wait: false: only mats (in the long run nobody waits)
  *   coach.look(run)            at every moment: where is the next hop? mark: what to draw (see nextHop), last: the one before
  *   coach.rate(run, dt)        how fast the world goes now (1: as always, 0: it waits, -1: nobody taps, so show them)
  *   coach.press(run)           somebody taps, just before the run hears it. True: right on the mat
  *   coach.hear(name)           what happened in the run ('bump', 'fall')
- *   coach.said()               what is worth saying: 'tap', 'soon', 'slow', 'better', 'alone', 'help', or null
+ *   coach.said()               what is worth saying: 'tap', 'soon', 'slow', 'better', 'alone', 'help', 'two' (a mat for two taps is
+ *                              coming), 'one' (they tap twice all the time, and here comes a mat for one), 'both' (well done), or null
  */
 import { step, WAYS, pretend } from './hop3-sim.js';
 
@@ -39,7 +43,8 @@ function ears(run) {
 }
 /**
  * The next hop that has to come: { a, b: the stretch of the road where a tap is right, best: the middle of it, at: its place
- * { b, y, on }, to: where they come down { b, y }, path: points of the way there, bad: what happens otherwise } or null.
+ * { b, y, on }, to: where they come down { b, y }, path: points of the way there, bad: what happens otherwise, taps: 1, or 2 when
+ * one hop isn't enough, then: where the second tap belongs { b, y } } or null.
  */
 export function nextHop(run, far = FAR) {
   if (run.state !== 'play' || run.bubble || run.vine || run.ride?.k === 'fly' || run.ride?.k === 'dino') return null;
@@ -47,30 +52,55 @@ export function nextHop(run, far = FAR) {
   while (idle.b < run.b + far && idle.state === 'play' && !I.hurt) pass(idle, false, I.ev);
   if (!I.hurt) return null;
   // walk on without a tap: at which moments would a tap be right?
-  const bad = I.hurt, walk = twin(run), tries = [];
+  const bad = I.hurt, walk = twin(run), tries = [], feet = [];
   while (walk.b < bad.b - 0.02) {
     if (walk.b > bad.b - 2.1) {
+      if (walk.on && !walk.ride) feet.push(twin(walk));
       const c = twin(walk), E = ears(c), t = { b: walk.b, y: walk.ride ? walk.low : walk.y, on: walk.on, pts: [] }, end = Math.max(bad.b + 0.7, walk.b + 1);
       pass(c, true, E.ev);
       while (c.b < end && c.state === 'play' && !E.hurt) { if (!E.down) t.pts.push([c.b, c.y]); pass(c, false, E.ev); }
       // (when one more hop is needed right after this one, it is good enough to get past what is in the way now)
-      const past = !E.hurt || (E.hurt.b > bad.b + 0.15 && E.hurt.th !== bad.th);
+      const past = !E.hurt || (E.hurt.b > bad.b + 0.15 && E.hurt.th !== bad.th && !(E.hurt.n === 'fall' && bad.n === 'fall' && !run.course.floor.some((f) => f.a > bad.b && f.a < E.hurt.b))); // (falling into the same water a bit later isn't past it)
       tries.push(Object.assign(t, { ok: past, v: (E.hurt ? 0 : 4) + E.got + (t.on ? 2 : 0), down: E.down }));
     }
     for (let q = 0; q < FINE - 1e-6; q += TURN) pass(walk);
   }
+  if (feet.length && !tries.some((t) => t.ok && t.on)) { const q = twoTaps(feet, bad); if (q) return q; }
   // from the ground if it can be done (one more hop in the air is for later), and onto something rather than over it
   const top = Math.max(-1, ...tries.filter((t) => t.ok).map((t) => t.v));
   let row = null, long = null;
   for (const t of tries) { if (t.ok && t.v >= top) { (row ||= []).push(t); if (!long || row.length > long.length) long = row; } else row = null; }
   if (!long) return null;
   const mid = long[(long.length - 1) >> 1];
-  return { a: long[0].b, b: long[long.length - 1].b + FINE, best: mid.b, at: { b: mid.b, y: mid.y, on: mid.on }, to: mid.down, path: mid.pts, bad };
+  return { a: long[0].b, b: long[long.length - 1].b + FINE, best: mid.b, at: { b: mid.b, y: mid.y, on: mid.on }, to: mid.down, path: mid.pts, bad, taps: 1 };
+}
+/** One hop isn't enough: from where on the ground would two taps do, and where is the second one? feet: the runs that stand there. */
+function twoTaps(feet, bad) {
+  const rows = [];
+  for (const f of feet.filter((q) => q.b > bad.b - 1.3)) {
+    const c = twin(f), E = ears(c), one = [], good = [];
+    pass(c, true, E.ev);
+    for (let i = 1; !E.hurt && !E.down && c.state === 'play' && c.b < f.b + 2; i++) {
+      one.push([c.b, c.y]);
+      if (i % 3 === 0 && c.b > f.b + 0.25) {
+        const d = twin(c), F = ears(d), two = [];
+        pass(d, true, F.ev);
+        while (!F.hurt && d.state === 'play' && d.b < c.b + 3 && (!F.down || d.b < F.down.b + 0.4)) { if (!F.down) two.push([d.b, d.y]); pass(d, false, F.ev); }
+        if (!F.hurt && F.down) good.push({ b: c.b, y: c.y, n: one.length, two, down: F.down });
+      }
+      pass(c, false, E.ev);
+    }
+    rows.push({ f, one, good });
+  }
+  const most = Math.max(0, ...rows.map((q) => q.good.length)), able = rows.filter((q) => q.good.length && q.good.length >= most - 1);
+  if (!able.length) return null;
+  const mid = able[(able.length - 1) >> 1], g = mid.good[(mid.good.length - 1) >> 1];
+  return { a: able[0].f.b, b: able[able.length - 1].f.b + FINE, best: mid.f.b, at: { b: mid.f.b, y: mid.f.y, on: true }, to: g.down, path: [...mid.one.slice(0, g.n), ...g.two], bad, taps: 2, then: { b: g.b, y: g.y } };
 }
 
 const LOG = 8; // how many hops it remembers
 export class Coach {
-  constructor({ level = TOP, log = [], wait = true } = {}) { Object.assign(this, { level, log: log.slice(-LOG), wait, mark: null, last: null, t: 0, held: 0, now: 1, words: [], row: 0, again: -9, soon: -9, key: '' }); }
+  constructor({ level = TOP, log = [], wait = true } = {}) { Object.assign(this, { level, log: log.slice(-LOG), wait, mark: null, last: null, t: 0, held: 0, now: 1, words: [], row: 0, again: -9, soon: -9, key: '', extra: 0, pair: null, twos: 0 }); }
   get on() { return this.level > 0; }
   /** Is the world standing still? */
   get waiting() { return this.now < 0.25; }
@@ -83,6 +113,8 @@ export class Coach {
     const q = nextHop(run);
     if (!q) return (this.mark = null);
     const h = LONG[this.level], old = this.mark;
+    if (!old && this.pair && !q.at.on) q.second = true; // (the ring in the air that belongs to the last mat)
+    if (!old && q.at.on) { if (q.taps === 2) this.words.push('two'); else if (this.extra >= 3) { this.extra = 0; this.words.push('one'); } }
     // (the same hop as before, a bit closer now: it stays where it was)
     if (old && Math.abs(q.best - old.best) < 0.12 && old.at.on === q.at.on) return old;
     return (this.mark = { ...q, from: Math.max(q.a, q.best - h), end: Math.min(q.b, q.best + h), born: old ? old.born : this.t, late: false });
@@ -93,15 +125,17 @@ export class Coach {
     let r = 1;
     if (this.on && this.wait && m && this.level > 1 && run.b >= m.best - 0.2) {
       const left = m.end - 0.06 - run.b, u = Math.max(0, Math.min(1, left / Math.max(0.1, m.end - m.best)));
-      r = this.level > 2 ? (left < 0.012 ? 0 : 0.14 + 0.86 * u) : this.held > 1 ? 1 : 0.38 + 0.62 * u;
+      r = this.still(m) ? (left < 0.012 ? 0 : 0.14 + 0.86 * u) : this.held > 1 ? 1 : 0.38 + 0.62 * u;
       if (r < 0.75) { this.held += dt; if (this.held > 0.25) m.late = true; }
       if (this.held > 0.75 && !m.told) { m.told = true; this.words.push('tap'); }
-      if (this.level > 2 && this.held > 5) { this.held = 0; m.shown = true; return -1; }
+      if (this.still(m) && this.held > 5) { this.held = 0; m.shown = true; return -1; }
     } else this.held = 0;
     this.now = r === 0 ? 0 : this.now + (r - this.now) * Math.min(1, dt * (r > this.now ? 14 : 10));
-    if (m && this.level > 2 && this.wait && this.on) this.now = Math.min(this.now, Math.max(0, (m.end - 0.05 - run.b) * run.course.T(run.b)) / Math.max(dt, 0.004)); // (never past the end of the mat)
+    if (m && this.still(m) && this.wait && this.on) this.now = Math.min(this.now, Math.max(0, (m.end - 0.05 - run.b) * run.course.T(run.b)) / Math.max(dt, 0.004)); // (never past the end of the mat)
     return this.now;
   }
+  /** Does the world stand still at the end of this mat? (At the ring in the air also for who is further: two taps are new.) */
+  still(m) { return this.level > 2 || (!!m.second && this.twos < 4); }
   press(run) {
     const m = this.mark;
     this.held = 0;
@@ -109,10 +143,13 @@ export class Coach {
     if (run.b < m.a - 0.03) { this.soon = run.b; return false; }
     if (run.b > m.b + 0.02) return false;
     m.off = true; m.hit = this.t; this.last = m; this.mark = null; this.key = '';
+    if (m.second && !m.shown) { this.twos++; this.words.push('both'); }
+    this.pair = m.taps === 2 ? m : null;
     this.note(m.shown ? 'none' : m.late || run.b > m.end + 0.03 ? 'late' : 'own');
     return !m.shown;
   }
   hear(name, run) {
+    if (name === 'flip') this.extra++; else if (name === 'land' || name === 'squash') this.pair = null;
     if (!HURT.has(name)) return;
     const m = this.mark;
     if (m && !m.off) { m.off = true; this.mark = null; this.key = ''; }

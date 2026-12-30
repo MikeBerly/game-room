@@ -269,13 +269,17 @@ export class HopDraw extends Draw {
     const show = (m, hit) => {
       const u = hit != null ? clamp(hit / 0.45, 0, 1) : 0, on = clamp((st.coach.t - m.born) * 4, 0, 1) * (1 - u), xa = R.X(m.from), xb = R.X(m.end), mid = (xa + xb) / 2, long = (xb - xa) / 2;
       if (on <= 0.02 || xb < x0 || xa > x1) return;
-      const c = hit != null ? '#4fe07a' : waiting ? '#ff5fa2' : '#ffd23f', beat = waiting ? 0.5 + 0.5 * Math.sin(st.coach.t * 9) : 0;
-      if (!m.at.on) { const k = 0.62 + beat * 0.14 + u * 0.5; this.put('ring', R.X(m.at.b), 0, m.at.y + 0.6, k * 0.35, 0, 0, 0, 0, k, 0, k, 0, c, G, 0.4); } else {
+      const two = m.taps === 2 || m.second, c = hit != null ? '#4fe07a' : waiting ? '#ff5fa2' : two ? '#b06bff' : '#ffd23f', beat = waiting ? 0.5 + 0.5 * Math.sin(st.coach.t * 9) : 0;
+      if (!m.at.on) { const k = 0.62 + beat * 0.14 + u * 0.5; this.put('ring', R.X(m.at.b), 0, m.at.y + 0.6, k * 0.35, 0, 0, 0, 0, k, 0, k, 0, c, G, 0.4); this.dot(R.X(m.at.b), -0.05, m.at.y + 0.6, 0.2 * k, 1); } else {
         const g = floorAt(R, m.at.b), ta = run.ride?.k === 'board' ? SEA + 0.12 : null, za = ta ?? (g && Math.abs(zOf(g, m.at.b) - m.at.y) < 0.4 ? zOf(g, m.from) : m.at.y), zb = ta ?? (g && Math.abs(zOf(g, m.at.b) - m.at.y) < 0.4 ? zOf(g, m.end) : m.at.y), z = (za + zb) / 2 + 0.06 + beat * 0.05, s = (zb - za) / 2, wide = 0.98 + u * 0.3 + beat * 0.05;
         this.put('box', mid, 0, z, long, 0, s, 0, wide, 0, 0, 0, 0.035, '#ffffff', G, 0.1);
         this.put('box', mid, 0, z + 0.02, long - 0.09, 0, s, 0, wide - 0.09, 0, 0, 0, 0.035, c, G, 0.22 + beat * 0.3);
-        for (let i = 0; i < 3; i++) { const q = -0.6 + i * 0.6, v = clamp(((t * 1.6 + 1 - i * 0.33) % 1) * 2, 0, 1) * 0.5; for (const e of [-1, 1]) this.put('box', mid + q * long * 0.8 - 0.09, e * 0.24, z + 0.045 + s * q * 0.8, 0.2, e * -0.24, 0, 0.05, e * 0.05, 0, 0, 0, 0.022, '#ffffff', G, 0.25 + v * 0.5); } // (arrows)
+        const dots = two ? [-1, 1] : [0];
+        for (const e of dots) this.put('cyl', mid + e * long * 0.42, 0, z + 0.075 + s * e * 0.42, 0.27, 0, 0, 0, 0.27, 0, 0, 0, 0.03, '#ffffff', G, 0.5);
+        if (!m.taps) for (let i = 0; i < 3; i++) { const q = -0.6 + i * 0.6, v = clamp(((t * 1.6 + 1 - i * 0.33) % 1) * 2, 0, 1) * 0.5; for (const e of [-1, 1]) this.put('box', mid + q * long * 0.8 - 0.09, e * 0.24, z + 0.045 + s * q * 0.8, 0.2, e * -0.24, 0, 0.05, e * 0.05, 0, 0, 0, 0.022, '#ffffff', G, 0.25 + v * 0.5); } // (arrows)
       }
+      // two taps: the ring in the air where the second one belongs
+      if (m.taps === 2 && hit == null) { const k = 0.66 + 0.07 * Math.sin(t * 6); this.put('ring', R.X(m.then.b), 0, m.then.y + 0.6, k * 0.35, 0, 0, 0, 0, k, 0, k, 0, '#b06bff', G, 0.45 * on); this.dot(R.X(m.then.b), -0.05, m.then.y + 0.6, 0.15, on); }
       // the way there
       const p = m.path, n = Math.floor(p.length / 2);
       for (let i = 0; i < n; i++) { const [b, y] = p[Math.min(p.length - 1, Math.floor(((i + ((t * 2.2) % 1)) / n) * p.length))], k = (0.075 + 0.035 * Math.sin((i / n) * Math.PI)) * on; if (hit == null || b > run.b + 0.05) this.put('blob', R.X(b), -0.05, y + 0.35, k, 0, 0, 0, k, 0, 0, 0, k, i % 2 ? '#ffffff' : c, GL, 0.5); }
@@ -285,6 +289,8 @@ export class HopDraw extends Draw {
     if (mark) show(mark, null);
     if (mark && waiting) { const x = R.X(mark.end) - 0.2, y = mark.at.on ? mark.at.y : mark.at.y - 0.2; this.stand(x, -0.9, y + 0.62 + Math.abs(Math.sin(st.coach.t * 6)) * 0.22, Math.PI); this.add(this.P, { m: 'pic', p: [0, 0, 0], s: [0.5, 1, 0.5], c: '#ffffff', pic: '👇', mat: MAT.pic }, 1, null, 0.6); }
   }
+  /** One tap: a white dot that looks at you. */
+  dot(x, y, z, r, on = 1) { this.put('orb', x, y, z, r * on, 0, 0, 0, 0.05, 0, 0, 0, r * on, '#ffffff', G, 0.5); }
   leaves(x, z, u, t) { for (let i = 0; i < 3; i++) { const a = t * 3 + i * 2.1, q = (u + i * 0.33) % 1; this.put('blob', x + Math.sin(a) * 0.4, 0.1, z + 5.6 - q * 5.2, 0.13, 0, 0, 0, 0.06, 0, 0, 0, 0.03, '#7bd86a', G); } }
 
   /* ---------- what you ride on ---------- */
