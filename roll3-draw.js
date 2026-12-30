@@ -99,7 +99,7 @@ function barrelShape() {
 const SHAPES = {
   box: boxShape(), cyl: cylShape(), ball: ballShape(), cone: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 22), ring: ringShape(), star: starShape(), pic: picShape(), roof: roofShape(), barrel: barrelShape(),
   // rounder things have simpler copies for the scenery, where there are many of them
-  orb: ballShape(12, 8), blob: ballShape(8, 6), rod: cylShape(10), peg: cylShape(6), spike: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 11), hoop: ringShape(18, 7), loop: ringShape(44, 5, 0.035),
+  bead: ballShape(16, 11), orb: ballShape(12, 8), blob: ballShape(8, 6), rod: cylShape(10), peg: cylShape(6), spike: lathe([[0, -1, 0, -1], [1, -1, 0, -1], [1, -1, 0.9, 0.44], [0.02, 1, 0.9, 0.44]], 11), hoop: ringShape(18, 7), loop: ringShape(44, 5, 0.035),
   pin: lathe([[0, -1, 0, -1], [0.34, -1, 0, -1], [0.38, -0.94, 0.8, -0.5], [0.6, -0.4, 1, 0], [0.5, -0.05, 0.9, 0.35], [0.27, 0.3, 0.95, 0.2], [0.26, 0.36, 1, 0, [0.9, 0.15, 0.15]], [0.26, 0.46, 1, 0, [0.9, 0.15, 0.15]], [0.27, 0.5, 1, -0.1], [0.36, 0.72, 1, 0], [0.26, 0.93, 0.6, 0.8], [0, 1, 0, 1]], 20),
   coin: lathe([[0, -0.1, 0, -1], [0.72, -0.1, 0, -1], [0.8, -0.16, 0.2, -1], [0.95, -0.16, 0.4, -0.9], [1, -0.08, 1, 0], [1, 0.08, 1, 0], [0.95, 0.16, 0.4, 0.9], [0.8, 0.16, 0.2, 1], [0.72, 0.1, 0, 1], [0, 0.1, 0, 1]], 24),
   gem: lathe([[0, -1, 0, -1], [0.95, 0.25, 1, 0], [0.62, 0.7, 1, 0], [0, 0.7, 0, 1]], 8, true),

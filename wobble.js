@@ -1,8 +1,8 @@
 /*
  * wobble.js — 🌉 Wobble Bridge: keep a wobbly plank level so your character doesn't fall in.
  *
- * The plank sits on one post. It tips towards the heavier side, and the further it leans the faster it
- * tips, so it always needs looking after. To balance it:
+ * The plank sits on one post and leans towards the heavier side, like a scale: a little too much weight is a little lean, and it
+ * stays like that. Only when it leans too far for HOLD seconds do you fall in. To balance it:
  *   - drag things from the tray (🧺 📦 🎃 🪨 🍉 🎈) onto the plank: further from the middle pushes harder,
  *     and a balloon 🎈 lifts its side up instead of pushing it down,
  *   - or walk your character left and right with the arrow buttons.
@@ -46,37 +46,37 @@ const WORLDS = [
 ];
 const BASIC = ['basket', 'box', 'pumpkin'];
 const ROLL = ['melon', 'ball'];
-// Each level: how long to last, how unsteady the plank is, and what can happen (seconds between each).
+// Each level: how long to last, and what can happen (seconds between each).
 //   balloons: balloons come in the tray · croc: crocodile snaps · ice: everything slides
 //   slide: [how far, seconds] the post moves · fire: fireballs · deliver: presents to carry across (no timer)
 const LEVELS = [
   // 🌊 World 1: Pond
-  { name: 'Calm pond', em: '😊', time: 25, U: 0.5, drop: [7, 10], pool: BASIC },
-  { name: 'Seagulls', em: '🐦', time: 30, U: 0.55, drop: [7, 10], pool: BASIC, birds: [8, 12] },
-  { name: 'Rolling fruit', em: '🍉', time: 30, U: 0.6, drop: [6, 9], pool: [...BASIC, ...ROLL], birds: [10, 14] },
-  { name: 'Windy day', em: '💨', time: 35, U: 0.6, drop: [6, 9], pool: [...BASIC, 'rock', 'melon'], birds: [10, 14], wind: [8, 12, 0.9] },
-  { name: 'Crooked bridge', em: '📐', time: 35, U: 0.65, drop: [6, 9], pool: [...BASIC, 'rock'], birds: [9, 13], off: -0.1 },
-  { name: 'Jumping fish', em: '🐟', time: 40, U: 0.65, drop: [5, 8], pool: [...BASIC, 'rock', 'melon'], birds: [10, 14], fish: [7, 10] },
-  { name: 'Busy bridge', em: '🎪', time: 40, U: 0.7, drop: [4, 7], pool: [...BASIC, 'rock', ...ROLL], birds: [8, 11], wind: [9, 13, 1], fish: [8, 12] },
-  { name: 'Big storm', em: '⛈️', time: 40, U: 0.75, drop: [4, 6], pool: ['box', 'pumpkin', 'rock', ...ROLL], birds: [8, 11], wind: [7, 10, 1.1], fish: [7, 10], off: 0.06 },
+  { name: 'Calm pond', em: '😊', time: 25, drop: [7, 10], pool: BASIC },
+  { name: 'Seagulls', em: '🐦', time: 30, drop: [7, 10], pool: BASIC, birds: [8, 12] },
+  { name: 'Rolling fruit', em: '🍉', time: 30, drop: [6, 9], pool: [...BASIC, ...ROLL], birds: [10, 14] },
+  { name: 'Windy day', em: '💨', time: 35, drop: [6, 9], pool: [...BASIC, 'rock', 'melon'], birds: [10, 14], wind: [8, 12, 0.9] },
+  { name: 'Crooked bridge', em: '📐', time: 35, drop: [6, 9], pool: [...BASIC, 'rock'], birds: [9, 13], off: -0.1 },
+  { name: 'Jumping fish', em: '🐟', time: 40, drop: [5, 8], pool: [...BASIC, 'rock', 'melon'], birds: [10, 14], fish: [7, 10] },
+  { name: 'Busy bridge', em: '🎪', time: 40, drop: [4, 7], pool: [...BASIC, 'rock', ...ROLL], birds: [8, 11], wind: [9, 13, 1], fish: [8, 12] },
+  { name: 'Big storm', em: '⛈️', time: 40, drop: [4, 6], pool: ['box', 'pumpkin', 'rock', ...ROLL], birds: [8, 11], wind: [7, 10, 1.1], fish: [7, 10], off: 0.06 },
   // 🐊 World 2: Crocodile River
-  { name: 'Balloons', em: '🎈', time: 30, U: 0.55, drop: [5, 8], pool: [...BASIC, 'rock'], balloons: true },
-  { name: 'Crocodile snap', em: '🐊', time: 30, U: 0.6, drop: [6, 9], pool: BASIC, croc: [7, 10] },
-  { name: 'Icy plank', em: '🧊', time: 30, U: 0.55, drop: [7, 10], pool: BASIC, ice: true },
-  { name: 'Balloon party', em: '🥳', time: 35, U: 0.6, drop: [5, 8], pool: [...BASIC, 'rock', ...ROLL], balloons: true, birds: [8, 12] },
-  { name: 'Snappy and windy', em: '🌬️', time: 35, U: 0.65, drop: [6, 9], pool: [...BASIC, 'rock'], croc: [7, 10], wind: [9, 13, 0.9] },
-  { name: 'Slippery fruit', em: '⛸️', time: 35, U: 0.6, drop: [6, 9], pool: [...BASIC, ...ROLL], ice: true, birds: [9, 13] },
-  { name: 'Busy river', em: '🛶', time: 40, U: 0.7, drop: [5, 8], pool: [...BASIC, 'rock', 'melon'], balloons: true, croc: [8, 11], fish: [8, 12] },
-  { name: 'River storm', em: '🌧️', time: 40, U: 0.75, drop: [4, 7], pool: [...BASIC, 'rock', ...ROLL], balloons: true, croc: [8, 11], ice: true, wind: [9, 13, 1] },
+  { name: 'Balloons', em: '🎈', time: 30, drop: [5, 8], pool: [...BASIC, 'rock'], balloons: true },
+  { name: 'Crocodile snap', em: '🐊', time: 30, drop: [6, 9], pool: BASIC, croc: [7, 10] },
+  { name: 'Icy plank', em: '🧊', time: 30, drop: [7, 10], pool: BASIC, ice: true },
+  { name: 'Balloon party', em: '🥳', time: 35, drop: [5, 8], pool: [...BASIC, 'rock', ...ROLL], balloons: true, birds: [8, 12] },
+  { name: 'Snappy and windy', em: '🌬️', time: 35, drop: [6, 9], pool: [...BASIC, 'rock'], croc: [7, 10], wind: [9, 13, 0.9] },
+  { name: 'Slippery fruit', em: '⛸️', time: 35, drop: [6, 9], pool: [...BASIC, ...ROLL], ice: true, birds: [9, 13] },
+  { name: 'Busy river', em: '🛶', time: 40, drop: [5, 8], pool: [...BASIC, 'rock', 'melon'], balloons: true, croc: [8, 11], fish: [8, 12] },
+  { name: 'River storm', em: '🌧️', time: 40, drop: [4, 7], pool: [...BASIC, 'rock', ...ROLL], balloons: true, croc: [8, 11], ice: true, wind: [9, 13, 1] },
   // 🌋 World 3: Volcano
-  { name: 'Moving post', em: '🛤️', time: 30, U: 0.5, drop: [6, 9], pool: BASIC, slide: [0.08, 10] },
-  { name: 'Fireballs', em: '☄️', time: 30, U: 0.6, drop: [6, 9], pool: BASIC, fire: [5, 8] },
-  { name: 'Special delivery', em: '🎁', U: 0.45, drop: [8, 11], pool: BASIC, deliver: 5 },
-  { name: 'Hot and windy', em: '🔥', time: 35, U: 0.65, drop: [6, 9], pool: [...BASIC, 'rock'], fire: [6, 9], wind: [9, 13, 0.9], balloons: true },
-  { name: 'Delivery dash', em: '🏃', U: 0.6, drop: [6, 9], pool: [...BASIC, ...ROLL], deliver: 7, birds: [9, 13], balloons: true },
-  { name: 'Ice in the volcano', em: '🧊', time: 35, U: 0.6, drop: [6, 9], pool: BASIC, ice: true, fire: [6, 9] },
-  { name: 'Everything!', em: '🎢', time: 40, U: 0.7, drop: [5, 8], pool: [...BASIC, 'rock', ...ROLL], slide: [0.1, 8], fire: [6, 9], birds: [9, 12], balloons: true },
-  { name: 'Volcano finale', em: '🌋', U: 0.65, drop: [6, 9], pool: [...BASIC, 'rock', 'melon'], deliver: 8, slide: [0.08, 10], fire: [7, 10], balloons: true },
+  { name: 'Moving post', em: '🛤️', time: 30, drop: [6, 9], pool: BASIC, slide: [0.08, 10] },
+  { name: 'Fireballs', em: '☄️', time: 30, drop: [6, 9], pool: BASIC, fire: [5, 8] },
+  { name: 'Special delivery', em: '🎁', drop: [8, 11], pool: BASIC, deliver: 5 },
+  { name: 'Hot and windy', em: '🔥', time: 35, drop: [6, 9], pool: [...BASIC, 'rock'], fire: [6, 9], wind: [9, 13, 0.9], balloons: true },
+  { name: 'Delivery dash', em: '🏃', drop: [6, 9], pool: [...BASIC, ...ROLL], deliver: 7, birds: [9, 13], balloons: true },
+  { name: 'Ice in the volcano', em: '🧊', time: 35, drop: [6, 9], pool: BASIC, ice: true, fire: [6, 9] },
+  { name: 'Everything!', em: '🎢', time: 40, drop: [5, 8], pool: [...BASIC, 'rock', ...ROLL], slide: [0.1, 8], fire: [6, 9], birds: [9, 12], balloons: true },
+  { name: 'Volcano finale', em: '🌋', drop: [6, 9], pool: [...BASIC, 'rock', 'melon'], deliver: 8, slide: [0.08, 10], fire: [7, 10], balloons: true },
 ];
 const PER_WORLD = 8;
 const MAX_STARS = LEVELS.length * 3;
@@ -100,7 +100,8 @@ const PLANKS = [
   ['gold', '✨', 'Gold', 45],
 ];
 const HEARTS = 3;
-const FALL_AT = 0.4; // radians (about 23°)
+const FALL_AT = 0.5; // radians: further than this it never leans
+const LEAN_AT = 0.3, HOLD = 3; // more than this for so many seconds, and you fall in
 const PERSON = 3; // your character's weight
 const PRESENT = 1.5; // a present's weight, while you carry it (you walk slower, too)
 const PLANK = 3; // the plank's own weight (matters when the post isn't in the middle)
@@ -253,7 +254,7 @@ export function wobbleGame(k) {
       const trayEl = $('[data-tray]');
       const over = $('[data-over]');
 
-      const g = { drift: 0, th: 0, w: 0, u: 0.5, walk: 0, wind: 0, windT: 0, hearts: HEARTS, t: 0, freeze: 1.2, done: false, falling: 0, f: postAt(0), delivered: 0 };
+      const g = { drift: 0, bad: 0, th: 0, w: 0, u: 0.5, walk: 0, wind: 0, windT: 0, hearts: HEARTS, t: 0, freeze: 1.2, done: false, falling: 0, f: postAt(0), delivered: 0 };
       let things = []; // { kind, u, v, fall, life, el }
       let tray = [];
       let gift = null; // { u, carried, el } and the 🚩 it goes to
@@ -557,10 +558,14 @@ export function wobbleGame(k) {
           }
           torque += th.m * (t.u - g.f);
         }
-        // It tips towards the heavier side, and the more it leans the faster it goes.
-        const a = 0.3 * torque * Math.cos(g.th) + L.U * Math.sin(g.th) - 1.6 * g.w;
+        // It comes to rest where the weights want it. Too far, and there are HOLD seconds to put it right.
+        const a = 6 * (clamp(0.11 * torque, -0.5, 0.5) - g.th) - 4.5 * g.w;
         g.w += a * dt;
         g.th += g.w * dt;
+        if (Math.abs(g.th) > LEAN_AT) {
+          if (!g.bad) { chime([330, 294]); if (!g.warned) say(`Quick, go ${g.th > 0 ? 'left' : 'right'}!`); g.warned = true; }
+          g.bad += dt;
+        } else g.bad = 0;
         if (gift) {
           if (!gift.carried && Math.abs(g.u - gift.u) < 0.1) {
             gift.carried = true;
@@ -588,10 +593,10 @@ export function wobbleGame(k) {
           t.el.style.setProperty('--drop', `${Math.max(0, t.fall) * -320}px`);
           t.el.style.setProperty('--spin', `${t.u * 900}deg`);
         }
-        const lean = Math.min(1, Math.abs(g.th) / FALL_AT);
+        const lean = Math.min(1, Math.abs(g.th) / LEAN_AT);
         const needle = $('[data-needle]');
-        needle.style.left = `${50 + (g.th / FALL_AT) * 50}%`;
-        needle.style.background = lean < 0.5 ? '#22c55e' : lean < 0.8 ? '#f59e0b' : '#ef4444';
+        needle.style.left = `${50 + clamp(g.th / FALL_AT, -1, 1) * 50}%`;
+        needle.style.background = lean < 0.6 ? '#22c55e' : lean < 1 ? '#f59e0b' : '#ef4444';
         $('[data-time]').textContent = endless ? `⏱️ ${Math.floor(g.t)} s` : delivering ? `🎁 ${g.delivered}/${L.deliver}` : `⏱️ ${Math.max(0, Math.ceil(L.time - g.t))} s`;
       }
 
@@ -618,7 +623,7 @@ export function wobbleGame(k) {
           // back on a fresh, level bridge
           things.forEach((t) => t.el.remove());
           things = [];
-          Object.assign(g, { drift: 0, th: 0, w: 0, u: 0.5, wind: 0, windT: 0, falling: 0, freeze: 1.2 });
+          Object.assign(g, { drift: 0, bad: 0, th: 0, w: 0, u: 0.5, wind: 0, windT: 0, falling: 0, freeze: 1.2 });
           heroEl.classList.remove('falling');
           if (delivering) newGift(gift ? gift.to > 0.5 : true);
           plan();
@@ -675,8 +680,8 @@ export function wobbleGame(k) {
             happen(dt);
             step(dt);
             if (g.done) return draw();
-            if (Math.abs(g.th) > FALL_AT) {
-              g.th = Math.sign(g.th) * FALL_AT;
+            if (g.bad > HOLD) {
+              g.bad = 0;
               fallIn();
             } else if (!endless && !delivering && g.t >= L.time) finish(true);
           }
