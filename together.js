@@ -4,7 +4,7 @@
  *   Memory match    take turns flipping cards; a match scores and goes again
  *   Find the match  two picture cards share exactly one picture; first to tap it scores
  *   Pass the ball   the ball goes round the circle: each player hits it on to the next one's screen
- *   (Draw & guess, Four in a row and Treasure Island are in together3.js.)
+ *   (Draw & guess is in drawing.js; Four in a row and Treasure Island are in together3.js.)
  *
  * Each game keeps its shared state in one live record (store.live, see store.js), which every device
  * watches. Only the device whose turn it is (or that has the ball) changes the record, so they never
@@ -999,7 +999,8 @@ export function togetherGames(k) {
   const FILES = [
     ['more', () => import('./together2.js').then((m) => m.moreGames), 'ttt copy hide potato tower simon soloTtt soloCopy soloHide soloPotato soloTower soloSimon'],
     ['ispy', () => import('./ispy.js').then((m) => m.ispyGames), 'ispy soloIspy soloFishHunt'],
-    ['big', () => import('./together3.js').then((m) => m.bigGames), 'draw four island soloDraw soloFour soloIsland leaveIsland'],
+    ['big', () => import('./together3.js').then((m) => m.bigGames), 'four island soloDraw soloFour soloIsland leaveIsland'],
+    ['drawing', () => import('./drawing.js').then((m) => m.drawingGames), 'draw'],
     ['monsters', () => import('./monsters.js').then((m) => m.monsterGames), 'monsters soloMonsters leaveMonsters'],
     ['soccer', () => import('./soccer.js').then((m) => m.soccerGames), 'shootout'],
     ['hoops', () => import('./hoops.js').then((m) => m.hoopsGames), 'hoops soloHoops'],
