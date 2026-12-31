@@ -43,7 +43,7 @@ const own = (name) => ({
   write: (d, id, v) => d.set(`${name}.${id}`, v),
 });
 const WARDROBE = 12;
-const HOCKEY = ['stars', 'crowns', 'num', 'trick', 'streak', 'high', 'kit'];
+const HOCKEY = ['stars', 'crowns', 'num', 'trick', 'streak', 'high', 'kit', 'wins', 'losses', 'ribbons'];
 const MARBLE = ['s', 'fix', 'two', 'builds'];
 const WOBBLE = ['s', 'two', 'num'];
 
@@ -80,10 +80,10 @@ const PARTS = {
   },
   rescue: { ...own('rescue'), join: each(max) },
   hockey: {
-    // Air hockey: stars (three bits a table), crowns, numbers, trick shots, streaks, and what they play with. Who sits where, the
+    // Air hockey: stars (three bits a table), crowns, numbers, trick shots, streaks, quick matches won and lost, and what they play with. Who sits where, the
     // speed, the helper and how kind the others are stay on each iPad.
     read: (d, id) => { const v = picks(own('hockey').read(d, id), HOCKEY); for (const k of HOCKEY) if (isObj(v[k]) && !Object.keys(v[k]).length) delete v[k]; return Object.keys(v).length ? v : null; },
-    join: (a, b) => picks({ stars: each((x, y) => (x || 0) | (y || 0))(a?.stars, b?.stars), ...Object.fromEntries(['crowns', 'num', 'trick', 'streak'].map((k) => [k, each(max)(a?.[k], b?.[k])])), high: max(a?.high, b?.high), kit: newest(a?.kit, b?.kit) }, HOCKEY),
+    join: (a, b) => picks({ stars: each((x, y) => (x || 0) | (y || 0))(a?.stars, b?.stars), ribbons: each((x, y) => (x || 0) | (y || 0))(a?.ribbons, b?.ribbons), ...Object.fromEntries(['crowns', 'num', 'trick', 'streak', 'wins', 'losses'].map((k) => [k, each(max)(a?.[k], b?.[k])])), high: max(a?.high, b?.high), kit: newest(a?.kit, b?.kit) }, HOCKEY),
     write: (d, id, v) => own('hockey').write(d, id, { ...(own('hockey').read(d, id) || {}), ...v }),
   },
   hop3: { ...own('hop3'), join: each((a, b) => (a || 0) | (b || 0)) }, // Fruit Hop's orders: brought, no bump, golden apple, crown (a bit each)

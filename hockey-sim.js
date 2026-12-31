@@ -11,6 +11,8 @@
  *             none: only a goal, nobody with a paddle (trick shots)
  *     to      goals to win; or lives: how many goals each can let in before they are out
  *     first   who starts (default: the first person)
+ *     teams   with lives: true = the kids play together against the robots
+ *     even    true: robots stay as good as they are, also when you are behind
  *     tune    how kind (1) or hard (-1) the robots are; when you are behind they get kinder by themselves (SPEEDS.kind)
  *   sim.aim(i, x, y)      where player i's finger is (i: in the order of the seats)
  *   sim.step(ev)          one STEP; ev(name, data) hears what happens (hit, rail, post, goal, serve, thing, ...)
@@ -26,13 +28,13 @@ export const SPEEDS = {
   fast: { id: 'fast', em: '🐇', name: 'Fast', max: 17, R: 0.84, goals: [1.9, 1.9], robot: 1, kind: 0.2 },
   zoom: { id: 'zoom', em: '🚀', name: 'Zoom', max: 25, R: 0.8, goals: [1.9, 1.9], robot: 2, kind: 0 },
 };
-/** After this many seconds both goals slowly grow and broken ice stays broken, so that every match comes to an end. */
+/** After this many seconds (longer in a match to ten) both goals slowly grow and broken ice stays broken, so that every match comes to an end. */
 export const LATE = 150;
 const nothing = () => {}, T0 = { x: 0, y: 0 };
 
 export class Sim {
-  constructor({ table = {}, seats, speed = 'fast', to = 5, lives = 0, seed = 1, first = null, tune = 0, w = 5, h = 8 } = {}) {
-    Object.assign(this, { w, h, table, to, lives, tune, ease: tune, speed: SPEEDS[speed] || SPEEDS.fast, t: 0, rnd: seeded(seed), ev: nothing });
+  constructor({ table = {}, seats, speed = 'fast', to = 5, lives = 0, seed = 1, first = null, tune = 0, teams = false, even = false, w = 5, h = 8 } = {}) {
+    Object.assign(this, { w, h, table, to, lives, teams, even, tune, ease: tune, late0: LATE * (lives ? 1 : clamp(to / 5, 1, 2)), speed: SPEEDS[speed] || SPEEDS.fast, t: 0, rnd: seeded(seed), ev: nothing });
     this.base = this.max = this.speed.max * (table.quick || 1);
     this.drag = table.drag ?? 0.1;
     this.wind = [0, 0];
@@ -120,7 +122,7 @@ export class Sim {
     const h = STEP;
     this.ev = ev;
     this.t += h;
-    if (this.t > LATE && !this.late && !this.table.solo && !this.table.shut) { this.late = 1; ev('late'); }
+    if (this.t > this.late0 && !this.late && !this.table.solo && !this.table.shut) { this.late = 1; ev('late'); }
     for (const t of this.things) t.step?.(this, h);
     if (this.state === 'over') return;
     if (this.wait > 0 && (this.wait -= h) <= 0 && !this.pucks.length) this.serve();
@@ -135,7 +137,7 @@ export class Sim {
   }
 
   paddle(p, h) {
-    const t = this.t, R = p.R0 * (p.big > t ? 1.45 : 1), g = p.goal.g0 * (p.wide > t ? 1.4 : 1) * (this.late ? 1 + 0.45 * clamp((t - LATE) / 60, 0, 1) : 1); // (powers wear off)
+    const t = this.t, R = p.R0 * (p.big > t ? 1.45 : 1), g = p.goal.g0 * (p.wide > t ? 1.4 : 1) * (this.late ? 1 + 0.45 * clamp((t - this.late0) / 60, 0, 1) : 1); // (powers wear off)
     if (p.R !== R) { p.R = Math.abs(R - p.R) < 0.01 ? R : p.R + Math.sign(R - p.R) * 2 * h; this.zones(); }
     if (p.goal.g !== g) p.goal.g += clamp(g - p.goal.g, -2 * h, 3 * h);
     if (p.goal.shut && p.goal.shut.until < t) p.goal.shut = null;
@@ -358,7 +360,7 @@ export class Sim {
     if (this.lives) {
       if (!(this.left[own.i] = Math.max(0, this.left[own.i] - 1))) { own.out = true; this.zones(); }
       const still = this.players.filter((q) => !q.out);
-      if (still.length <= 1) { done = true; this.winner = still[0]?.i ?? null; }
+      if (still.length <= 1 || (this.teams && still.every((q) => q.kid === still[0].kid))) { done = true; this.winner = still[0]?.i ?? null; }
     } else if (by) {
       this.score[by.i] = Math.min(this.to, this.score[by.i] + n);
       if (this.score[by.i] >= this.to) { done = true; this.winner = by.i; }
@@ -378,7 +380,7 @@ export class Sim {
     this.max = this.base;
     for (const t of this.things) t.goal?.(this, own, by, p);
     this.lastBy = by ? by.i : null;
-    if (!this.lives) { const kid = this.players.find((q) => q.kid), foe = this.players.find((q) => !q.kid); if (kid && foe) this.ease = clamp(this.tune + (this.score[foe.i] - this.score[kid.i]) * this.speed.kind, -0.7, 1.2); }
+    if (!this.lives && !this.even) { const kid = this.players.find((q) => q.kid), foe = this.players.find((q) => !q.kid); if (kid && foe) this.ease = clamp(this.tune + (this.score[foe.i] - this.score[kid.i]) * this.speed.kind, -0.7, 1.2); }
     this.serveTo = own.i;
     if (done) { this.state = 'over'; this.pucks = []; }
     else if (this.pucks.every((q) => q.gone)) { this.state = 'serve'; this.wait = 1.7; }

@@ -4,6 +4,7 @@
  *   matches     eight to play against, three tables each (hockey-tables.js). Three stars a table: win, do its special thing,
  *               let in no more than two. Winning on Zoom gives a crown. Everything is open from the start.
  *   streak      how many matches can you win in a row? With a family board
+ *   quick       one game against whoever you like, on any table (hockey-quick.js)
  *   numbers     number shoot (hockey-numbers.js)          tricks   trick shots (hockey-tricks.js)
  *   around      two to four people round one iPad (hockey-around.js)
  *
@@ -11,7 +12,8 @@
  *
  * Saved (device): hockey.{playerId} = { seats, speed: 'slow' | 'fast' | 'zoom', help, stars: { bear1: 1 win + 2 special + 4 few }, crowns: { bear1: 1 },
  *   kit: { puck, paddle, party }, ease: { slow, fast } (how kind the others are to this player), streak: { slow, fast, zoom },
- *   num: { level: stars }, trick: { id: stars }, table, tab }. Shared record `hockeystreak`: { [playerId]: { slow, fast, zoom } }.
+ *   num: { level: stars }, trick: { id: stars }, table, tab,
+ *   quick, wins, losses, ribbons: hockey-quick.js }. Shared record `hockeystreak`: { [playerId]: { slow, fast, zoom } }.
  */
 import { Arena } from './hockey-play.js';
 import { SPEEDS } from './hockey-sim.js';
@@ -21,6 +23,7 @@ import { KITS, kitById, newKits, nextKit, kitOf as paddleOf } from './hockey-kit
 import { numberShoot, NUMBERS } from './hockey-numbers.js';
 import { trickShots, TRICKS } from './hockey-tricks.js';
 import { aroundIt } from './hockey-around.js';
+import { quickMatch } from './hockey-quick.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pick = (l) => l[Math.floor(Math.random() * l.length)];
 const PLACE = ['🥇', '🥈', '🥉'];
@@ -65,11 +68,18 @@ export function hockeyGame(k) {
           <div class="hk3-total" data-r="total"></div>
           <div class="hk3-top">
             <button class="roll-mine" data-r="mine"></button>
-            <button class="roll-go" data-r="go"></button>
+            <div class="hk3-gos"><button class="roll-go" data-r="go"></button><button class="roll-go hk3-quickgo" data-r="quickgo"></button></div>
             <div class="hk3-how"><div class="hk3-speeds" data-r="speeds" role="group" aria-label="How fast"></div><button class="hk3-help" data-r="help"></button></div>
           </div>
           <div class="hk3-tabs" data-r="tabs"></div>
           <div data-r="body"></div>
+        </div>
+      </div>
+      <div class="roll-screen hidden" data-r="quickScreen">
+        <div class="roll-panel r3-panel hk3-panel">
+          <button class="roll-round roll-back" data-r="quickBack" aria-label="Back">‹</button>
+          <h2>Quick match</h2>
+          <div data-r="quick"></div>
         </div>
       </div>
       <div class="roll-screen hidden" data-r="kitScreen">
@@ -117,6 +127,7 @@ export function hockeyGame(k) {
       $('total').innerHTML = `⭐ ${total()}`;
       const G = isR ? { em: face(m.rival.id), go: '▶ Play', name: `${m.rival.name} · ${m.name}` } : tab === 'streak' ? { em: '🔥', go: '▶ Start', name: 'How many can you win?' } : tab === 'num' ? { em: '🔢', go: '▶ Play', name: numbers.next().name } : tab === 'trick' ? { em: '🎯', go: '▶ Play', name: tricks.next().name } : { em: '👥', go: '▶ Play', name: around.words() };
       $('go').innerHTML = `<span>${G.em}</span><span><b>${G.go}</b><small>${esc(G.name)}</small></span>`;
+      $('quickgo').innerHTML = `<span>⚡</span><span><b>Quick match</b><small>${esc(saved.wins && Object.keys({ ...saved.wins, ...saved.losses }).length ? quick.words() : 'Pick who you play!')}</small></span>`;
       $('go').disabled = tab === 'around' && !around.ready();
       $('mine').innerHTML = `${pics(['puck', saved.kit.puck], ['paddle', saved.kit.paddle])}<span><b>My things</b><small>${next ? `${KINDS[next.kind].one} in ${next.at - total()} ⭐` : 'You have them all!'}</small></span>`;
       $('speeds').innerHTML = Object.values(SPEEDS).map((q) => `<button data-speed="${q.id}" aria-pressed="${q.id === s.id}"><span>${q.em}</span>${q.name}</button>`).join('');
@@ -137,24 +148,30 @@ export function hockeyGame(k) {
       else if (tab === 'trick') $('body').innerHTML = tricks.menu();
       else $('body').innerHTML = around.menu();
     }
+    const quickOpen = () => !$('quickScreen').classList.contains('hidden');
     /** Behind the first screen: two robots play on the table they are looking at. */
     function behind() {
       if (state !== 'menu') return;
       try { stage(); } catch (e) { return console.warn('No 3D here', e); }
-      const r = RIVALS.find((q) => q.id === tab) || RIVALS[(new Date().getDate() + tab.length) % 8], m = matchById(r.id + (1 + (new Date().getHours() % 3))), foe = otherColor(kid.color || '#8b5cf6');
-      st.start({ look: r.look, table: m.table, seats: [{ side: 0, robot: { react: 0.2, v: 14, acc: 90, power: 10, miss: 0.6 } }, { side: 2, robot: r.style }], speed: 'fast', to: 99, tune: 0, kits: [kitOf(kid), { color: foe }], puck: saved.kit.puck, who: r.id, emblem: r.em, fans: false });
+      const Q = quickOpen() ? quick.scene() : null, r = Q?.r || RIVALS.find((q) => q.id === tab) || RIVALS[(new Date().getDate() + tab.length) % 8], m = matchById(r.id + (1 + (new Date().getHours() % 3))), foe = otherColor(kid.color || '#8b5cf6');
+      st.start({ look: Q?.look || r.look, table: (Q || m).table, seats: [{ side: 0, robot: { react: 0.2, v: 14, acc: 90, power: 10, miss: 0.6 } }, { side: 2, robot: r.style }], speed: 'fast', to: 99, tune: 0, kits: [kitOf(kid), { color: foe }], puck: saved.kit.puck, who: r.id, emblem: r.em, fans: false });
       st.preview();
     }
     let behindT = 0;
     const soonBehind = () => { clearTimeout(behindT); behindT = setTimeout(() => root.isConnected && behind(), 80); }; // (the screen first: building a table takes a moment)
     function toMenu() {
+      const back = !!mode?.quick; // (from a quick match: back to choosing the next one)
       quiet();
       mode?.stop?.();
       mode = null; state = 'menu';
       for (const n of ['hud', 'endScreen', 'stopScreen', 'kitScreen', 'hand', 'skip']) show(n, false);
       $('more').innerHTML = ''; $('shout').className = 'hk3-shout';
-      renderMenu();
-      show('menuScreen', true);
+      toScreen(back);
+    }
+    /** The first screen, or where a quick match is chosen. */
+    function toScreen(q) {
+      (q ? quick.render : renderMenu)();
+      show('menuScreen', !q); show('quickScreen', q);
       soonBehind();
     }
 
@@ -164,7 +181,7 @@ export function hockeyGame(k) {
       quiet();
       mode?.stop?.();
       mode = m; state = 'play';
-      for (const n of ['menuScreen', 'endScreen', 'stopScreen', 'kitScreen', 'skip', 'hand']) show(n, false);
+      for (const n of ['menuScreen', 'quickScreen', 'endScreen', 'stopScreen', 'kitScreen', 'skip', 'hand']) show(n, false);
       $('more').innerHTML = ''; $('side').innerHTML = ''; $('score').innerHTML = '';
       show('hud', hud);
       idle = 0;
@@ -192,12 +209,12 @@ export function hockeyGame(k) {
     /** The score: them above, you below, with a dot for every goal it takes to win. */
     function scoreCard(foe, to, color) {
       const [a, b] = [st.sim.score[0], st.sim.score[1] || 0];
-      $('score').innerHTML = `<div class="hk3-one foe" style="--kid:${color}">${foe}<b>${b}</b><span class="hk3-dots">${dots(b, to)}</span></div><div class="hk3-one me" style="--kid:${kid.color || '#8b5cf6'}"><span class="hk3-av">${esc(kid.avatar || '🙂')}</span><b>${a}</b><span class="hk3-dots">${dots(a, to)}</span></div>`;
+      $('score').innerHTML = `<div class="hk3-one foe" style="--kid:${color}">${foe}<b>${b}</b><span class="hk3-dots${to > 5 ? ' many' : ''}">${dots(b, to)}</span></div><div class="hk3-one me" style="--kid:${kid.color || '#8b5cf6'}"><span class="hk3-av">${esc(kid.avatar || '🙂')}</span><b>${a}</b><span class="hk3-dots${to > 5 ? ' many' : ''}">${dots(a, to)}</span></div>`;
     }
     const popScore = (who) => $('score').querySelector(who === 0 ? '.me' : '.foe')?.animate?.([{ transform: 'scale(1.28)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
 
     /** One match against somebody. then(result) comes after the replay and the party: { won, score, bits, m } */
-    function match(m, { to = m.to || 5, tune, speed = saved.speed, help = helpOn(), long = true, tag = '', first, then }) {
+    function match(m, { to = m.to || 5, tune, speed = saved.speed, help = helpOn(), long = true, tag = '', first, then, seats = null, quick: isQuick = false }) {
       stage();
       const foe = otherColor(kid.color || '#8b5cf6', m.rival.colors), R = m.rival;
       let done = false, got = false, gifts = [];
@@ -210,12 +227,12 @@ export function hockeyGame(k) {
       };
       const start = () => {
         done = got = false; gifts = []; side.was = '';
-        play({ again: () => { long = false; start(); }, ev, frame: () => { if (state === 'play') side(); }, stop() {} });
-        st.start({ look: R.look, table: m.table, seats: seatsFor(m, { help }), speed, to, tune, first, kits: [kitOf(kid), { color: foe }, { color: foe }], puck: saved.kit.puck, party: saved.kit.party, who: R.id, emblem: R.em });
+        play({ again: () => { long = false; start(); }, ev, frame: () => { if (state === 'play') side(); }, stop() {}, quick: isQuick });
+        st.start({ look: m.look || R.look, table: m.table, seats: seats || seatsFor(m, { help }), even: isQuick, speed, to, tune, first, kits: [kitOf(kid), { color: foe }, { color: foe }], puck: saved.kit.puck, party: saved.kit.party, who: R.id, emblem: R.em });
         scoreCard(face(R.id), to, foe);
         st.intro(long);
         show('skip', st.mode === 'folk');
-        say(long ? `${R.hello}${then.deed === false ? '' : ` ${m.name}. For an extra star: ${words.toLowerCase()}.`}` : pick(['Ready?', 'Here we go!', `${R.name} is ready!`]));
+        say(long ? `${isQuick ? `${m.name}. ` : ''}${R.hello}${then.deed === false ? '' : ` ${m.name}. For an extra star: ${words.toLowerCase()}.`}` : pick(['Ready?', 'Here we go!', `${R.name} is ready!`]));
       };
       function ev(name, d) {
         if (name === 'goal') {
@@ -351,7 +368,7 @@ export function hockeyGame(k) {
 
     /* ---------- the other games on the table ---------- */
     const box = { root, $, show, esc, say, shout, kid, kids, saved, keep, st: stage, later, play, endCard, giftHtml, popStars, kitOf, face, total, won, toMenu, renderMenu, otherColor, starRow, audio, device, newKits, calm, mode: () => mode };
-    const numbers = numberShoot(box), tricks = trickShots(box), around = aroundIt(box);
+    const numbers = numberShoot(box), tricks = trickShots(box), around = aroundIt(box), quick = quickMatch({ ...box, tablePic, match, soonBehind });
 
     /* ---------- buttons ---------- */
     root.addEventListener('click', (e) => {
@@ -373,10 +390,12 @@ export function hockeyGame(k) {
         if (q.do === 'menu') return toMenu();
         return endDo[q.do]?.();
       }
-      if (numbers.click(b) || tricks.click(b) || around.click(b)) return;
+      if (quick.click(b) || numbers.click(b) || tricks.click(b) || around.click(b)) return;
       const r = q.r;
       if (r === 'go') { if (RIVALS.some((x) => x.id === tab)) startMatch(upNext().id); else if (tab === 'streak') startStreak(); else if (tab === 'num') numbers.start(); else if (tab === 'trick') tricks.start(); else around.start(); }
       else if (r === 'help') { saved.help = !helpOn(); keep(); renderMenu(); say(saved.help ? 'Helper on! A duck guards your goal.' : 'Helper off.'); }
+      else if (r === 'quickgo') { toScreen(true); say('Quick match! Who do you want to play?'); }
+      else if (r === 'quickBack') toScreen(false);
       else if (r === 'mine') { renderKit(); show('menuScreen', false); show('kitScreen', true); }
       else if (r === 'kitBack' || r === 'kitDone') { show('kitScreen', false); renderMenu(); show('menuScreen', true); soonBehind(); }
       else if (r === 'stop') pause();

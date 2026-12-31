@@ -17,6 +17,12 @@ export const LEVELS = [
   { react: 1.14, v: 0.9, acc: 0.92, power: 0.92, miss: 1.18, aim: 1.15, bank: 1, rest: 1.2, smart: 0.9 },
   { react: 0.72, v: 1.65, acc: 2, power: 1.5, miss: 0.75, aim: 0.7, bank: 1.3, rest: 0.55, smart: 1.4 },
 ];
+/** Anything between and beyond the three: at(0) is Slow's, at(1) Fast's, at(2) Zoom's. (So somebody can be good on Slow, too.) */
+export function levelAt(n) {
+  const i = clamp(Math.floor(n), 0, LEVELS.length - 2), a = LEVELS[i], b = LEVELS[i + 1], out = {};
+  for (const k of Object.keys(a)) out[k] = a[k] * (b[k] / a[k]) ** (n - i);
+  return out;
+}
 const PLAIN = { react: 0.22, v: 13, acc: 90, power: 13, miss: 0.6, aim: 0.2, bank: 0.15, out: 2.2, rest: 0.5, smart: 0.5 };
 
 /** Straight on for t seconds, off the rails. */
@@ -30,6 +36,7 @@ const bell = (rnd) => (rnd() + rnd() + rnd() - 1.5) * 1.15; // mostly small, som
 function skill(sim, p) {
   const s = { ...PLAIN, ...p.robot };
   if (s.child) return s;
+  if (s.at != null) { const L = levelAt(s.at); for (const n of Object.keys(L)) s[n] *= L[n]; return s; } // (always the same, however you play: hockey-quick.js)
   const L = LEVELS[sim.speed.robot], e = clamp(sim.ease || 0, -1, 1.2), k = Math.max(0, e), g = Math.max(0, -e);
   for (const n of Object.keys(L)) s[n] *= L[n];
   s.react *= 1 + 0.6 * k - 0.25 * g; s.miss *= 1 + 0.9 * k - 0.3 * g; s.aim *= 1 + 0.5 * k; s.rest *= 1 + k - 0.4 * g;
