@@ -321,6 +321,10 @@ export const THINGS = {
       const from = at ? b : a, to = at ? a : b;
       p.x = to[0] + (p.x - from[0]) * 0.5; p.y = to[1] + (p.y - from[1]) * 0.5;
       p.door = this; p.through++; this.lit = sim.t;
+      if (sim.t - p.touched > 3) { // (straight in and out again, round and round, and nobody can get it: it comes out at an angle)
+        const a = (0.25 + sim.rnd() * 0.45) * (sim.rnd() < 0.5 ? -1 : 1), { vx, vy } = p;
+        p.vx = vx * Math.cos(a) - vy * Math.sin(a); p.vy = vx * Math.sin(a) + vy * Math.cos(a);
+      }
       if (mine(sim, p)) did(sim, 'warp');
       sim.ev('portal', { from, to, p });
     },

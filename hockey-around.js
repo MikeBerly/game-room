@@ -1,15 +1,17 @@
 /*
  * hockey-around.js — 👥 air hockey for two to four people round one iPad that lies flat. You look straight down on the table, it
  * fills the screen, and everybody guards the goal in front of them. Two play to five goals; three or four have three lives each,
- * and the last one left wins. A side can also be a robot, or nobody.
+ * and the last one left wins, or the kids play together against the others (.team). A side can also be one of the eight
+ * characters (as good as their peppers say: hockey-tables.js), or nobody.
  *
  *   PLACES           the tables: things for two at the far ends, all(sides) for everybody else (nothing at the sides then)
  *   aroundIt(box)    the choosing and the game, for hockey.js
  *
  * Saved: hockey.{playerId}.seats = who sits at the bottom, right, top and left of the screen:
- *   { type: 'kid', id, help } | { type: 'robot' } | { type: 'wall' }; and .place, the table.
+ *   { type: 'kid', id, help } | { type: 'robot', who: 'bear' } | { type: 'wall' }; .place, the table;
+ *   and .team: false = everybody for themselves, also when kids meet a character.
  */
-import { MATCHES } from './hockey-tables.js';
+import { MATCHES, RIVALS, PEPPERS, rivalById, asStrong } from './hockey-tables.js';
 import { SURPRISES } from './hockey-things.js';
 import { fromSide, clamp } from './hockey-math.js';
 
@@ -39,7 +41,7 @@ export function tableFor(place, sides) {
   return { look: P.look, ends, table: { things: ends ? P.things : P.all(sides), drag: P.drag, quick: ends ? 1 : 0.82 } };
 }
 
-const BOT = { react: 0.27, v: 11, acc: 90, power: 12, miss: 0.7, aim: 0.22, bank: 0.15, out: 2, rest: 0.6, smart: 0.4 };
+const and = (l) => (l.length < 2 ? l[0] || '' : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 const TURN = [0, -90, 180, 90]; // how a word is turned for whoever sits there on the screen
 const hue = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), m = Math.max(r, g, b), d = m - Math.min(r, g, b); return !d ? -1 : (m === r ? ((g - b) / d + 6) % 6 : m === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60; };
 const far = (a, b) => { const x = hue(a), y = hue(b); if (x < 0 || y < 0) return x === y ? 0 : 90; const d = Math.abs(x - y); return Math.min(d, 360 - d); };
@@ -54,31 +56,44 @@ export function colorsFor(list) {
 }
 
 export function aroundIt(box) {
-  const { root, $, esc, say, kid, kids, saved, keep, later } = box;
+  const { root, $, esc, say, kid, kids, saved, keep, later, face } = box;
   const kidById = (id) => kids().find((k) => k.id === id);
   const wide = () => root.clientWidth > root.clientHeight;
-  let tally = {}, tags = null;
+  let tally = {}, tags = null, picking = null;
 
   /* ---------- who sits where ---------- */
   function seats() {
-    let s = Array.isArray(saved.seats) && saved.seats.length === 4 ? saved.seats.map((q) => (q?.type === 'kid' ? (kidById(q.id) ? { ...q } : { type: 'wall' }) : { type: q?.type === 'robot' ? 'robot' : 'wall' })) : null;
+    let s = Array.isArray(saved.seats) && saved.seats.length === 4 ? saved.seats.map((q) => (q?.type === 'kid' ? (kidById(q.id) ? { ...q } : { type: 'wall' }) : q?.type === 'robot' ? { type: 'robot', who: q.who } : { type: 'wall' })) : null;
     if (!s) { // two at the far ends, where there is most room
       s = [0, 1, 2, 3].map(() => ({ type: 'wall' }));
       const [a, b] = wide() ? [1, 3] : [0, 2], other = kids().find((k) => k.id !== kid.id);
       s[a] = { type: 'kid', id: kid.id }; s[b] = other ? { type: 'kid', id: other.id } : { type: 'robot' };
     }
+    // (nobody sits twice; and who the robot of before is)
+    const there = new Set();
+    for (const q of s) if (q.type === 'robot') { if (!RIVALS.some((r) => r.id === q.who) || there.has(q.who)) q.who = ['bear', ...RIVALS.map((r) => r.id)].find((id) => !there.has(id) && !s.some((o) => o !== q && o.who === id)); there.add(q.who); }
     return s;
   }
-  const who = (q) => (q.type === 'kid' ? kidById(q.id) : q.type === 'robot' ? { id: 'robot', name: 'Robot', avatar: '🤖', color: '#94a3b8' } : null);
+  const who = (q) => (q.type === 'kid' ? kidById(q.id) : q.type === 'robot' ? { id: `bot:${q.who}`, bot: q.who, name: rivalById(q.who).name, avatar: rivalById(q.who).em, color: '#94a3b8' } : null);
   const taken = (s = seats()) => s.map((q, i) => (q.type === 'wall' ? -1 : i)).filter((i) => i >= 0);
   const ready = () => { const s = seats(); return taken(s).length > 1 && s.some((q) => q.type === 'kid'); };
-  /** A tap goes to the next one who isn't sitting yet, then a robot, then nobody. */
-  function change(i) {
-    const s = seats(), list = [...kids().filter((k) => !s.some((q, j) => j !== i && q.type === 'kid' && q.id === k.id)).map((k) => ({ type: 'kid', id: k.id })), { type: 'robot' }, { type: 'wall' }];
-    const at = list.findIndex((q) => q.type === s[i].type && q.id === s[i].id);
-    s[i] = list[(at + 1) % list.length];
-    saved.seats = s; tally = {}; keep();
+  /** Kids against somebody: do they play together? */
+  const mixed = (s = seats()) => taken(s).length > 2 && s.filter((q) => q.type === 'kid').length > 1 && s.some((q) => q.type === 'robot');
+  const teams = (s = seats()) => mixed(s) && saved.team !== false;
+  /** Who sits here from now on. (Somebody who sat somewhere else moves.) */
+  function sit(i, v) {
+    const s = seats(), [type, id] = v.split(':');
+    s.forEach((q, j) => { if (j !== i && ((type === 'kid' && q.type === 'kid' && q.id === id) || (type === 'bot' && q.who === id))) s[j] = { type: 'wall' }; });
+    s[i] = type === 'kid' ? { type: 'kid', id, ...(s[i].id === id && s[i].help ? { help: true } : {}) } : type === 'bot' ? { type: 'robot', who: id } : { type: 'wall' };
+    saved.seats = s; tally = {}; picking = null; keep();
     say(who(s[i])?.name || 'Nobody');
+  }
+  /** The list to choose from when a side was tapped. */
+  function picker(s) {
+    const q = s[picking], away = (o) => s.some((x, j) => j !== picking && o(x));
+    return `<div class="hk3-pick"><p class="roll-sub">Who plays here?</p>
+      <div class="hk3-chips">${kids().map((k) => `<button data-sit="kid:${esc(k.id)}" aria-pressed="${q.id === k.id}" class="${away((x) => x.id === k.id) ? 'away' : ''}"><span>${esc(k.avatar || '🙂')}</span>${esc(k.name)}</button>`).join('')}<button data-sit="wall" aria-pressed="${q.type === 'wall'}"><span>🚫</span>Nobody</button></div>
+      <div class="hk3-tabs hk3-foes">${RIVALS.map((r) => `<button class="hk3-tab" data-sit="bot:${r.id}" aria-pressed="${q.who === r.id}">${face(r.id)}<b>${r.name}</b><span class="hk3-pep">${'🌶️'.repeat(PEPPERS[r.id])}</span></button>`).join('')}</div></div>`;
   }
   const placeNow = (sides) => { const ok = PLACES.filter((p) => p.all || tableFor(p, sides).ends); return { ok, place: ok.find((p) => p.id === saved.place) || null }; };
   const sidesNow = (s = seats()) => taken(s).map((i) => sidesFor(wide())[i]);
@@ -86,9 +101,10 @@ export function aroundIt(box) {
   function menu() {
     const s = seats(), { ok, place } = placeNow(sidesNow(s)), n = taken(s).length;
     return `<div class="hk3-round">
-      <div class="hk3-ring${wide() ? ' wide' : ''}"><div class="hk3-mid"><span>${(place || { em: saved.place === 'any' ? '🎲' : '🏒' }).em}</span></div>${s.map((q, i) => { const p = who(q); return `<div class="hk3-seat hk3-at${i}${p ? '' : ' none'}" style="--kid:${p?.color || '#cbd5e1'}"><button data-seat="${i}" aria-label="${p ? esc(p.name) : 'Nobody'}: tap to change"><span class="hk3-av">${p ? esc(p.avatar || '🙂') : '➕'}</span><b>${p ? esc(p.name) : ''}</b></button>${q.type === 'kid' ? `<button class="hk3-duck" data-duck="${i}" aria-pressed="${!!q.help}" aria-label="Helper for ${esc(p.name)}">🦆</button>` : ''}</div>`; }).join('')}</div>
-      <div class="hk3-places"><p class="roll-sub">${n < 2 ? 'Tap the sides: who plays?' : n > 2 ? `${LIVES} lives each. The last one left wins!` : `First to ${TO} goals wins!`} 🦆 guards a goal.</p>
-        <div class="hk3-chips">${ok.map((p) => `<button data-place="${p.id}" aria-pressed="${p === place}"><span>${p.em}</span>${esc(p.name)}</button>`).join('')}<button data-place="any" aria-pressed="${!place}"><span>🎲</span>Any</button></div></div></div>`;
+      <div class="hk3-ring${wide() ? ' wide' : ''}"><div class="hk3-mid"><span>${(place || { em: saved.place === 'any' ? '🎲' : '🏒' }).em}</span></div>${s.map((q, i) => { const p = who(q); return `<div class="hk3-seat hk3-at${i}${p ? '' : ' none'}" style="--kid:${p?.color || '#cbd5e1'}"><button data-seat="${i}" aria-label="${p ? esc(p.name) : 'Nobody'}: tap to change" aria-pressed="${picking === i}">${p?.bot ? face(p.bot) : `<span class="hk3-av">${p ? esc(p.avatar || '🙂') : '➕'}</span>`}<b>${p ? esc(p.name) : ''}</b></button>${q.type === 'kid' ? `<button class="hk3-duck" data-duck="${i}" aria-pressed="${!!q.help}" aria-label="Helper for ${esc(p.name)}">🦆</button>` : ''}</div>`; }).join('')}</div>
+      ${picking != null ? picker(s) : `<div class="hk3-places"><p class="roll-sub">${n < 2 ? 'Tap the sides: who plays?' : n > 2 ? teams(s) ? `${LIVES} lives each. Get ${esc(s.filter((q) => q.type === 'robot').map((q) => who(q).name).join(' and '))} out together!` : `${LIVES} lives each. The last one left wins!` : `First to ${TO} goals wins!`} 🦆 guards a goal.</p>
+        ${mixed(s) ? `<div class="hk3-speeds hk3-team" role="group" aria-label="Who with whom"><button data-team="1" aria-pressed="${teams(s)}"><span>🤝</span>Kids together</button><button data-team="0" aria-pressed="${!teams(s)}"><span>🙋</span>Everybody alone</button></div>` : ''}
+        <div class="hk3-chips">${ok.map((p) => `<button data-place="${p.id}" aria-pressed="${p === place}"><span>${p.em}</span>${esc(p.name)}</button>`).join('')}<button data-place="any" aria-pressed="${!place}"><span>🎲</span>Any</button></div></div>`}</div>`;
   }
   const words = () => { const s = seats(), names = taken(s).map((i) => who(s[i]).name); return ready() ? (names.length > 2 ? `${names.length} players` : names.join(' and ')) : 'Tap the sides: who plays?'; };
 
@@ -96,17 +112,17 @@ export function aroundIt(box) {
   function start() {
     if (!ready()) return say('Tap the sides to choose who plays!');
     const s = seats(), lying = wide(), map = sidesFor(lying), at = taken(s), sides = at.map((i) => map[i]), { ok, place } = placeNow(sides), P = place || ok[Math.floor(Math.random() * ok.length)], T = tableFor(P, sides);
-    saved.seats = s; saved.tab = 'around'; saved.place ??= 'any'; keep();
-    const people = at.map((i) => who(s[i])), colors = colorsFor(people.map((p) => (p.id === 'robot' ? null : p.color))), many = at.length > 2;
+    picking = null; saved.seats = s; saved.tab = 'around'; saved.place ??= 'any'; keep();
+    const people = at.map((i) => who(s[i])), colors = colorsFor(people.map((p) => (p.bot ? null : p.color))), many = at.length > 2, team = teams(s), us = people.filter((p) => !p.bot);
     const st = box.st(), first = Math.floor(Math.random() * at.length);
     let over = false;
     box.play({ ev, frame, again: start, stop, nohint: true });
     root.classList.add('hk3-flat');
     st.start({
       look: T.look, table: T.table, w: 5, h: longFor(root.clientWidth, root.clientHeight), above: true, fill: true, fans: false, still: true, first,
-      seats: at.map((i, n) => ({ side: sides[n], robot: s[i].type === 'robot' ? BOT : undefined, help: !!s[i].help })),
-      speed: saved.speed, to: TO, lives: many ? LIVES : 0, tune: 0.45,
-      kits: people.map((p, n) => (p.id === 'robot' ? { paddle: 'classic', pic: '🤖', color: colors[n] } : { ...box.kitOf(p), color: colors[n] })),
+      seats: at.map((i, n) => ({ side: sides[n], robot: s[i].type === 'robot' ? asStrong(s[i].who, saved.speed) : undefined, help: !!s[i].help })),
+      speed: saved.speed, to: TO, lives: many ? LIVES : 0, teams: team, even: true,
+      kits: people.map((p, n) => (p.bot ? { paddle: 'classic', pic: p.avatar, color: colors[n] } : { ...box.kitOf(p), color: colors[n] })),
       puck: saved.kit.puck, party: saved.kit.party, emblem: P.em,
     });
     st.sim.wait = 2;
@@ -151,19 +167,18 @@ export function aroundIt(box) {
     }
     function finish() {
       over = true;
-      const w = st.sim.winner, p = people[w];
-      if (p) tally[p.id] = (tally[p.id] || 0) + 1;
-      if (p?.id === kid.id) box.won();
-      cry(w, '<small>You win!</small><b>🏆</b>', 4200);
-      people.forEach((q, n) => n !== w && q.id !== 'robot' && cry(n, '<small>Good game!</small>', 3200));
-      say(p ? `${p.name} wins!` : 'Good game!');
+      const w = st.sim.winner, p = people[w], all = team && p && !p.bot, best = all ? us : p ? [p] : [];
+      const name = and(best.map((q) => q.name)), wins = best.length > 1 ? 'win' : 'wins';
+      for (const q of best) tally[q.id] = (tally[q.id] || 0) + 1;
+      if (best.some((q) => q.id === kid.id)) box.won();
+      people.forEach((q, n) => (best.includes(q) ? cry(n, '<small>You win!</small><b>🏆</b>', 4200) : !q.bot && cry(n, '<small>Good game!</small>', 3200)));
+      say(p ? `${name} ${wins}!` : 'Good game!');
       const own = st.sim.players[w], c = own ? fromSide(own.side, 0, 2, st.sim.w, st.sim.h) : { x: 0, y: 0 };
       for (let i = 0; i < 3; i++) later(() => st.fx.party(saved.kit.party || 'confetti', { x: c.x, y: c.y, nx: 0, ny: 0.4 }, { k: 1, w: 2.6, boom: () => st.play('pop', 0, 0.03) }), 300 + i * 700);
       later(() => { if (box.mode()?.ev === ev) st.play('win'); }, 500);
       later(() => {
         if (box.mode()?.ev !== ev) return;
-        const rows = people.filter((q, i) => people.findIndex((o) => o.id === q.id) === i && (q.id !== 'robot' || tally.robot)); // (two robots count as one)
-        box.endCard(`<h2>${p ? `${esc(p.avatar || '')} ${esc(p.name)} wins! 🏆` : 'Good game!'}</h2><div class="hk3-tally">${rows.map((q) => `<div style="--kid:${q.color}"><span class="hk3-av">${esc(q.avatar || '🙂')}</span><b>${tally[q.id] || 0}</b></div>`).join('')}</div><p class="roll-sub">Games won</p>
+        box.endCard(`<h2>${p ? `${esc(best.map((q) => q.avatar || '').join(''))} ${esc(name)} ${wins}! 🏆` : 'Good game!'}</h2><div class="hk3-tally">${people.map((q) => `<div style="--kid:${q.color}">${q.bot ? face(q.bot) : `<span class="hk3-av">${esc(q.avatar || '🙂')}</span>`}<b>${tally[q.id] || 0}</b></div>`).join('')}</div><p class="roll-sub">Games won</p>
           <div class="roll-row"><button class="roll-big" data-do="again">↺ Once more</button><button class="roll-big ghost" data-do="menu">👥 Change players</button></div>`, { again: start });
       }, 3300);
     }
@@ -171,14 +186,16 @@ export function aroundIt(box) {
     function stop() { tags?.remove(); tags = null; root.classList.remove('hk3-flat'); }
     sums();
     cry(first, '<small>You start!</small><b>🏒</b>', 1700);
-    say(many ? `Everybody guards their own goal. ${people[first].name} starts!` : `${people.map((p) => p.name).join(' and ')}! ${people[first].name} starts!`);
+    say(team ? `${and(us.map((p) => p.name))} together! Get ${and(people.filter((p) => p.bot).map((p) => p.name))} out!` : many ? `Everybody guards their own goal. ${people[first].name} starts!` : `${people.map((p) => p.name).join(' and ')}! ${people[first].name} starts!`);
   }
 
   return {
     menu, words, ready, start,
     click(b) {
       const q = b.dataset;
-      if (q.seat) { change(+q.seat); box.renderMenu(); return true; }
+      if (q.seat) { picking = picking === +q.seat ? null : +q.seat; box.renderMenu(); if (picking != null) say('Who plays here?'); return true; }
+      if (q.sit) { sit(picking, q.sit); box.renderMenu(); return true; }
+      if (q.team) { saved.team = q.team === '1'; keep(); box.renderMenu(); say(saved.team ? 'The kids play together!' : 'Everybody for themselves!'); return true; }
       if (q.duck) { const s = seats(), i = +q.duck; s[i].help = !s[i].help; saved.seats = s; keep(); box.renderMenu(); say(s[i].help ? `A duck guards ${who(s[i]).name}'s goal.` : 'No duck.'); return true; }
       if (q.place) { saved.place = q.place; keep(); box.renderMenu(); say(q.place === 'any' ? 'Any table!' : PLACES.find((p) => p.id === q.place).name); return true; }
       return false;

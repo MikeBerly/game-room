@@ -66,7 +66,7 @@ export class Arena {
   start(o) {
     this.o = { look: 'toy', table: {}, w: 5, h: 8, kits: [], puck: 'classic', party: 'confetti', emblem: '', turn: 0, tilt: null, ...o };
     const q = this.o;
-    this.params = { table: q.table, seats: q.seats, speed: q.speed, to: q.to, lives: q.lives, tune: q.tune, first: q.first, w: q.w, h: q.h, seed: q.seed ?? Math.floor(Math.random() * 1e9) };
+    this.params = { table: q.table, seats: q.seats, speed: q.speed, to: q.to, lives: q.lives, tune: q.tune, teams: q.teams, even: q.even, first: q.first, w: q.w, h: q.h, seed: q.seed ?? Math.floor(Math.random() * 1e9) };
     this.sim = this.dress(new Sim(this.params));
     Object.assign(this, { log: [], n: 0, landed: 0, left: 0, hold: 0, shake: 0, re: null, quiet: false, till: null, back: null });
     this.fx.clear();

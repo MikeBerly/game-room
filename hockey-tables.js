@@ -108,4 +108,14 @@ export function seatsFor(m, { help = false } = {}) {
   const st = m.rival.style, two = { ...st, R: (st.R || 1) * 0.86, react: st.react * 1.2, rest: st.rest * 1.4 };
   return [{ side: 0, help }, { side: 2, robot: m.twin ? two : st }, ...(m.twin ? [{ side: 2, robot: two, mate: true }] : [])];
 }
+/** How hard everybody is when you pick them by name (Quick match, and 2 to 4 players): one to four peppers. */
+export const PEPPERS = { bear: 1, dino: 1, jelly: 2, penguin: 2, robot: 3, alien: 3, unicorn: 4, dragon: 4 };
+/** How good that is, on each speed (levelAt in hockey-robots.js). Set with pretend children, so that each one is harder than the
+ *  one before, on every speed: node tests/hockey-ladder.mjs */
+export const STRONG = {
+  slow: { bear: -0.44, dino: -0.44, jelly: 0.05, penguin: 0.77, robot: 0.67, alien: 1.07, unicorn: 1.34, dragon: 1.68 },
+  fast: { bear: -1.65, dino: -1.06, jelly: -0.7, penguin: -0.3, robot: -0.14, alien: 0.28, unicorn: 0.72, dragon: 1.05 },
+  zoom: { bear: -0.59, dino: 0.28, jelly: 0.4, penguin: 0.75, robot: 0.85, alien: 1.35, unicorn: 1.95, dragon: 3 },
+};
+export const asStrong = (id, speed) => ({ ...rivalById(id).style, at: STRONG[speed][rivalById(id).id] });
 export const LET_IN = 2; // the third star: let in no more than this many

@@ -8,6 +8,7 @@ import { execSync } from 'node:child_process';
 import { serve } from './server.mjs';
 import { HANDS } from './hockey-hands.mjs';
 import { TRICKS } from '../hockey-puzzles.js';
+import { STRONG } from '../hockey-tables.js';
 
 let chromium, site, browser;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/x.js')('playwright')); }
@@ -173,7 +174,7 @@ test('air hockey', { concurrency: 3 }, async (t) => {
     }),
 
     t.test('round one iPad: four play, three are out, the last one wins', async () => {
-      const seat = (id) => ({ type: 'kid', id }), { page, errors, kept, ready, until, card } = await open({ saved: { tab: 'around', seats: [seat('ana'), seat('leo'), seat('mia'), { type: 'robot' }] } });
+      const seat = (id) => ({ type: 'kid', id }), { page, errors, kept, ready, until, card } = await open({ saved: { tab: 'around', team: false, seats: [seat('ana'), seat('leo'), seat('mia'), { type: 'robot' }] } });
       assert.match(await page.textContent('[data-r="go"]'), /4 players/);
       await page.click('[data-r="go"]');
       await ready();
@@ -192,6 +193,72 @@ test('air hockey', { concurrency: 3 }, async (t) => {
       await card();
       assert.match(await page.textContent('[data-r="end"]'), /Ana wins/);
       assert.equal((await kept()).seats.length, 4);
+      assert.deepEqual(errors, []);
+    }),
+
+    t.test('a quick match: who, where, how fast and how long; a ribbon and the next one, and after two lost games an easier one', async () => {
+      const { page, errors, kept, ready, goal, card } = await open({ saved: { quick: { foe: 'nobody', place: 'gone', to: 7 } } });
+      assert.match(await page.textContent('[data-r="quickgo"]'), /Pick who you play/);
+      await page.click('[data-r="quickgo"]');
+      assert.deepEqual(await page.$$eval('.hk3-foes .hk3-pep', (l) => l.map((e) => [...e.textContent].filter((c) => c === '🌶').length)), [1, 1, 2, 2, 3, 3, 4, 4]);
+      assert.equal(await page.locator('.hk3-grounds button').count(), 16);
+      for (const q of ['foe:dino', 'place:alien1', 'speed:fast', 'to:3']) await page.click(`[data-q="${q}"]`);
+      await page.click('[data-q="go:1"]');
+      await ready();
+      const S = await page.evaluate(() => { const s = game().st.sim; return { to: s.to, speed: s.speed.id, even: s.even, help: s.players[0].help, at: s.players[1].robot.at, things: s.things.map((t) => t.kind), who: game().st.o.who, look: game().st.o.look }; });
+      assert.deepEqual(S, { to: 3, speed: 'fast', even: true, help: false, at: STRONG.fast.dino, things: ['planet', 'surprises'], who: 'dino', look: 'space' });
+      assert.equal(await page.locator('.hk3-want').count(), 0, 'nothing special to do');
+      await goal(true, [2, 1]);
+      await card();
+      assert.match(await page.textContent('[data-r="end"]'), /You win.*Stomp's ribbon.*Beaten on Fast.*you 1, Stomp 0.*Wobbles/s);
+      let k = await kept();
+      assert.deepEqual([k.wins, k.losses, k.ribbons, k.stars, k.speed, k.ease], [{ dino: 1 }, {}, { dino: 2 }, {}, 'slow', {}], 'no stars, and nobody goes easier or harder afterwards');
+      // on to the next one, and lost twice: the one before is offered
+      await page.click('[data-do="next"]');
+      for (const score of [[0, 2], [1, 2]]) {
+        await ready();
+        await goal(false, score);
+        await card();
+        if (!score[0]) { assert.equal(await page.locator('[data-do="next"]').count(), 0); await page.click('[data-do="again"]'); }
+      }
+      assert.match(await page.textContent('[data-do="next"]'), /Stomp/);
+      assert.match(await page.textContent('[data-r="end"]'), /you 0, Wobbles 2/);
+      // back to choosing, where it shows, and from there to the first screen
+      await page.click('[data-do="menu"]');
+      assert.equal(await page.locator('[data-r="quickScreen"]:not(.hidden) .hk3-rib').count(), 1);
+      assert.match(await page.textContent('.hk3-qgo'), /You 0, Wobbles 2/);
+      await page.click('[data-r="quickBack"]');
+      assert.match(await page.textContent('[data-r="quickgo"]'), /Wobbles · Planet/);
+      assert.equal(await page.locator('.hk3-card').count(), 3, 'the other matches are where they were');
+      k = await kept();
+      assert.deepEqual([k.quick.foe, k.quick.place, k.quick.to, k.losses], ['jelly', 'alien1', 3, { jelly: 2 }]);
+      assert.deepEqual(errors, []);
+    }),
+
+    t.test('two kids together against one of the characters: when that one is out, both have won', async () => {
+      const { page, errors, kept, ready, until, card } = await open({ saved: { tab: 'around', seats: [{ type: 'kid', id: 'ana' }, { type: 'wall' }, { type: 'robot' }, { type: 'wall' }] } });
+      assert.equal(await page.locator('[data-team]').count(), 0, 'nobody to play together with yet');
+      await page.click('[data-seat="1"]');
+      assert.equal(await page.locator('.hk3-pick [data-sit]').count(), 3 + 1 + 8);
+      await page.click('[data-sit="kid:leo"]');
+      await page.click('[data-seat="2"]');
+      await page.click('[data-sit="bot:dragon"]');
+      assert.deepEqual((await kept()).seats.map((q) => q.id || q.who || q.type), ['ana', 'leo', 'dragon', 'wall']);
+      assert.equal(await page.getAttribute('[data-team="1"]', 'aria-pressed'), 'true');
+      assert.match(await page.textContent('.hk3-places'), /Get Blaze out together/);
+      await page.click('[data-r="go"]');
+      await ready();
+      await page.evaluate(() => {
+        const s = game().st.sim, own = s.players.find((p) => p.robot), I = [[0, 1], [-1, 0], [0, -1], [1, 0]][own.side], far = own.side % 2 ? s.w : s.h;
+        s.left = s.left.map(() => 1); own.frozen = 1e9;
+        own.x = own.tx = -I[0] * (far - 2.6) + I[1] * 3; own.y = own.ty = -I[1] * (far - 2.6) + I[0] * 3;
+        s.things.length = s.pucks.length = 0; s.state = 'play'; s.wait = 0;
+        s.puck(-I[0] * (far - 1), -I[1] * (far - 1), { vx: -I[0] * 9, vy: -I[1] * 9 });
+      });
+      await until(() => game().st.sim.state === 'over');
+      await card();
+      assert.match(await page.textContent('[data-r="end"] h2'), /Ana and Leo win/);
+      assert.deepEqual(await page.$$eval('.hk3-tally b', (l) => l.map((e) => +e.textContent)), [1, 1, 0]);
       assert.deepEqual(errors, []);
     }),
 
