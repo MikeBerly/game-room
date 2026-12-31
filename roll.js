@@ -3084,7 +3084,7 @@ export function rollGame(k) {
       const ping = setInterval(() => {
         if (Date.now() - pingAt < (slow() ? 25000 : PING_MS) - 1000) return;
         pingAt = Date.now();
-        send({ players: { [kid.id]: { ...meNow(), ready: !!pt.rec.players?.[kid.id]?.ready } } });
+        send({ players: { [kid.id]: meNow() } }); // (without ready: a tap on it may still be on its way back)
       }, 5000);
       const tick = setInterval(() => { if (pt.phase === 'lobby') { renderLobby(); maybeStart(); } }, 2000);
       const stop = live.watch(PN, onParty, (e) => console.warn('Roll together', e));

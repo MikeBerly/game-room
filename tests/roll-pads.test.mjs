@@ -64,6 +64,14 @@ test('a tap on Ready is not lost while the others send where they are', async ()
   await page.close();
 });
 
+test('Ready stays on when an iPad says it is still there while the tap is on its way', async () => {
+  const { page } = await start({ open: ['ana', 'leo'] });
+  await run(page, async () => { await T.wait(2); T.lag = 17; T.tap('leo', '[data-ready]'); await T.wait(18); });
+  assert.ok(await run(page, () => T.log.filter((l) => l[1] === 'leo' && l[2].players?.leo && !('ready' in l[2].players.leo)).length > 0), 'it did say so');
+  assert.equal(await run(page, () => T.db.rollparty.players.leo.ready), true);
+  await page.close();
+});
+
 test('a race on a 3D level: everybody home, medals and coins kept, and on to the next level', async () => {
   const { page, errors } = await start({ db: on3('toy1') });
   await steer(page);
