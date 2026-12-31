@@ -9,7 +9,7 @@
  *   st.preview(def, { from, to, part })      flies along a level (behind the menu), or round and round one piece of it;
  *                                            part: how much of the height the picture gets (the road maker is below it)
  *   st.move(dt, go, ev)                      steers and rolls; ev(name, data) hears what happens
- *   st.draw(dt, { ghosts })                  one picture
+ *   st.draw(dt, { ghosts, mates })           one picture (ghosts: see-through balls; mates: balls of others rolling along, { x, y, z, color, near })
  *   st.over(ctx, w, h, { ... })              what goes on top: the hat, names, how far along, coins flying to the purse
  *   st.finger()                              where the ball is on the screen: { x, y, r }
  *   st.fade                                  0 to 1: how white the picture is (between two worlds)
@@ -405,6 +405,7 @@ export class Stage {
     if (this.spread > 0) this.wings(d, this.spread);
     const t = this.run.clock, P = this.pose2 ||= new Float64Array(12), E = this.cam.eye;
     for (const p of this.pieces) if (t >= p.at) for (const q of p.look) d.add(p.P, q, p.k);
+    for (const m of this.mates || []) if (!m.near) d.add([m.x, m.y, m.z, 1, 0, 0, 0, 1, 0, 0, 0, 1], part(0, 0, 0, R, m.color, { mat: MAT.gloss }));
     for (const p of this.marks) if ((p.P[0] - E[0]) ** 2 + (p.P[1] - E[1]) ** 2 < 2500) d.add(p.P, p.q);
     for (const th of this.track.things) {
       if (!th.fan && !th.lamps) continue;
@@ -440,7 +441,9 @@ export class Stage {
       d.add(P, part(sd * at * ca, y, 0.12 + z + at * sa, [L * 0.54 * k, w, 0.08], c, { mat: MAT.gloss, turn: [1, -sd * a] }));
     }
   }
-  draw(dt, { ghosts = [] } = {}) {
+  draw(dt, { ghosts = [], mates = [] } = {}) {
+    this.mates = mates;
+    if (mates.length) ghosts = ghosts.concat(mates.filter((m) => m.near));
     const run = this.run, [W, H] = this.size();
     if (!run || !this.track) return false;
     if (this.d.lost) { this.revive(); if (this.d.lost) return false; }

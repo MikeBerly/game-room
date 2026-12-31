@@ -946,6 +946,11 @@ input[type='color'] { width: 64px; height: 48px; border: 2px solid var(--line); 
 .roll-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 6px 0 10px; }
 .roll-chip { background: #fff; border: 3px solid var(--kid); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 18px; }
 .roll-chip.on { background: color-mix(in srgb, var(--kid) 22%, #fff); }
+.roll-chip.away { opacity: .55; border-style: dashed; }
+.roll-em.r3-pic { border-radius: 16px; aspect-ratio: auto; background-size: 300% 200%; }
+.roll-panel .r3-tabs.roll-worlds { grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 8px 0; } .roll-panel .roll-pick .r3-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } [data-ptab].r3-tab { min-height: 66px; } [data-ptab].r3-tab b { font-size: 13px; }
+.roll-pick .r3-card { padding-bottom: 6px; } .roll-pick .r3-card.on { box-shadow: 0 0 0 4px #ff6b4a; } .roll-mehelp { min-height: 56px; }
+@media (max-width: 640px) { [data-r=lobbyScreen] h2 { font-size: 27px; padding: 10px 0 8px 44px; } .roll-panel .r3-tabs.roll-worlds { grid-template-columns: repeat(4, minmax(0, 1fr)); } .roll-panel .r3-tabs .r3-tab:nth-last-child(-n+2) { grid-column: auto; } .roll-panel .roll-pick .r3-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .roll-level[aria-pressed=true] { background: #1d2142; color: #fff; }
 .roll-panel .roll-track[data-pick] { width: 100%; margin-top: 10px; }
 .roll-pick { text-align: left; max-height: 46vh; overflow: auto; padding: 4px; margin-bottom: 6px; }
