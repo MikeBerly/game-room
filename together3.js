@@ -2,46 +2,25 @@
  * together3.js — bigger games to play together, each kid on their own device (from 🤝 Play together),
  * that also work alone:
  *
- *   Draw & guess      one kid draws a secret thing; everyone else watches it appear and taps the picture
- *                     they think it is. Alone: 🙈 Peekaboo pictures (guess the picture as it's uncovered).
+ *   Peekaboo pictures alone: guess the picture as it's uncovered (together there's Draw & guess, in drawing.js)
  *   Four in a row     drop your pieces; four in a row wins. Play a friend by turns (they can move whenever
  *                     they open it, so you don't have to be playing at the same time), or play the robot.
  *   Treasure Island   a board game: roll the dice, cross bridges, dodge the octopus, find a key and reach
  *                     the treasure chest first. Played live or by turns, with friends and/or robots.
  *
- * Firebase: every game writes only when something happens (a finished line of drawing, a guess, a move,
+ * Firebase: every game writes only when something happens (a move,
  * a turn), never many times a second, so they stay well inside the free plan. Four in a row and Treasure
  * Island keep each game in its own record, so several games can be going at once.
  */
 
 import { device } from './store.js';
 import { FOUR_ICON } from './icons.js';
+import { DG_WORDS, sayWord } from './drawing-words.js';
 
 const ROBOT = { id: 'robot', name: 'Robot', avatar: '🤖', color: '#94a3b8' };
 const ROBOT2 = { id: 'robot2', name: 'Robbie', avatar: '👾', color: '#a3a3c2' };
 const ROBOTS = [ROBOT, ROBOT2];
 const isRobot = (id) => ROBOTS.some((r) => r.id === id);
-
-// Things to draw (word, picture). Simple things a young kid can draw and recognize.
-// The Four in a row picture (no emoji looks like the board). HTML: use it where markup is allowed.
-
-export const DG_WORDS = [
-  ['cat', '🐱'], ['dog', '🐶'], ['fish', '🐟'], ['sun', '☀️'], ['moon', '🌙'], ['star', '⭐'], ['tree', '🌳'], ['house', '🏠'],
-  ['car', '🚗'], ['boat', '⛵'], ['apple', '🍎'], ['banana', '🍌'], ['flower', '🌷'], ['heart', '❤️'], ['rainbow', '🌈'],
-  ['snowman', '⛄'], ['ball', '⚽'], ['cake', '🎂'], ['ice cream', '🍦'], ['pizza', '🍕'], ['rocket', '🚀'], ['train', '🚂'],
-  ['butterfly', '🦋'], ['snake', '🐍'], ['spider', '🕷️'], ['bird', '🐦'], ['duck', '🦆'], ['egg', '🥚'], ['hat', '🎩'],
-  ['umbrella', '☂️'], ['balloon', '🎈'], ['cloud', '☁️'], ['mountain', '⛰️'], ['crown', '👑'], ['ghost', '👻'], ['robot', '🤖'],
-  ['dinosaur', '🦕'], ['rabbit', '🐰'], ['turtle', '🐢'], ['octopus', '🐙'], ['whale', '🐳'], ['bee', '🐝'], ['snail', '🐌'],
-  ['mushroom', '🍄'], ['carrot', '🥕'], ['lollipop', '🍭'], ['donut', '🍩'], ['glasses', '👓'], ['key', '🔑'], ['bell', '🔔'],
-  ['kite', '🪁'], ['guitar', '🎸'], ['bike', '🚲'], ['airplane', '✈️'], ['pig', '🐷'], ['owl', '🦉'], ['cupcake', '🧁'],
-  ['strawberry', '🍓'], ['watermelon', '🍉'], ['castle', '🏰'], ['sock', '🧦'], ['book', '📖'], ['pencil', '✏️'], ['clock', '⏰'],
-  ['lion', '🦁'], ['frog', '🐸'], ['bear', '🐻'], ['tooth', '🦷'], ['shoe', '👟'], ['cookie', '🍪'], ['bus', '🚌'], ['moon', '🌛'],
-].filter((w, i, all) => all.findIndex((x) => x[0] === w[0]) === i);
-
-const INK = ['#1f2937', '#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#8b5a2b', '#ffffff'];
-const SIZES = [6, 14, 28];
-const DRAW_MS = 90000; // time to draw each picture
-const SEND_MS = 1000; // a line being drawn is shared this often (and when the finger lifts); each send is a read per watcher
 
 export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watchingHTML, busySay, soloLive }) {
   // Treasure Island without player `pid` (they left, or said "Not now"): the turn passes on, and if only
@@ -133,350 +112,6 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
     },
   };
 
-  /* =====================================================================================
-   * Draw & guess
-   * One live record, `draw`:
-   *   { id, players, order: [drawer for each round], round, phase: pick | draw | reveal | done,
-   *     offer: [3 word numbers to pick from], word, choices: [word numbers], n4: 4 or 8 choices,
-   *     strokes: { [i]: { c: color, w: width, p: [x, y, x, y, …] (0–1000 by 0–750) } or null }, clear,
-   *     guesses: { [kidId]: { ok, at, tries: [word numbers] } }, pickAt, startAt, endAt, scores, scored }
-   * A drawer who doesn't pick within PICK_MS (they walked away) is skipped.
-   * Only the drawer adds lines; each guesser writes only their own guess.
-   * ===================================================================================== */
-  function draw(kid) {
-    const { fail, here } = frame(
-      kid,
-      '🖍️ Draw & guess',
-      `<div class="mem-head"></div><div class="dg-area"></div>
-      <div class="row restart-row"><button class="link" data-dg-new>🔁 New game</button></div>`
-    );
-    let lastRender = '';
-    let cheered = null;
-    let saidPhase = null;
-    let stroke = null; // the line being drawn right now (drawer only)
-    let strokeAt = -1; // its number
-    let sendTimer = null;
-    let wrongUntil = 0;
-    let ink = 0;
-    let size = 1;
-    const s = sync(live, 'draw', fail, changed);
-
-    const rec = () => s.get();
-    const drawer = () => rec().order?.[rec().round];
-    const isDrawer = () => drawer() === kid.id;
-    const playing = () => (rec().players || []).includes(kid.id);
-    const guessers = () => (rec().players || []).filter((p) => p !== drawer());
-    const allGot = () => guessers().length > 0 && guessers().every((p) => rec().guesses?.[p]?.ok);
-    const nextStroke = () => Math.max(rec().clear || 0, ...Object.keys(rec().strokes || {}).map((x) => Number(x) + 1), 0);
-    const word = (n) => DG_WORDS[n] || ['?', '❓'];
-
-    function newGame(n4 = 4) {
-      const r = rec();
-      if (r.id && r.phase !== 'done' && r.players && !r.players.includes(kid.id) && k.inUse(r.players, kid.id)) return busySay();
-      const ps = partnersOf(kid, here());
-      if (!ps.length) return waiting(kid);
-      const players = [kid.id, ...ps.map((o) => o.id)];
-      const turns = players.length > 3 ? 1 : 2; // everyone draws twice (once each with 4 or more)
-      const order = Array.from({ length: turns }, () => players).flat();
-      s.reset({ id: uid(), players, order, round: 0, phase: 'pick', offer: offer(), n4, scores: {}, guesses: {}, strokes: {}, clear: 0, pickAt: Date.now() });
-    }
-    const offer = () => shuffle([...DG_WORDS.keys()]).slice(0, 3);
-    function pickWord(n) {
-      const r = rec();
-      const others = shuffle([...DG_WORDS.keys()].filter((x) => x !== n)).slice(0, (r.n4 || 4) - 1);
-      const choices = shuffle([n, ...others]);
-      const now = Date.now();
-      s.set({ phase: 'draw', word: n, choices, strokes: null, clear: 0, guesses: null, startAt: now, endAt: now + DRAW_MS }, {
-        ...r, phase: 'draw', word: n, choices, strokes: {}, clear: 0, guesses: {}, startAt: now, endAt: now + DRAW_MS,
-      });
-      say(`Draw ${/^[aeiou]/.test(word(n)[0]) ? 'an' : 'a'} ${word(n)[0]}!`);
-    }
-    // Points: the first to guess gets 3, the next 2, then 1. The drawer gets 1 for each friend who got it (up to 2).
-    function scoresAfter(r) {
-      const sc = { ...(r.scores || {}) };
-      const got = Object.entries(r.guesses || {}).filter(([, g]) => g?.ok).sort((a, b) => a[1].at - b[1].at);
-      got.forEach(([id], i) => (sc[id] = (sc[id] || 0) + Math.max(1, 3 - i)));
-      const d = r.order[r.round];
-      sc[d] = (sc[d] || 0) + Math.min(2, got.length);
-      return sc;
-    }
-    function reveal() {
-      const r = rec();
-      if (r.phase !== 'draw') return;
-      s.set({ phase: 'reveal', scores: scoresAfter(r), scored: r.round });
-    }
-    function next(from = 'reveal') {
-      const r = rec();
-      if (r.phase !== from) return;
-      if (r.round + 1 >= r.order.length) return s.set({ phase: 'done' });
-      const pickAt = Date.now();
-      s.set({ phase: 'pick', round: r.round + 1, offer: offer(), word: null, choices: null, strokes: null, guesses: null, clear: 0, pickAt }, {
-        ...r, phase: 'pick', round: r.round + 1, offer: offer(), word: null, choices: null, strokes: {}, guesses: {}, clear: 0, pickAt,
-      });
-    }
-    // The drawer hasn't picked for a while (gone?): skip to the next drawer. Done by a guesser's iPad.
-    const PICK_MS = 30000;
-    let pickSeen = null; // [round, when this iPad first saw it], for games started before pickAt existed
-    function skipIfGone() {
-      const r = rec();
-      if (r.phase !== 'pick' || isDrawer() || !playing()) return;
-      if (!pickSeen || pickSeen[0] !== `${r.id}/${r.round}`) pickSeen = [`${r.id}/${r.round}`, Date.now()];
-      const since = r.pickAt || pickSeen[1];
-      if (Date.now() - since < PICK_MS) return;
-      const d = who(drawer());
-      say(`${d?.name || 'They'} didn't pick. Next drawer!`);
-      next('pick');
-    }
-
-    /* drawing */
-    const canvasHTML = (mine) => `<div class="dg-board${mine ? ' mine' : ''}"><canvas width="1000" height="750"></canvas></div>`;
-    function paint() {
-      const cv = app.querySelector('.dg-board canvas');
-      if (!cv) return;
-      const g = cv.getContext('2d');
-      g.fillStyle = '#fff';
-      g.fillRect(0, 0, 1000, 750);
-      const all = { ...(rec().strokes || {}) };
-      if (stroke && strokeAt >= 0) all[strokeAt] = stroke;
-      for (const [i, st] of Object.entries(all).sort((a, b) => a[0] - b[0])) if (st && Number(i) >= (rec().clear || 0)) line(g, st);
-    }
-    function line(g, st) {
-      const p = st.p || [];
-      if (p.length < 2) return;
-      g.strokeStyle = st.c;
-      g.fillStyle = st.c;
-      g.lineWidth = st.w;
-      g.lineCap = g.lineJoin = 'round';
-      if (p.length === 2) {
-        g.beginPath();
-        g.arc(p[0], p[1], st.w / 2, 0, 7);
-        g.fill();
-        return;
-      }
-      g.beginPath();
-      g.moveTo(p[0], p[1]);
-      for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
-      g.stroke();
-    }
-    function hookCanvas() {
-      const cv = app.querySelector('.dg-board.mine canvas');
-      if (!cv || cv.dataset.hooked) return;
-      cv.dataset.hooked = '1';
-      const at = (e) => {
-        const b = cv.getBoundingClientRect();
-        return [Math.round(((e.clientX - b.left) / b.width) * 1000), Math.round(((e.clientY - b.top) / b.height) * 750)];
-      };
-      const send = (done) => {
-        clearTimeout(sendTimer);
-        sendTimer = null;
-        if (!stroke || strokeAt < 0) return;
-        const st = { c: stroke.c, w: stroke.w, p: [...stroke.p] };
-        const idx = strokeAt;
-        const r = rec();
-        if (done) {
-          stroke = null;
-          strokeAt = -1;
-        }
-        s.set({ strokes: { [idx]: st } }, { ...r, strokes: { ...(r.strokes || {}), [idx]: st } });
-      };
-      cv.addEventListener('pointerdown', (e) => {
-        if (!isDrawer() || rec().phase !== 'draw') return;
-        e.preventDefault();
-        cv.setPointerCapture?.(e.pointerId);
-        strokeAt = nextStroke();
-        stroke = { c: INK[ink], w: SIZES[size], p: at(e) };
-        paint();
-      });
-      cv.addEventListener('pointermove', (e) => {
-        if (!stroke) return;
-        const [x, y] = at(e);
-        const p = stroke.p;
-        if (Math.hypot(x - p[p.length - 2], y - p[p.length - 1]) < 6) return;
-        p.push(x, y);
-        const g = cv.getContext('2d');
-        line(g, { ...stroke, p: p.slice(-4) });
-        if (!sendTimer) sendTimer = setTimeout(() => send(false), k.live?.pace?.() === 'slow' ? 2500 : SEND_MS);
-      });
-      const up = () => {
-        if (stroke) send(true);
-      };
-      cv.addEventListener('pointerup', up);
-      cv.addEventListener('pointercancel', up);
-      cv.addEventListener('pointerleave', up);
-      cv.style.touchAction = 'none';
-    }
-    onCleanup(() => clearTimeout(sendTimer));
-
-    function changed(r) {
-      const head = app.querySelector('.mem-head');
-      const area = app.querySelector('.dg-area');
-      if (!head) return;
-      if (!r.id) {
-        head.innerHTML = '<p class="mem-turn">Take turns drawing a secret picture. Everyone else guesses it!</p>';
-        area.innerHTML = `<div class="row"><button class="btn" data-dg-start="4">🖍️ Start (4 picture choices)</button><button class="btn ghost" data-dg-start="8">🤓 Tricky (8 choices)</button></div>`;
-        lastRender = '';
-        return;
-      }
-      const d = who(drawer());
-      const done = r.phase === 'done';
-      head.innerHTML =
-        chips(r.players, r.scores, done ? null : drawer()) +
-        `<span class="mem-turn">${done ? '🎉 Game over!' : `🖍️ ${d?.id === kid.id ? 'You draw' : `${esc(d?.name || '')} draws`} · ${r.round + 1} of ${r.order.length}`}</span>` +
-        (!playing() && !done ? watchingHTML(r.players) : '');
-      const key = `${r.id}/${r.round}/${r.phase}/${isDrawer()}`;
-      if (key !== lastRender) {
-        lastRender = key;
-        area.innerHTML = layout(r);
-        hookCanvas();
-      }
-      update(r);
-      speak(r);
-    }
-    function layout(r) {
-      const d = who(drawer());
-      if (r.phase === 'pick') {
-        if (isDrawer())
-          return `<p class="dg-say">🤫 Pick something to draw. Don't say it out loud!</p>
-            <div class="dg-offer">${r.offer.map((n) => `<button class="dg-card" data-dg-pick="${n}"><span>${word(n)[1]}</span><b>${esc(word(n)[0])}</b></button>`).join('')}</div>`;
-        return `<p class="dg-say">${esc(d?.avatar || '')} ${esc(d?.name || '')} is picking something to draw…</p>`;
-      }
-      if (r.phase === 'draw') {
-        if (isDrawer())
-          return `<div class="dg-secret"><span>${word(r.word)[1]}</span> Draw: <b>${esc(word(r.word)[0])}</b> <button class="btn ghost small" data-dg-hear>🔊</button><span class="dg-time"></span></div>
-            ${canvasHTML(true)}
-            <div class="dg-tools">${INK.map((c, i) => `<button class="dg-ink${i === ink ? ' on' : ''}" data-ink="${i}" style="background:${c}" aria-label="Color"></button>`).join('')}
-              ${SIZES.map((w, i) => `<button class="dg-size${i === size ? ' on' : ''}" data-size="${i}" aria-label="Line size"><i style="width:${w / 1.6 + 4}px;height:${w / 1.6 + 4}px"></i></button>`).join('')}
-              <button class="btn ghost small" data-dg-undo>↩️ Undo</button><button class="btn ghost small" data-dg-clear>🧽 Clear</button></div>
-            <div class="dg-got"></div>
-            <div class="row"><button class="btn go" data-dg-reveal>✅ Show the answer</button></div>`;
-        return `<div class="dg-secret"><span>🤔</span> What is ${esc(d?.name || '')} drawing?<span class="dg-time"></span></div>
-          ${canvasHTML(false)}
-          <div class="dg-choices"></div><div class="dg-got"></div>`;
-      }
-      if (r.phase === 'reveal') {
-        const got = Object.entries(r.guesses || {}).filter(([, g]) => g?.ok).sort((a, b) => a[1].at - b[1].at).map(([id]) => who(id)).filter(Boolean);
-        return `<div class="dg-answer"><span>${word(r.word)[1]}</span><b>${esc(word(r.word)[0])}</b></div>
-          ${canvasHTML(false)}
-          <p class="dg-say">${got.length ? `✅ ${got.map((p, i) => `${esc(p.avatar)} ${esc(p.name)} <small>+${Math.max(1, 3 - i)}</small>`).join(' · ')}` : '🙈 Nobody guessed it this time!'}</p>
-          ${playing() ? `<div class="row"><button class="btn go" data-dg-next>${r.round + 1 >= r.order.length ? '🏆 See who won' : 'Next ➜'}</button></div>` : ''}`;
-      }
-      return `<div class="dg-final">${cheerHTML(r)}</div>
-        <div class="row"><button class="btn" data-dg-start="${r.n4 || 4}">🔁 Play again</button></div>`;
-    }
-    function cheerHTML(r) {
-      const ps = r.players.map(who).filter(Boolean).sort((a, b) => (r.scores?.[b.id] || 0) - (r.scores?.[a.id] || 0));
-      return ps.map((p, i) => `<div class="dg-rank" style="--kid:${p.color}">${['🥇', '🥈', '🥉'][i] || '🎨'} ${esc(p.avatar)} ${esc(p.name)} <b>${r.scores?.[p.id] || 0}</b></div>`).join('');
-    }
-    function update(r) {
-      if (r.phase === 'draw' || r.phase === 'reveal') paint();
-      const t = app.querySelector('.dg-time');
-      if (t && r.phase === 'draw') {
-        const left = Math.max(0, Math.ceil((r.endAt - Date.now()) / 1000));
-        t.textContent = `⏱ ${left}`;
-        t.classList.toggle('low', left <= 10);
-      }
-      const got = app.querySelector('.dg-got');
-      if (got && r.phase === 'draw')
-        got.innerHTML = guessers()
-          .map(who)
-          .filter(Boolean)
-          .map((p) => `<span class="mem-score${r.guesses?.[p.id]?.ok ? ' on' : ''}" style="--kid:${p.color}">${esc(p.avatar)} ${r.guesses?.[p.id]?.ok ? '✅' : '🤔'}</span>`)
-          .join('');
-      const box = app.querySelector('.dg-choices');
-      if (box && r.phase === 'draw') {
-        const mine = r.guesses?.[kid.id] || {};
-        const lines = Object.entries(r.strokes || {}).filter(([i, st]) => st && Number(i) >= (r.clear || 0)).length;
-        if (!playing()) box.innerHTML = '';
-        else if (mine.ok) box.innerHTML = `<p class="dg-say">✅ You got it! ${word(r.word)[1]} Waiting for the others…</p>`;
-        else if (!lines) box.innerHTML = '<p class="dg-say">✏️ Watch the picture appear…</p>';
-        else
-          box.innerHTML = r.choices
-            .map((n) => `<button class="dg-card small" data-dg-guess="${n}"${(mine.tries || []).includes(n) ? ' disabled' : ''}><span>${word(n)[1]}</span><b>${esc(word(n)[0])}</b></button>`)
-            .join('');
-      }
-    }
-    function speak(r) {
-      const key = `${r.id}/${r.round}/${r.phase}`;
-      if (key === saidPhase) return;
-      saidPhase = key;
-      const d = who(drawer());
-      if (r.phase === 'pick') say(isDrawer() ? 'Your turn to draw! Pick something. Shh, keep it a secret!' : `${d?.name} is picking something to draw.`);
-      else if (r.phase === 'draw' && !isDrawer()) say(`What is ${d?.name} drawing?`);
-      else if (r.phase === 'reveal') {
-        say(`It was ${/^[aeiou]/.test(word(r.word)[0]) ? 'an' : 'a'} ${word(r.word)[0]}!`);
-        chime([659.25, 783.99, 1046.5]);
-      } else if (r.phase === 'done' && cheered !== r.id) {
-        cheered = r.id;
-        const top = r.players.map(who).filter(Boolean).sort((a, b) => (r.scores?.[b.id] || 0) - (r.scores?.[a.id] || 0))[0];
-        bigCheer(top?.avatar || '🎨');
-        say(cheerScores(r.players.map(who).filter(Boolean), r.scores));
-      }
-    }
-    // The clock, and moving on when time runs out or everyone has it.
-    every(() => {
-      const r = rec();
-      skipIfGone();
-      if (r.phase !== 'draw') return;
-      update(r);
-      if (!playing()) return;
-      if (allGot() || Date.now() > r.endAt + (isDrawer() ? 0 : 3000)) reveal();
-    }, 1000);
-
-    later(() => say('Draw and guess!'), 200);
-    listen((e) => {
-      const st = e.target.closest('[data-dg-start]');
-      if (st) return newGame(Number(st.dataset.dgStart));
-      if (e.target.closest('[data-dg-new]')) {
-        if (rec().id && rec().phase !== 'done' && !playing() && k.inUse(rec().players, kid.id)) return busySay();
-        return s.reset({});
-      }
-      const r = rec();
-      const pk = e.target.closest('[data-dg-pick]');
-      if (pk && isDrawer() && r.phase === 'pick') return pickWord(Number(pk.dataset.dgPick));
-      if (e.target.closest('[data-dg-hear]')) return say(word(r.word)[0]);
-      const ik = e.target.closest('[data-ink]');
-      if (ik) {
-        ink = Number(ik.dataset.ink);
-        app.querySelectorAll('.dg-ink').forEach((b, i) => b.classList.toggle('on', i === ink));
-        return;
-      }
-      const sz = e.target.closest('[data-size]');
-      if (sz) {
-        size = Number(sz.dataset.size);
-        app.querySelectorAll('.dg-size').forEach((b, i) => b.classList.toggle('on', i === size));
-        return;
-      }
-      if (e.target.closest('[data-dg-undo]') && isDrawer()) {
-        const ids = Object.entries(r.strokes || {}).filter(([i, x]) => x && Number(i) >= (r.clear || 0)).map(([i]) => Number(i));
-        if (!ids.length) return;
-        const last = Math.max(...ids);
-        return s.set({ strokes: { [last]: null } }, { ...r, strokes: { ...r.strokes, [last]: null } });
-      }
-      if (e.target.closest('[data-dg-clear]') && isDrawer()) return s.set({ clear: nextStroke() });
-      if (e.target.closest('[data-dg-reveal]') && isDrawer()) return reveal();
-      if (e.target.closest('[data-dg-next]') && playing()) return next();
-      const gs = e.target.closest('[data-dg-guess]');
-      if (gs && r.phase === 'draw' && playing() && !isDrawer()) {
-        const n = Number(gs.dataset.dgGuess);
-        const mine = r.guesses?.[kid.id] || {};
-        if (mine.ok) return;
-        if (Date.now() < wrongUntil) return say('Look closely… try again in a moment!');
-        const tries = [...(mine.tries || []), n];
-        if (n === r.word) {
-          s.set({ guesses: { [kid.id]: { ok: true, at: Date.now(), tries } } }, { ...r, guesses: { ...r.guesses, [kid.id]: { ok: true, at: Date.now(), tries } } });
-          chime([783.99, 1046.5, 1318.5]);
-          celebrate(word(n)[1], 12);
-          say(`${word(n)[0]}! You got it!`);
-        } else {
-          wrongUntil = Date.now() + 3000;
-          s.set({ guesses: { [kid.id]: { ok: false, tries } } }, { ...r, guesses: { ...r.guesses, [kid.id]: { ok: false, tries } } });
-          chime([300, 240]);
-          say(`Not ${/^[aeiou]/.test(word(n)[0]) ? 'an' : 'a'} ${word(n)[0]}. Keep looking!`);
-        }
-      }
-    });
-  }
-
   /* ---------- 🙈 Peekaboo pictures (Draw & guess alone): guess the picture as it's uncovered ---------- */
   function peekaboo(kid) {
     const ROUNDS = 8, TILES = 16, TICK = 900;
@@ -551,7 +186,7 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
       } else {
         b.disabled = true;
         chime([300, 240]);
-        say(`Not ${/^[aeiou]/.test(DG_WORDS[n][0]) ? 'an' : 'a'} ${DG_WORDS[n][0]}!`);
+        say(`Not ${sayWord(n)}!`);
         locked = Date.now() + 1200;
       }
     });
@@ -1211,7 +846,6 @@ export function bigGames(k, { frame, partnersOf, othersNames, cheerScores, watch
   }
 
   return {
-    draw,
     four,
     island,
     soloDraw: peekaboo,
