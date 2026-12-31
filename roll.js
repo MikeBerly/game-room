@@ -23,7 +23,8 @@
  * their own iPads whenever they like. 👻 picks whose ghosts to race. Each track shows a little record board.
  *
  * Roll together (Play together → Roll Along): everyone rolls the same track at the same time on their own
- * device, as a 🏁 race or a ⭐ team star hunt (a star one player grabs is gone for everyone). See "Roll together".
+ * device, as a 🏁 race or a ⭐ team star hunt (a star one player grabs is gone for everyone; in 3D: a 🪙 coin hunt, where
+ * everybody's coins add up). On a flat track or on any level of the 3D worlds. See "Roll together".
  *
  * The rules of the game (buildTrack / newRun / stepRun) are separate from the drawing, so the same code
  * can be run without a screen to check that every track can be finished.
@@ -568,8 +569,8 @@ export function rollGame(k) {
       const it = list.find((x) => x.id === saved[key]);
       if (!it || !isOpen(it)) saved[key] = '';
     }
-    let can3 = !RS && !opts.party && canPlay3();
-    const new3 = can3 && !saved.seen3; // the first time since the 3D worlds came: open on them
+    let can3 = !RS && canPlay3();
+    const new3 = can3 && !opts.party && !saved.seen3; // the first time since the 3D worlds came: open on them
     let world = can3 ? (new3 ? (saved.help ? 16 : 11) : saved.world ?? 11) : saved.world > 10 ? 1 : saved.world ?? 1; // 0 surprise, 1 to 10 flat, 11 and up 3D
     let state = 'menu';
 
@@ -1398,11 +1399,11 @@ export function rollGame(k) {
         if (mode !== 'forever') steer.clear(); // (there, the finger keeps steering into the next world)
         show($('helpMe'), false); show($('ask3'), false); show(hintEl, false);
         if (mode !== 'forever') k.won?.();
+        if (pt.on) partyHome(Math.round(run.time * 10) / 10);
       }
     }
-    // Over the line, through the blocks: now the coins are counted, and what was new is shown.
-    function win3() {
-      if (track.def.made) return winMade();
+    /** Saves what a finished 3D level brought: the time, the medal, the gems and the coins. */
+    function tally3() {
       const def = track.def, safe = !!worldOf3(def).safe, time = Math.round(run.time * 10) / 10, first = !saved.done[def.id], had = atStart;
       let medal = 0, isBest = false, old = null;
       saved.done[def.id] = 1;
@@ -1427,6 +1428,12 @@ export function rollGame(k) {
       backup();
       const B = safe || helped ? { html: '', say: '' } : boardWords(def.id, time, old);
       const after = counts(), unlocked = [...STYLES, ...HATS, ...TRAILS, ...SKIES].filter((it) => it.need && had.counts[it.by] < it.need && after[it.by] >= it.need);
+      return { def, safe, time, had, medal, isBest, old, wDone, w, beat, champ, total, B, unlocked };
+    }
+    // Over the line, through the blocks: now the coins are counted, and what was new is shown.
+    function win3() {
+      if (track.def.made) return winMade();
+      const { def, safe, time, had, medal, isBest, old, wDone, w, beat, champ, total, B, unlocked } = tally3();
       const buys = COIN_BALLS.filter((b) => !saved.bought.includes(b.id) && b.price <= purse()), next = LEVELS3[next3(l3)];
       const gems = [0, 1, 2].map((g) => { const isNew = run.gems[g] && !had.gems.includes(g), ever = (saved.gems[def.id] || []).includes(g); return `<span class="roll-find${ever ? '' : ' roll-dim'}${isNew ? ' roll-new' : ''}">💎${isNew ? '<b>+10</b>' : ''}</span>`; }).join('');
       const race = safe || helped ? null : RACES[rivalFor(def)]; // the ball to race next time
@@ -1498,19 +1505,23 @@ export function rollGame(k) {
         else if (state === 'won' && !won3) {
           wonFor += dt;
           if (st.hitAt != null) hitFor += dt;
-          if (hitFor > 2 || wonFor > 4.2) { won3 = true; win3(); }
+          if (hitFor > 2 || wonFor > 4.2) { won3 = true; pt.on ? partyOver() : win3(); }
         }
       }
+      if (pt.on) partyTick();
+      if (!run || !three) return; // (that was the end of it)
       ctx.clearRect(0, 0, W, H);
+      const mates = pt.on && !st.fly ? matesNow() : [];
       const racing = run && state === 'play' ? ghosts.filter((g) => run.started || g === rival).map((g) => ({ g, p: ghostAt(g.g, run.time) })).filter((q) => q.p) : [];
       const waits = racing.find((q) => q.g === rival)?.p; // (the ball to race waits beside theirs at the start)
       if (waits && run.time < 1.2) ['x', 'y', 'z'].forEach((c, i) => { waits[c] += rival.off[i] * (1 - run.time / 1.2); });
-      st.draw(dt, { ghosts: racing.map(({ g, p }) => ({ ...p, color: g === rival ? RACES[g.which].color : g.id === kid.id ? '#ffffff' : ballTint(g.ball || COLORS[1]) })) });
+      st.draw(dt, { mates, ghosts: racing.map(({ g, p }) => ({ ...p, color: g === rival ? RACES[g.which].color : g.id === kid.id ? '#ffffff' : ballTint(g.ball || COLORS[1]) })) });
       for (const { g, p } of racing) if (g.id !== kid.id) {
         const [x, y, w] = st.spot(p.x, p.y, p.z + R * 2.4);
         if (w > 0.5 && w < 60) nameTag(x, y, Math.max(13, Math.min(22, st.d.scale(w) * 0.9)) * (g === rival ? 1.4 : 1), g === rival ? g.p.avatar : `👻 ${g.p.avatar} ${g.p.name}`, 0.75);
       }
       if (st.fly) return;
+      for (const m of mates) drawMate(m);
       if (mode === 'forever') for (const t of st.track.things) if (t.kind === 'flag' && t.s > run.s - 4 && t.s < run.s + 60) { // whose flag is it?
         const [x, y, w] = st.spot(t.f.x, t.f.y, t.f.z + 3.6), p = personOf(t.o.id);
         if (w > 0.5 && p) nameTag(x, y, Math.max(12, Math.min(26, st.d.scale(w) * 0.8)), `🚩 ${p.avatar || ''} ${p.id === kid.id ? 'Your best' : p.name}`, 0.95);
@@ -1526,7 +1537,11 @@ export function rollGame(k) {
     function onTop(x, y, r, tilt) {
       const b = run.ball, sp = Math.hypot(b.vx, b.vy), d = run.dir, u = run.up, side = b.vx * (d[1] * u[2] - d[2] * u[1]) + b.vy * (d[2] * u[0] - d[0] * u[2]) + b.vz * (d[0] * u[1] - d[1] * u[0]);
       if (riding(kid.id)) return hero.draw(ctx, kid.id, x, y - Math.abs(Math.sin(run.clock * 9)) * r * 0.012 * sp, r * 2.5, tilt + side * 0.035 + Math.sin(run.clock * 7) * 0.006 * sp);
-      const hat = HATS.find((h) => h.id && h.id === saved.hat);
+      topOf(null, saved.hat, x, y, r, tilt);
+    }
+    function topOf(id, on, x, y, r, tilt) {
+      if (id && riding(id)) return hero.draw(ctx, id, x, y, r * 2.5, tilt);
+      const hat = HATS.find((h) => h.id && h.id === on);
       if (!hat) return;
       ctx.save();
       ctx.translate(x, y);
@@ -2576,34 +2591,46 @@ export function rollGame(k) {
 
     /* ---------- Roll together ---------- */
     // One shared live record, `rollparty`:
-    //   { track: { k: 't' (Together track) | 'w' (World track) | 's' (surprise), id | seed }, mode: 'race' | 'stars',
-    //     players: { kidId: { at, ready, ball, hat } | null },   who is on the Roll together screen
+    //   { track: { k: 't' (Together track) | 'w' (World track) | 's' (surprise) | 'd' (a level of the 3D worlds), id | seed }, mode: 'race' | 'stars',
+    //     players: { kidId: { at, ready, ball, hat, lob, d3 } | null },   who is on the Roll together screen (lob: in the lobby, not in a race;
+    //                                                                      d3: this device can roll the 3D levels)
     //     runId, startAt, racers: [kidId],                         the race being rolled (everyone starts at startAt)
-    //     pos: { kidId: { x, y, z, f, s } }, got: { starIndex: kidId }, done: { kidId: { t, n } } }
+    //     late: { kidId: 1 },                                      who joined in later
+    //     pos: { kidId: { x, y, z, f, s } }, got: { starIndex: kidId }, done: { kidId: { t, n, h } } }
+    // In 3D, pos is { p: [x, y, z, ...] in tenths every 0.15 s since the last time, e: ms since Go at the last of them, g: ms between two
+    // messages, a: how far along (0 to 1), c: coins found, m: gems found (1, 2 and 4 added up), f, s }: everybody has all the coins to themselves, so nobody
+    // rolls along an empty road behind the others, and the team's total is everybody's together (done: n is the coins, m the gems).
     // Each device runs its own ball and shares where it is about once a second. The other balls are drawn a
-    // second behind, sliding between those spots, so they move smoothly with few updates (Firebase reads).
+    // second or two behind, sliding between those spots, so they move smoothly with few updates (Firebase reads).
     // The balls never bump into each other. Someone counts as here while their updates keep arriving.
-    const PN = 'rollparty', FRESH = 40000, COUNT = 4000, SEND_MS = 900, SHOW_LAG = 1100, PING_MS = 15000;
+    // A race starts by itself once everybody who was picked is here and ready; two or more who are ready can also go without the others,
+    // who can join in at any time. A race is over once nobody is rolling: whoever is back in the lobby, or hasn't moved for a while, isn't.
+    const PN = 'rollparty', FRESH = 40000, COUNT = 4000, SEND_MS = 900, SHOW_LAG = 1100, PING_MS = 15000, SEND3 = 1400, IDLE = 45000;
     // Once today's allowance is running low (live.pace() in cloud.js), share where you are less often.
     const slow = () => live.pace?.() === 'slow';
-    const pt = { on: !!opts.party && !!live, rec: {}, seen: {}, heardAt: {}, samples: {}, lastS: {}, looks: {}, phase: 'lobby', runId: null, seq: 0, sendAt: 0, drawAt: 0, finishedAt: 0, pick: false, mine: new Set(), told: new Set() };
+    const pt = { on: !!opts.party && !!live, rec: {}, seen: {}, heardAt: {}, movedAt: {}, samples: {}, lastS: {}, looks: {}, way: {}, prog: {}, phase: 'lobby', heard: false, old: null, runId: null, seq: 0, sendAt: 0, drawAt: 0, finishedAt: 0, goAt: 0, lateBy: 0, pick: false, tab: 0, back: '', mine: new Set(), told: new Set() };
     const people = () => [kid, ...others(kid)];
     const person = (id) => people().find((p) => p.id === id);
     const r1 = (v) => Math.round(v * 10) / 10;
     const pmode = () => (pt.rec.mode === 'stars' ? 'stars' : 'race');
-    const tref = () => pt.rec.track || { k: 't', id: TOGETHER_TRACKS[0].id };
+    const has3 = (id) => (id === kid.id ? can3 : pt.rec.players?.[id]?.d3 === true);
+    const tref = () => pt.rec.track || (here().every(has3) ? { k: 'd', id: LEVELS3[0].id } : { k: 't', id: TOGETHER_TRACKS[0].id });
     function trackDef(ref) {
       if (ref.k === 's') return surprise(ref.seed, ref.level || 2);
       if (ref.k === 'w') return TRACKS.find((t) => t.id === ref.id) || TRACKS[0];
+      if (ref.k === 'd') return LEVELS3.find((l) => l.id === ref.id) || LEVELS3[0];
       return TOGETHER_TRACKS.find((t) => t.id === ref.id) || TOGETHER_TRACKS[0];
     }
+    /** Only when something changed: a button that is drawn again under a finger loses its tap (and a list its place). */
+    const drawn = new WeakMap(), fill = (el, html) => { if (drawn.get(el) !== html) { drawn.set(el, html); el.innerHTML = html; } };
     const fresh = (id) => id === kid.id || Date.now() - (pt.heardAt[id] || 0) < FRESH;
     // Judged on this device's own clock: a changed record from someone counts as hearing from them now.
     function noteHeard(rec) {
       const now = Date.now();
       const ids = new Set([...Object.keys(rec.players || {}), ...Object.keys(rec.pos || {})]);
       for (const id of ids) {
-        const v = rec.players?.[id], sig = JSON.stringify([v?.at, v?.ready, rec.pos?.[id]?.s, rec.done?.[id]?.t]);
+        const v = rec.players?.[id], at = rec.pos?.[id]?.s, sig = JSON.stringify([v?.at, v?.ready, v?.lob, at, rec.done?.[id]?.t]);
+        if (pt.movedAt[id]?.s !== at || pt.movedAt[id]?.run !== rec.runId) pt.movedAt[id] = { s: at, run: rec.runId, at: now };
         if (v === null) { delete pt.heardAt[id]; pt.seen[id] = sig; continue; }
         if (pt.seen[id] === sig) continue;
         if (pt.seen[id] !== undefined || Math.abs(now - (v?.at || 0)) < FRESH) pt.heardAt[id] = now;
@@ -2611,22 +2638,28 @@ export function rollGame(k) {
       }
     }
     const here = () => Object.keys(pt.rec.players || {}).filter((id) => pt.rec.players[id] && person(id) && fresh(id));
-    const racers = () => (pt.rec.racers || []).filter((id) => person(id));
-    const raceGoing = () => !!pt.rec.startAt && Date.now() - pt.rec.startAt < 20 * 60000 && racers().some((id) => !pt.rec.done?.[id] && fresh(id));
+    const racers = () => [...new Set([...(pt.rec.racers || []), ...Object.keys(pt.rec.late || {})])].filter((id) => person(id));
+    /** Is this one rolling right now? Not when they're home, gone, back in the lobby, or put the iPad down. */
+    const rolling = (id) => !pt.rec.done?.[id] && fresh(id) && (id === kid.id ? pt.phase !== 'lobby' : pt.rec.players?.[id]?.lob !== true && Date.now() - Math.max(pt.movedAt[id]?.at || 0, pt.rec.startAt || 0) < IDLE);
+    const raceGoing = () => !!pt.rec.startAt && Date.now() - pt.rec.startAt < 20 * 60000 && racers().some(rolling);
     const names = (ids) => { const n = ids.map((id) => person(id)?.name || 'someone'); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || ''; };
     const send = (fields) => live.update(PN, fields).catch((e) => console.warn('Roll together', e));
-    const meNow = () => ({ at: Date.now(), ball: saved.ball, hat: saved.hat || '' });
+    const meNow = () => ({ at: Date.now(), ball: saved.ball, hat: saved.hat || '', lob: pt.phase === 'lobby', d3: can3 });
 
     function trackCard(ref, def, attrs) {
+      const d3 = ref.k === 'd';
       return `<button class="roll-track" ${attrs}>
-        <span class="roll-em" style="background:${def.tint}">${def.em}</span>
-        <span><b>${esc(def.name)}</b><small>${esc(def.about || (ref.k === 's' ? 'A brand-new surprise track' : ''))}</small></span>
-        <span class="roll-best">${def.stars.length} ⭐</span></button>`;
+        ${d3 ? `<span class="roll-em r3-pic" style="${pic3(def)}"></span>` : `<span class="roll-em" style="background:${def.tint}">${def.em}</span>`}
+        <span><b>${esc(def.name)}</b><small>${esc(d3 ? `${worldOf3(def).em} ${worldOf3(def).name}${def.about ? ` · ${def.about}` : ''}` : def.about || (ref.k === 's' ? 'A brand-new surprise track' : ''))}</small></span>
+        <span class="roll-best">${d3 ? '3D' : `${def.stars.length} ⭐`}</span></button>`;
     }
     function picker() {
       const enc = (ref) => `data-ref="${encodeURIComponent(JSON.stringify(ref))}"`;
       const card = (ref, def) => trackCard(ref, def, enc(ref));
-      return `<div class="roll-pick">
+      const w = can3 && WORLDS3.find((q) => q.n === pt.tab), now = tref();
+      const tabs = can3 ? `<div class="r3-tabs roll-worlds">${[...WORLDS3, { n: 0, em: '🟠', name: 'Classic' }].map((q) => `<button class="r3-tab" aria-pressed="${q.n === pt.tab}" data-ptab="${q.n}"><span>${q.em}</span><b>${esc(q.name)}</b></button>`).join('')}</div>` : '';
+      if (w) return `${tabs}<div class="roll-pick">${w.about ? `<p class="roll-sub r3-about">${esc(w.about)}</p>` : ''}<div class="r3-cards">${LEVELS3.filter((l) => l.world === w.n).map((l) => `<button class="r3-card${now.k === 'd' && now.id === l.id ? ' on' : ''}" ${enc({ k: 'd', id: l.id })}><span class="r3-pic" style="${pic3(l)}"></span><span class="r3-name"><b>${l.id.slice(-1)}</b> ${esc(l.name)}</span></button>`).join('')}</div></div>`;
+      return `${tabs}<div class="roll-pick">
         <div class="roll-label">🤝 Together tracks <small>long ones, made for two or more</small></div>
         <div class="roll-tracks">${TOGETHER_TRACKS.map((t) => card({ k: 't', id: t.id }, t)).join('')}</div>
         ${WORLDS.map((w) => `<div class="roll-label">${w.em} ${esc(w.name)}</div><div class="roll-tracks">${TRACKS.filter((t) => t.world === w.n && !t.bonus).map((t) => card({ k: 'w', id: t.id }, t)).join('')}</div>`).join('')}
@@ -2634,73 +2667,165 @@ export function rollGame(k) {
         <div class="roll-row">${LEVELS.map((l) => `<button class="roll-level" ${enc({ k: 's', seed: 0, level: l.n })}>${l.em} ${l.name}</button>`).join('')}</div>
       </div>`;
     }
+    /** Behind the lobby: the 3D level that was picked, or the old sky. */
+    function lobbyBack(ref) {
+      const key = ref.k === 'd' && can3 ? ref.id : 'flat';
+      if (!pt.heard || pt.back === key) return;
+      pt.back = key;
+      if (key === 'flat' || !stage()) return use3(false);
+      st.preview(trackDef(ref));
+      use3(true);
+    }
+    /** Who a race is waiting for: { h: here, away: picked but not here, slowOnes: here but not ready, no3: can't roll this one }. */
+    function waitingFor() {
+      const h = here(), rec = pt.rec;
+      return { h, away: people().map((p) => p.id).filter((id) => !h.includes(id)), slowOnes: h.filter((id) => !rec.players[id]?.ready), no3: tref().k === 'd' ? h.filter((id) => !has3(id)) : [] };
+    }
+    const youName = (ids) => (ids.length === 1 && ids[0] === kid.id ? 'you' : names(ids));
     function renderLobby() {
-      const rec = pt.rec, h = here(), ref = tref(), def = trackDef(ref), m = pmode(), mine = rec.players?.[kid.id];
-      const chips = h.map((id) => {
-        const p = person(id), ready = rec.players[id]?.ready;
-        return `<span class="roll-chip${ready ? ' on' : ''}" style="--kid:${esc(p.color || '#8b5cf6')}">${esc(p.avatar)} ${esc(p.name)} <b>${ready ? '✅' : '⏳'}</b></span>`;
+      const rec = pt.rec, ref = tref(), def = trackDef(ref), d3 = ref.k === 'd', m = pmode(), mine = rec.players?.[kid.id], { h, away, slowOnes, no3 } = waitingFor(), going = raceGoing();
+      lobbyBack(ref);
+      const chips = [...h, ...away].map((id) => {
+        const p = person(id), gone = away.includes(id), ready = !gone && rec.players[id]?.ready;
+        return `<span class="roll-chip${ready ? ' on' : ''}${gone ? ' away' : ''}" style="--kid:${esc(p.color || '#8b5cf6')}">${esc(p.avatar)} ${esc(p.name)} <b>${gone ? '💤' : going && racers().includes(id) && rolling(id) ? '🏁' : ready ? '✅' : '⏳'}</b></span>`;
       }).join('');
-      const waitingFor = h.filter((id) => !rec.players[id]?.ready);
-      const busy = raceGoing() && !racers().includes(kid.id);
-      const status = busy
-        ? `${esc(names(racers()))} ${racers().length > 1 ? 'are' : 'is'} rolling right now. You can join the next one!`
-        : h.length < 2
-          ? `Waiting for ${others(kid).length ? esc(names(others(kid).map((o) => o.id))) : 'a friend'}…`
-          : waitingFor.length
-            ? `Waiting for ${esc(names(waitingFor))} to tap Ready`
-            : 'Everyone is ready!';
-      $('lobby').innerHTML = `
+      const canJoin = going && (!d3 || can3), ready3 = h.filter((id) => rec.players[id]?.ready && !no3.includes(id)), left = [...slowOnes, ...away];
+      const status = going
+        ? `${esc(names(racers().filter(rolling)))} ${racers().filter(rolling).length > 1 ? 'are' : 'is'} rolling right now. ${canJoin ? 'Join in!' : ''}`
+        : no3.length
+          ? no3.includes(kid.id) ? "This iPad can't show the 3D levels. Pick a Classic track." : `${esc(names(no3))} can't roll the 3D levels yet. Close the Game Room there and open it again, or pick a Classic track.`
+          : h.length < 2
+            ? `Waiting for ${others(kid).length ? esc(names(away)) : 'a friend'}…`
+            : slowOnes.length
+              ? slowOnes.length === h.length && !away.length ? 'Everybody tap Ready!' : `Waiting for ${esc(youName(slowOnes))} to tap Ready${away.length ? `, and for ${esc(names(away))} to come in` : ''}`
+              : away.length ? `Waiting for ${esc(names(away))} to come in…` : 'Everyone is ready!';
+      fill($('lobby'), `
         <div class="roll-chips">${chips}</div>
         <p class="roll-sub">${status}</p>
         <div class="roll-levels">
           <button class="roll-level" aria-pressed="${m === 'race'}" data-pm="race">🏁 Race</button>
-          <button class="roll-level" aria-pressed="${m === 'stars'}" data-pm="stars">⭐ Star hunt</button>
+          <button class="roll-level" aria-pressed="${m === 'stars'}" data-pm="stars">${d3 ? '🪙 Coin hunt' : '⭐ Star hunt'}</button>
         </div>
-        <p class="roll-sub roll-note">${m === 'race' ? 'Everyone rolls the same track. First to the finish wins!' : 'Find the stars as a team. A star one of you grabs is gone for everyone!'}</p>
+        <p class="roll-sub roll-note">${m === 'race' ? 'Everyone rolls the same track. First to the finish wins!' : d3 ? 'Everybody\'s coins go in one big pile. How many can you find together?' : 'Find the stars as a team. A star one of you grabs is gone for everyone!'}</p>
         ${trackCard(ref, def, 'data-pick="1" aria-expanded="' + pt.pick + '"')}
         <p class="roll-sub roll-note">${pt.pick ? 'Pick a track for everyone:' : 'Tap the track to pick a different one'}</p>
         ${pt.pick ? picker() : ''}
-        <div class="roll-row"><button class="roll-big${mine?.ready ? ' ghost' : ''}" data-ready="1" ${busy ? 'disabled' : ''}>${mine?.ready ? '✋ Not ready yet' : "👍 I'm ready!"}</button></div>`;
+        <div class="roll-row">${going
+    ? `<button class="roll-big" data-join="1" ${canJoin ? '' : 'disabled'}>🏃 Join in now!</button>`
+    : `<button class="roll-big${mine?.ready ? ' ghost' : ''}" data-ready="1" ${no3.includes(kid.id) ? 'disabled' : ''}>${mine?.ready ? '✋ Not ready yet' : "👍 I'm ready!"}</button>
+          ${mine?.ready && ready3.length > 1 && left.length ? `<button class="roll-big ghost" data-without="1">▶️ Start without ${esc(names(left))}</button>` : ''}`}
+        ${d3 && can3 && !worldOf3(def).safe ? `<button class="roll-level roll-mehelp" aria-pressed="${!!saved.help}" data-mehelp="1">🛟 Helper for me: ${saved.help ? 'on' : 'off'}</button>` : ''}</div>`);
     }
     function goLobby() {
       pt.phase = 'lobby';
       state = 'menu';
-      pt.samples = {}; pt.lastS = {};
-      for (const n of ['menuScreen', 'winScreen', 'dressScreen', 'partyEnd', 'race', 'count']) show($(n), false);
+      pt.samples = {}; pt.lastS = {}; pt.way = {}; pt.back = '';
+      steer.clear();
+      for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'partyEnd', 'race', 'count', 'helpMe', 'ask3']) show($(n), false);
       show(hud, false); show(hintEl, false);
       show($('lobbyScreen'), true);
       renderLobby();
     }
-    // Everyone here is ready: the first of them (by id, so only one device does it) starts the race.
+    // Everyone who was picked is here and ready: the first of them (by id, so only one device does it) starts the race.
     function maybeStart() {
       if (pt.phase !== 'lobby' || raceGoing()) return;
-      const h = here().sort();
-      if (h.length < 2 || h[0] !== kid.id || !h.every((id) => pt.rec.players[id]?.ready)) return;
-      const ref = tref().k === 's' && !tref().seed ? { ...tref(), seed: Math.floor(Math.random() * 1e9) + 1 } : tref();
-      live.reset(PN, { ...pt.rec, track: ref, mode: pmode(), runId: `${Date.now()}-${kid.id}`, startAt: Date.now() + COUNT, racers: h, pos: {}, got: {}, done: {} }).catch((e) => console.warn(e));
+      const { h, away, slowOnes, no3 } = waitingFor();
+      if (h.length < 2 || away.length || slowOnes.length || no3.length || h.sort()[0] !== kid.id) return;
+      startFor(h);
     }
-    function startRace() {
-      const r = pt.rec, ref = tref(), def = trackDef(ref);
+    function startFor(ids) {
+      const ref = tref().k === 's' && !tref().seed ? { ...tref(), seed: Math.floor(Math.random() * 1e9) + 1 } : tref(), players = {};
+      for (const [id, v] of Object.entries(pt.rec.players || {})) if (v) players[id] = { ...v, ready: false, lob: !ids.includes(id) };
+      live.reset(PN, { track: ref, mode: pmode(), players, runId: `${Date.now()}-${kid.id}`, startAt: Date.now() + COUNT, racers: [...ids].sort(), late: {}, pos: {}, got: {}, done: {} }).catch((e) => console.warn(e));
+    }
+    /** Off we go, with everybody else or (late) after them. */
+    function startRace(late = false) {
+      const r = pt.rec, ref = tref(), def = trackDef(ref), d3 = ref.k === 'd', now = Date.now();
+      if (d3 && !stage()) { send({ players: { [kid.id]: { ...meNow(), ready: false } } }); return renderLobby(); }
       pt.runId = r.runId;
       pt.phase = 'count';
-      pt.samples = {}; pt.lastS = {}; pt.mine = new Set(); pt.told = new Set(); pt.seq = 0; pt.sendAt = 0; pt.finishedAt = 0;
-      if (ref.k === 'w' && pmode() === 'race') { ti = TRACKS.indexOf(def); mode = 'track'; } else mode = 'party';
-      begin(def);
+      pt.goAt = late ? now + COUNT : Math.min(r.startAt, now + COUNT);
+      pt.lateBy = late ? Math.max(0, pt.goAt - r.startAt) : 0;
+      pt.samples = {}; pt.lastS = {}; pt.way = {}; pt.prog = {}; pt.mine = new Set(); pt.told = new Set(); pt.seq = r.pos?.[kid.id]?.s || 0; pt.sendAt = 0; pt.finishedAt = 0; pt.back = ''; pt.last = null; pt.rec3 = []; pt.recT = 0;
+      if (late) send({ late: { [kid.id]: 1 }, players: { [kid.id]: { ...meNow(), ready: false } } });
       ghosts = [];
-      state = 'count';
-      const c = def.checks[0];
-      for (const id of racers()) {
-        if (id === kid.id) continue;
-        const look = r.players?.[id] || {};
-        pt.looks[id] = { ball: look.ball || COLORS[1], hat: look.hat || '' };
-        pt.samples[id] = [{ at: performance.now(), x: c[0], y: c[1], z: run.ball.z, f: 0 }];
+      if (d3) {
+        const safe = !!worldOf3(def).safe;
+        l3 = LEVELS3.indexOf(def);
+        atStart = { counts: counts(), gems: [...(saved.gems[def.id] || [])], done: !!saved.done[def.id] };
+        begin3('d3', def, !!saved.help || safe);
+        helped = !!saved.help && !safe;
+        pt.total = st.track.coins.length;
+        pt.f0 = st.track.main.at(run.s);
+        showHint();
+        steer.clear();
+        show($('way3'), false);
+      } else {
+        if (ref.k === 'w' && pmode() === 'race') { ti = TRACKS.indexOf(def); mode = 'track'; } else mode = 'party';
+        begin(def);
+        pt.total = def.stars.length;
       }
+      state = 'count';
+      for (const id of racers()) if (id !== kid.id) meet(id);
+      applyGot();
       for (const n of ['lobbyScreen', 'partyEnd', 'ghostBtn', 'restart', 'menu']) show($(n), false);
       show($('race'), true);
+      $('race').innerHTML = '';
       $('count').textContent = '';
       show($('count'), true);
-      say(pmode() === 'race' ? `${def.name}. Get ready to race!` : `${def.name}. Find the stars together!`);    }
-    // A star this device grabbed: tell the others (star hunt only).
+      say(late ? `${def.name}. Catch up!` : pmode() === 'race' ? `${def.name}. Get ready to race!` : `${def.name}. Find the ${d3 ? 'coins' : 'stars'} together!`);
+    }
+    /** Somebody else in this race: how their ball looks, and where it starts. */
+    function meet(id) {
+      const look = pt.rec.players?.[id] || {}, c = track.def.checks?.[0];
+      pt.looks[id] = { ball: look.ball || COLORS[1], hat: look.hat || '' };
+      if (track.d3) pt.way[id] = { pts: [], off: null, lag: SEND3 + 350 };
+      else pt.samples[id] = [{ at: performance.now(), x: c[0], y: c[1], z: run.ball.z, f: 0 }];
+    }
+
+    /* The others on a 3D level: every message brings the way they went since the one before, and it is played back a moment later. */
+    function heard3(id, q) {
+      const w = pt.way[id], now = performance.now(), n = q.p.length / 3, off = now - q.e;
+      w.off = w.off == null ? off : Math.min(w.off + 15, off); // (the quickest message tells best when they set off)
+      w.lag = (q.g || SEND3) + 350;
+      for (let i = 0; i < n; i++) {
+        const t = q.e - (n - 1 - i) * 150;
+        if (w.pts.length && t <= w.pts.at(-1).t) continue;
+        w.pts.push({ t, x: q.p[i * 3] / 10, y: q.p[i * 3 + 1] / 10, z: q.p[i * 3 + 2] / 10, f: i === n - 1 ? q.f : 0 });
+      }
+      if (w.pts.length > 80) w.pts.splice(0, w.pts.length - 80);
+    }
+    /** Where the other balls are now: [{ id, x, y, z, color, near, f }] (near: so close to mine that it is drawn see-through). */
+    function matesNow() {
+      const out = [], b = run?.ball, f = pt.f0;
+      if (!b || pt.phase === 'lobby') return out;
+      Object.entries(pt.way).forEach(([id, w], n) => {
+        let p = null, t = w.off == null ? -1 : performance.now() - w.off - w.lag;
+        const P = w.pts;
+        if (P.length) {
+          let i = P.length - 1;
+          while (i > 0 && P[i].t > t) i--;
+          const a = P[i], c = P[i + 1], u = c ? Math.max(0, Math.min(1, (t - a.t) / Math.min(150, c.t - a.t))) : 0, far = c && Math.hypot(c.x - a.x, c.y - a.y, c.z - a.z) > 5;
+          p = c && !far ? { x: a.x + (c.x - a.x) * u, y: a.y + (c.y - a.y) * u, z: a.z + (c.z - a.z) * u, f: a.f } : { ...a };
+        } else if (rolling(id) || pt.phase === 'count') p = { x: f.x + f.nx * R, y: f.y + f.ny * R, z: f.z + f.nz * R, f: 0 };
+        if (!p) return;
+        // (at the start they stand side by side)
+        const k = Math.max(0, 1 - Math.max(0, t) / 1500) * (1 + (n >> 1)) * (n % 2 ? -1.15 : 1.15);
+        p.x += f.rx * k; p.y += f.ry * k; p.z += f.rz * k;
+        out.push({ id, ...p, color: ballTint(pt.looks[id]?.ball || COLORS[1]), near: Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) < R * 2 });
+      });
+      return out;
+    }
+    function drawMate(m) {
+      const [x, y, w] = st.spot(m.x, m.y, m.z), p = person(m.id);
+      if (!p || w < 0.5 || w > 60) return;
+      const r = st.d.scale(w) * R, on = riding(m.id);
+      ctx.globalAlpha = m.f ? 0.4 : m.near ? 0.55 : 1;
+      if (r > 4) topOf(m.id, pt.looks[m.id]?.hat, x, y - r * 0.86, r, 0);
+      ctx.globalAlpha = 1;
+      nameTag(x, y - r * (on ? 3.7 : 2.6), Math.max(13, Math.min(22, r * 1.8)), `${p.avatar} ${p.name}`, m.f ? 0.4 : 0.92);
+    }
+    /** Star hunt: a star this device grabbed, for the others to hear of. */
     function partyStar() {
       if (pmode() !== 'stars' || pt.phase !== 'race') return;
       const got = {};
@@ -2709,7 +2834,7 @@ export function rollGame(k) {
     }
     // Stars the others grabbed disappear here too.
     function applyGot() {
-      if (pmode() !== 'stars' || !run || pt.phase === 'lobby') return;
+      if (pmode() !== 'stars' || !run || track.d3 || pt.phase === 'lobby') return;
       for (const [i, who] of Object.entries(pt.rec.got || {})) {
         if (run.got[i]) continue;
         run.got[i] = true;
@@ -2717,6 +2842,11 @@ export function rollGame(k) {
       }
       updateHud();
     }
+    /** Coin hunt: how many coins somebody has, and the gems the team has. */
+    const gemBits = () => run.gems.reduce((n, g, i) => n + (g ? 1 << i : 0), 0);
+    const coinsOf = (id) => (id === kid.id && track?.d3 ? run.nCoins : pt.rec.done?.[id]?.n ?? pt.rec.pos?.[id]?.c ?? 0);
+    const teamCoins = () => racers().reduce((n, id) => n + coinsOf(id), 0);
+    const teamGems = () => { const m = racers().reduce((n, id) => n | (id === kid.id && track?.d3 ? gemBits() : pt.rec.done?.[id]?.m ?? pt.rec.pos?.[id]?.m ?? 0), 0); return (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1); };
     function otherAt(id) {
       const S = pt.samples[id];
       if (!S?.length) return null;
@@ -2758,23 +2888,39 @@ export function rollGame(k) {
       ctx.globalAlpha = 1;
     }
     function drawRaceBar() {
-      const def = track.def, len = def.finish || 1;
-      const spot = (id) => (id === kid.id ? run.ball.y : pt.rec.done?.[id] ? len : otherAt(id)?.y ?? 0);
+      const d3 = track.d3, len = d3 ? st.track.finish : track.def.finish || 1;
+      if (d3 && run.road === 0) pt.prog[kid.id] = run.s / len;
+      const spot = (id) => (pt.rec.done?.[id] ? 1 : d3 ? pt.prog[id] || 0 : (id === kid.id ? run.ball.y : otherAt(id)?.y ?? 0) / len);
       const marks = racers().map((id) => {
-        const p = person(id), at = Math.max(0, Math.min(1, spot(id) / len));
+        const p = person(id), at = Math.max(0, Math.min(1, spot(id)));
         return `<i style="left:${(at * 100).toFixed(1)}%;${id === kid.id ? 'z-index:2;font-size:30px' : ''}" title="${esc(p.name)}">${esc(p.avatar)}</i>`;
       }).join('');
-      const team = pmode() === 'stars' ? `<span class="roll-team">⭐ Team: ${run.got.filter(Boolean).length} of ${run.got.length}</span>` : '';
-      $('race').innerHTML = `<div class="roll-bar">${marks}<b>🏁</b></div>${team}`;
+      const team = pmode() !== 'stars' ? '' : d3 ? `<span class="roll-team">🪙 Team: ${teamCoins()} of ${pt.total * racers().length} · 💎 ${teamGems()} of 3</span>` : `<span class="roll-team">⭐ Team: ${run.got.filter(Boolean).length} of ${run.got.length}</span>`;
+      fill($('race'), `<div class="roll-bar">${marks}<b>🏁</b></div>${team}`);
     }
+    /** Tells the others where this ball is (and what it found), if it moved. */
+    function share(now) {
+      const b = run.ball, d3 = track.d3, every = d3 ? (slow() ? SEND3 * 2 : SEND3) : slow() ? 2000 : SEND_MS;
+      if (now - pt.sendAt < every) return;
+      const moved = !pt.last || Math.hypot(b.x - pt.last[0], b.y - pt.last[1], b.z - pt.last[2]) > 0.15;
+      if (!moved) { pt.rec3 = pt.rec3.slice(-3); return; }
+      pt.sendAt = now;
+      pt.last = [b.x, b.y, b.z];
+      const f = b.falling || run.wait > 0 ? 1 : 0;
+      send({ pos: { [kid.id]: d3 ? { p: pt.rec3.length ? pt.rec3 : [b.x, b.y, b.z].map((v) => Math.round(v * 10)), e: Math.round(performance.now() - pt.t0), g: every, a: Math.round((run.s / st.track.finish) * 1000) / 1000, c: run.nCoins, m: gemBits(), f, s: ++pt.seq } : { x: r1(b.x), y: r1(b.y), z: r1(b.z), f, s: ++pt.seq } } });
+      if (d3) pt.rec3 = [];
+    }
+    let pastMs = 0;
     function partyTick() {
       if (pt.phase === 'lobby') return;
-      const now = Date.now();
+      const now = Date.now(), ms = Math.min(250, now - pastMs);
+      pastMs = now;
       if (pt.phase === 'count') {
-        const left = pt.rec.startAt - now;
-        $('count').textContent = left > 0 ? String(Math.ceil(left / 1000)) : 'GO!';
+        const left = pt.goAt - now;
+        put($('count'), left > 0 ? String(Math.ceil(left / 1000)) : 'GO!');
         if (left <= 0) {
           pt.phase = 'race';
+          pt.t0 = performance.now();
           state = 'play';
           run.started = true;
           sfx.boost();
@@ -2782,77 +2928,109 @@ export function rollGame(k) {
           setTimeout(() => show($('count'), false), 700);
         }
       }
-      if (pt.phase === 'race' && state === 'play' && now - pt.sendAt > (slow() ? 2000 : SEND_MS)) {
-        pt.sendAt = now;
-        const b = run.ball;
-        send({ pos: { [kid.id]: { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: b.falling ? 1 : 0, s: ++pt.seq } } });
+      if (pt.phase === 'race' && state === 'play') {
+        pt.recT += ms;
+        while (pt.recT >= 150) { pt.recT -= 150; if (track.d3) { pt.rec3.push(Math.round(run.ball.x * 10), Math.round(run.ball.y * 10), Math.round(run.ball.z * 10)); if (pt.rec3.length > 60) pt.rec3.splice(0, 3); } }
+        share(now);
       }
       if (now - pt.drawAt > 250 && pt.phase !== 'done') { pt.drawAt = now; drawRaceBar(); }
       if (pt.phase === 'done' && now - pt.drawAt > 1000) { pt.drawAt = now; renderResults(); }
     }
-    function partyFinish(time, n, unlocked, newBest) {
+    /** Over the line: the others hear it at once. */
+    function partyHome(time) {
+      const b = run.ball, spot = track.d3 ? { p: [...pt.rec3, ...[b.x, b.y, b.z].map((v) => Math.round(v * 10))], e: Math.round(performance.now() - pt.t0), g: SEND3, a: 1, c: run.nCoins, m: gemBits(), f: 0, s: ++pt.seq } : { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: 0, s: ++pt.seq };
       pt.phase = 'done';
       pt.finishedAt = Date.now();
-      const b = run.ball;
+      pt.first = !Object.keys(pt.rec.done || {}).some((id) => id !== kid.id);
       send({
-        done: { [kid.id]: { t: time, n: pt.mine.size } },
-        pos: { [kid.id]: { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: 0, s: ++pt.seq } },
+        done: { [kid.id]: { t: Math.round(time * 10 + pt.lateBy / 100) / 10, n: track.d3 ? run.nCoins : pt.mine.size, ...(track.d3 ? { m: gemBits() } : {}), ...(helped ? { h: 1 } : {}) } },
+        pos: { [kid.id]: spot },
         players: { [kid.id]: { ...meNow(), ready: false } },
       });
-      const first = !Object.keys(pt.rec.done || {}).some((id) => id !== kid.id);
-      let line = pmode() === 'race' ? (first ? 'You finished first!' : 'You made it!') : 'You made it to the finish!';
+    }
+    function partyWords(unlocked, newBest) {
+      let line = pmode() === 'race' ? (pt.first ? 'You finished first!' : 'You made it!') : 'You made it to the finish!';
       if (newBest) line += ' New best time!';
       if (unlocked.length) line += ` You unlocked ${unlocked.map((s) => s.name).join(' and ')}!`;
       say(line);
-      setTimeout(() => {
-        if (pt.phase !== 'done' || !root.isConnected) return;
-        show(hud, false); show($('race'), false); show(hintEl, false);
-        renderResults();
-        show($('partyEnd'), true);
-      }, 1100);
+    }
+    function showResults() {
+      if (pt.phase !== 'done' || !root.isConnected) return;
+      show(hud, false); show($('race'), false); show(hintEl, false);
+      renderResults();
+      show($('partyEnd'), true);
+    }
+    /** In 3D: through the blocks, and now everything is counted. */
+    function partyOver() {
+      if (pt.phase !== 'done') return;
+      const T = tally3();
+      partyWords(T.unlocked, T.isBest && T.old != null);
+      pt.brought = `${T.medal ? `${MEDAL[T.medal]} ` : ''}🪙 +${T.total}`;
+      showResults();
+    }
+    function partyFinish(time, n, unlocked, newBest) {
+      partyHome(time);
+      partyWords(unlocked, newBest);
+      setTimeout(showResults, 1100);
     }
     function renderResults() {
       const r = pt.rec, list = racers(), done = r.done || {}, got = r.got || {};
       const finished = list.filter((id) => done[id]).sort((a, b) => done[a].t - done[b].t);
       const still = list.filter((id) => !done[id]);
-      const starsOf = (id) => Object.values(got).filter((w) => w === id).length;
-      const total = trackDef(tref()).stars.length, team = Object.keys(got).length;
+      const starsOf = (id) => (d3 ? coinsOf(id) : Object.values(got).filter((w) => w === id).length);
+      const d3 = tref().k === 'd', total = pt.total * (d3 ? list.length : 1), team = d3 ? teamCoins() : Object.keys(got).length, em = d3 ? '🪙' : '⭐';
       const M = ['🥇', '🥈', '🥉'];
       const row = (id, i) => {
         const p = person(id);
         return `<div class="roll-res-row" style="--kid:${esc(p.color || '#8b5cf6')}"><span class="roll-res-medal">${pmode() === 'race' ? M[i] || '🏅' : '🏁'}</span>
-          <b>${esc(p.avatar)} ${esc(p.name)}</b><span>${fmt(done[id].t)}</span>${pmode() === 'stars' ? `<span>⭐ ${starsOf(id)}</span>` : ''}</div>`;
+          <b>${esc(p.avatar)} ${esc(p.name)}</b><span>${done[id].h ? '🛟 ' : ''}${fmt(done[id].t)}</span>${pmode() === 'stars' ? `<span>${em} ${starsOf(id)}</span>` : ''}</div>`;
       };
       const waitingRow = (id) => {
         const p = person(id);
-        return `<div class="roll-res-row dim"><span class="roll-res-medal">${fresh(id) ? '🟠' : '👋'}</span><b>${esc(p.avatar)} ${esc(p.name)}</b><span>${fresh(id) ? 'still rolling…' : 'left'}</span>${pmode() === 'stars' ? `<span>⭐ ${starsOf(id)}</span>` : ''}</div>`;
+        return `<div class="roll-res-row dim"><span class="roll-res-medal">${rolling(id) ? '🟠' : '👋'}</span><b>${esc(p.avatar)} ${esc(p.name)}</b><span>${rolling(id) ? 'still rolling…' : 'stopped'}</span>${pmode() === 'stars' ? `<span>${em} ${starsOf(id)}</span>` : ''}</div>`;
       };
       const head = pmode() === 'race'
         ? `<h2>${finished.length ? `🏆 ${esc(person(finished[0]).name)} wins!` : 'Race!'}</h2>`
-        : `<h2>${team === total ? '🌟 Every star!' : team >= (total * 2) / 3 ? '🥈 Great teamwork!' : '🥉 Nice teamwork!'}</h2>
-           <div class="roll-result">⭐ ${team} of ${total}</div><p class="roll-sub">stars found together</p>`;
-      const allIn = still.every((id) => !fresh(id));
+        : `<h2>${team >= total ? (d3 ? '🌟 Every coin!' : '🌟 Every star!') : team >= (total * (d3 ? 0.5 : 2 / 3)) ? '🥈 Great teamwork!' : '🥉 Nice teamwork!'}</h2>
+           <div class="roll-result">${em} ${team} of ${total}</div><p class="roll-sub">${d3 ? `coins found together · 💎 ${teamGems()} of 3` : 'stars found together'}</p>`;
+      const allIn = !still.some(rolling);
       // never cut off someone still rolling (unless it's been ages: they may have wandered off)
       const canAgain = allIn || Date.now() - pt.finishedAt > 180000;
-      $('partyRes').innerHTML = `${head}
+      const next = d3 ? LEVELS3[next3(LEVELS3.indexOf(trackDef(tref())))] : null;
+      fill($('partyRes'), `${head}
+        ${d3 && pt.brought ? `<p class="roll-sub">For you: ${pt.brought}</p>` : ''}
         <div class="roll-res">${finished.map(row).join('')}${still.map(waitingRow).join('')}</div>
         <div class="roll-row">
-          <button class="roll-big" data-again="1" ${canAgain ? '' : 'disabled'}>${canAgain ? '🔁 Play again' : '⏳ Waiting for everyone…'}</button>
+          <button class="roll-big${next && canAgain ? ' ghost' : ''}" data-again="1" ${canAgain ? '' : 'disabled'}>${canAgain ? '🔁 Play again' : '⏳ Waiting for everyone…'}</button>
+          ${next && canAgain ? `<button class="roll-big r3-next" data-again="next"><span class="r3-pic" style="${pic3(next)}"></span><span>Next ➜<small>${esc(next.name)}</small></span></button>` : ''}
           <a class="roll-big ghost" href="${backHref}">🚪 Leave</a>
-        </div>`;
+        </div>`);
     }
 
     function onParty(rec) {
       pt.rec = rec || {};
-      noteHeard(pt.rec);
       const r = pt.rec;
-      // a new race with this player in it: go!
-      if (r.runId && r.runId !== pt.runId && pt.phase === 'lobby' && racers().includes(kid.id) && Date.now() - r.startAt < COUNT + 30000) return startRace();
+      if (!pt.heard) { pt.heard = true; pt.old = r.runId || null; } // (a race from before this one came in: only by joining)
+      noteHeard(r);
       // the race was cleared (Play again) or replaced: back to the lobby
-      if (pt.phase !== 'lobby' && r.runId !== pt.runId) return goLobby();
+      if (pt.phase !== 'lobby' && r.runId !== pt.runId) {
+        goLobby();
+        if (r.players?.[kid.id]?.lob !== true && !r.racers?.includes(kid.id)) send({ players: { [kid.id]: { ...meNow(), ready: false } } });
+      }
+      // a new race with this player in it: go!
+      if (r.runId && r.runId !== pt.runId && r.runId !== pt.old && pt.phase === 'lobby' && r.racers?.includes(kid.id)) return startRace();
       // the others' balls
-      for (const [id, q] of Object.entries(r.pos || {})) {
-        if (id === kid.id || !q || q.s === pt.lastS[id] || !pt.samples[id]) continue;
+      if (pt.phase !== 'lobby') for (const id of racers()) if (id !== kid.id && !(track.d3 ? pt.way : pt.samples)[id]) meet(id);
+      if (pt.phase !== 'lobby') for (const [id, q] of Object.entries(r.pos || {})) {
+        if (id === kid.id || !q || q.s === pt.lastS[id]) continue;
+        if (track.d3) {
+          if (!pt.way[id] || !Array.isArray(q.p)) continue;
+          pt.lastS[id] = q.s;
+          pt.prog[id] = q.a;
+          heard3(id, q);
+          continue;
+        }
+        if (!pt.samples[id]) continue;
         pt.lastS[id] = q.s;
         const S = pt.samples[id];
         S.push({ at: Math.max(performance.now(), (S.at(-1)?.at || 0) + 300), x: q.x, y: q.y, z: q.z, f: q.f });
@@ -2869,8 +3047,13 @@ export function rollGame(k) {
         const pm = e.target.closest('[data-pm]')?.dataset.pm;
         const ref = e.target.closest('[data-ref]')?.dataset.ref;
         const unready = () => Object.fromEntries(here().map((id) => [id, { ready: false }]));
-        if (pm && pm !== pmode()) { send({ mode: pm, players: unready() }); say(pm === 'race' ? 'Race!' : 'Star hunt!'); return; }
-        if (e.target.closest('[data-pick]')) { pt.pick = !pt.pick; renderLobby(); return; }
+        if (pm && pm !== pmode()) { send({ mode: pm, players: unready() }); say(pm === 'race' ? 'Race!' : tref().k === 'd' ? 'Coin hunt!' : 'Star hunt!'); return; }
+        const tab = e.target.closest('[data-ptab]')?.dataset.ptab;
+        if (tab != null) { pt.tab = +tab; sfx.click(); renderLobby(); return; }
+        if (e.target.closest('[data-mehelp]')) { saved.help = !saved.help; keep(); say(saved.help ? "Helper on! You can't fall off." : 'Helper off!'); renderLobby(); return; }
+        if (e.target.closest('[data-join]')) { if (raceGoing()) startRace(true); return; }
+        if (e.target.closest('[data-without]')) { const { h, slowOnes, no3 } = waitingFor(), ids = h.filter((id) => !slowOnes.includes(id) && !no3.includes(id)); if (!raceGoing() && ids.length > 1) startFor(ids); return; }
+        if (e.target.closest('[data-pick]')) { pt.pick = !pt.pick; pt.tab = tref().k === 'd' ? trackDef(tref()).world : 0; renderLobby(); return; }
         if (ref) {
           pt.pick = false;
           const t = JSON.parse(decodeURIComponent(ref));
@@ -2886,12 +3069,13 @@ export function rollGame(k) {
         }
       });
       $('partyRes').addEventListener('click', (e) => {
-        if (!e.target.closest('[data-again]')) return;
+        const go = e.target.closest('[data-again]')?.dataset.again;
+        if (!go) return;
         audio();
-        const players = {};
-        for (const [id, v] of Object.entries(pt.rec.players || {})) if (v) players[id] = { ...v, ready: false };
-        players[kid.id] = { ...meNow(), ready: true };
-        live.reset(PN, { track: pt.rec.track?.k === 's' ? { ...pt.rec.track, seed: 0 } : pt.rec.track || tref(), mode: pmode(), players }).catch((err) => console.warn(err));
+        const players = {}, now = tref(), next = go === 'next' ? { k: 'd', id: LEVELS3[next3(LEVELS3.indexOf(trackDef(now)))].id } : now.k === 's' ? { ...now, seed: 0 } : now;
+        for (const [id, v] of Object.entries(pt.rec.players || {})) if (v) players[id] = { ...v, ready: go !== 'next' && !!v.lob && !!v.ready, lob: true };
+        players[kid.id] = { ...meNow(), ready: true, lob: true };
+        live.reset(PN, { track: next, mode: pmode(), players }).catch((err) => console.warn(err));
       });
       show($('menuScreen'), false);
       goLobby();
@@ -2900,7 +3084,7 @@ export function rollGame(k) {
       const ping = setInterval(() => {
         if (Date.now() - pingAt < (slow() ? 25000 : PING_MS) - 1000) return;
         pingAt = Date.now();
-        send({ players: { [kid.id]: { ...meNow(), ready: !!pt.rec.players?.[kid.id]?.ready } } });
+        send({ players: { [kid.id]: meNow() } }); // (without ready: a tap on it may still be on its way back)
       }, 5000);
       const tick = setInterval(() => { if (pt.phase === 'lobby') { renderLobby(); maybeStart(); } }, 2000);
       const stop = live.watch(PN, onParty, (e) => console.warn('Roll together', e));

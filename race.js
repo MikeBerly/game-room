@@ -81,7 +81,7 @@ export function raceGames(k, { frame, partnerOf, partnersOf, othersNames, soloLi
       let players;
       if (solo) players = [kid.id, 'robot'];
       else {
-        if (rec.id && !raceOver() && !rec.players?.includes(kid.id)) return say('Wait for this race to finish, then you can join!');
+        if (rec.id && !raceOver() && !rec.players?.includes(kid.id) && k.inUse(rec.players || [], kid.id)) return say('Wait for this race to finish, then you can join!');
         const ps = partnersOf(kid, here());
         if (!ps.length) {
           const names = othersNames(kid);
