@@ -56,3 +56,45 @@ test('a player left off this device is not on its first screen, but can be playe
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('whose device is this? Asked once, behind the grown-up check; after that their games open straight away', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true }), page = await ctx.newPage(), errors = [];
+  page.setDefaultTimeout(30000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    if (localStorage.getItem('stickerBoard.v1')) return;
+    const kid = (id, name, avatar) => ({ id, name, avatar, color: '#ff5fa2', sticker: '⭐', jobs: [], prizes: [], wishes: [] });
+    localStorage.setItem('stickerBoard.v1', JSON.stringify({ kids: [kid('ana', 'Ana', '🦄'), kid('leo', 'Leo', '🚂'), kid('zoe', 'Zoe', '🦊')], events: [] }));
+  });
+  const names = () => page.locator('#app .player-card .player-name').allTextContents();
+  const shot = async (n) => { if (process.env.SHOTS) { await page.waitForTimeout(600); await page.screenshot({ path: `${process.env.SHOTS}/${n}.png` }); } };
+  await page.goto(site.url);
+  await page.waitForSelector('[data-whose-ask]');
+  await shot('whose-1');
+  await page.click('[data-whose-ask]');
+  const [a, b] = (await page.locator('.gate p').first().textContent()).match(/\d+/g).map(Number);
+  await page.fill('.gate input', String(a * b));
+  await page.click('.gate .btn:not(.ghost)');
+  await page.waitForSelector('[data-whose="leo"]');
+  await shot('whose-2');
+  await page.click('[data-whose="leo"]');
+  await page.waitForFunction(() => !document.querySelector('[data-whose-ask]'));
+  assert.deepEqual(await names(), ['Leo']);
+  // as from the Sticker Board's Games button
+  await page.goto(`${site.url}?again`);
+  await page.waitForFunction(() => location.hash === '#/p/leo/play' && /Leo/.test(document.getElementById('app').textContent));
+  await shot('whose-3');
+  for (const t of await page.locator('.me-side .together-tile').all()) assert.ok(await t.evaluate((e) => [...e.querySelectorAll('b, small')].every((q) => q.scrollWidth <= q.clientWidth + 1 && q.getBoundingClientRect().right <= e.getBoundingClientRect().right)), 'the words fit on a phone');
+  // ‹ back: Leo and the ⚙️, and it stays there
+  await page.click('.topbar .back');
+  await page.waitForSelector('.player-card');
+  await page.waitForTimeout(300);
+  assert.deepEqual([await names(), await page.locator('a[href="#/settings"]').count(), await page.locator('[data-whose-ask]').count()], [['Leo'], 1, 0]);
+  // a second name ticked: who's playing is asked again
+  await page.evaluate(() => localStorage.setItem('stickerBoard.gameRoom.shown', JSON.stringify(['leo', 'zoe'])));
+  await page.goto(`${site.url}?more`);
+  await page.waitForSelector('.player-card');
+  assert.deepEqual(await names(), ['Leo', 'Zoe']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

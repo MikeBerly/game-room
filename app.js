@@ -29,7 +29,8 @@ const toastEl = document.getElementById('toast');
 const COLORS = ['#ec4899', '#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#f97316'];
 const AVATARS = ['🦄', '🦖', '🐱', '🐶', '🦊', '🐼', '🐸', '🐵', '🦁', '🐯', '🐰', '🐧', '🦋', '🐙', '🚀', '⚽', '🌈', '⭐', '👑', '🤖'];
 const SOUND_KEY = 'gameRoom.sound';
-const HIDDEN_KEY = 'gameRoom.hidden'; // the players left off this device's first screen: [id]
+const SHOWN_KEY = 'gameRoom.shown'; // who shows on this device's first screen: [id], or 'all'
+const HIDDEN_KEY = 'gameRoom.hidden'; // (how that was saved for one day: who doesn't)
 
 let players = []; // [{ id, name, avatar, color, sticker, fish, order }]
 let heard = false; // the player list has loaded
@@ -51,13 +52,34 @@ const homePlayers = () => {
   const theirs = new Set(Object.values(club?.members || {}).flatMap((m) => m.players || []));
   return players.filter((p) => !theirs.has(p.id));
 };
-// Who shows on this device's "Who's playing?" screen: everybody, less those left off in ⚙️ Settings (kept on this device only: the
-// ids left off, so that a new player shows up by itself). They can still be picked to play together.
-const leftOff = () => device.get(HIDDEN_KEY) || [];
+// Who shows on this device's "Who's playing?" screen, kept on this device only: a list of ids once a grown-up has said whose
+// device it is (or ticked names in ⚙️ Settings), and before that everybody. The others can still be picked to play together.
+const shownIds = () => {
+  const on = device.get(SHOWN_KEY), off = device.get(HIDDEN_KEY);
+  if (on === 'all') return players.map((p) => p.id);
+  return on || (off ? players.map((p) => p.id).filter((id) => !off.includes(id)) : null);
+};
 const shownPlayers = () => {
-  const off = leftOff(), list = myPlayers().filter((p) => !off.includes(p.id));
+  const on = shownIds(), list = on ? myPlayers().filter((p) => on.includes(p.id)) : [];
   return list.length ? list : myPlayers();
 };
+/** Nobody has said yet whose device this is. */
+const nobodysDevice = () => !guest && heard && players.length > 1 && !shownIds();
+async function askWhose() {
+  if (!(await grownUpCheck())) return;
+  const s = openModal(`
+    <h2>Whose device is this?</h2>
+    <p>Only they will show here, and the games open straight away. You can add others any time: ⚙️ Settings, “Who shows on this device”.</p>
+    <div class="player-grid whose">${players.map((p) => `<button class="player-card" data-whose="${esc(p.id)}" style="--kid:${esc(p.color)}"><span class="player-avatar">${esc(p.avatar)}</span><span class="player-name">${esc(p.name)}</span></button>`).join('')}</div>
+    <div class="row end"><button class="btn ghost" data-whose="">Everyone</button></div>`);
+  s.addEventListener('click', (e) => {
+    const id = e.target.closest('[data-whose]')?.dataset.whose;
+    if (id == null) return;
+    device.set(SHOWN_KEY, id ? [id] : 'all');
+    closeModal();
+    render();
+  });
+}
 const waiting = () => requests.filter((r) => r.status === 'waiting');
 const joinLink = () => `${location.origin}${location.pathname}?join=${encodeURIComponent(store.club.id || '')}`;
 const playerHref = (p, sub = '') => `#/p/${encodeURIComponent(p.id)}${sub ? '/' + sub : ''}`;
@@ -239,6 +261,7 @@ function homeView() {
           ? `<a class="gr-notice" href="#/settings">🔔 ${esc(waiting().map((r) => r.name).join(' and '))} ${waiting().length > 1 ? 'want' : 'wants'} to join. Grown-ups: tap here.</a>`
           : ''
       }
+      ${nobodysDevice() ? '<button class="gr-notice" data-whose-ask>📱 Whose device is this? Grown-ups: tap here once, and only they show here.</button>' : ''}
       ${cards ? `<h2 class="players-ask">Who's playing?</h2><div class="player-grid">${cards}</div>` : `<p class="empty">${!heard ? 'Loading…' : guest ? 'Getting your player ready…' : 'Tap ⚙️ to add a player.'}</p>`}
     </main>`
   );
@@ -349,7 +372,7 @@ function settingsView() {
       <section class="panel">
         <h2>This device</h2>
         ${players.length > 1 ? `<h3>Who shows on this device</h3>
-        <p class="hint">Untick a name to leave it off “Who's playing?” here. Other devices stay as they are, and everyone can still be picked to play together.</p>
+        <p class="hint">Untick a name to leave it off “Who's playing?” here. Other devices stay as they are, and everyone can still be picked to play together. With only one name ticked, the games open straight away.</p>
         <div class="who-shows">${players.map((p) => `<label class="check"><input type="checkbox" data-show="${esc(p.id)}" ${shownPlayers().includes(p) ? 'checked' : ''}> ${esc(p.avatar)} ${esc(p.name)}</label>`).join('')}</div>` : ''}
         <label class="check"><input type="checkbox" data-act="sound" ${soundOn() ? 'checked' : ''}> Sounds</label>
         <label class="check"><input type="checkbox" data-act="speech" ${speechOn() ? 'checked' : ''}> Read instructions out loud</label>
@@ -416,6 +439,7 @@ function editSheet(p) {
       if (!name) return;
       closeModal();
       const next = { ...editing, name };
+      if (!playerById(p.id) && shownIds() && device.get(SHOWN_KEY) !== 'all') device.set(SHOWN_KEY, [...shownIds(), p.id]); // (a new player shows where they were added)
       await savePlayers(playerById(p.id) ? players.map((x) => (x.id === p.id ? next : x)) : [...players, next]);
       render();
     };
@@ -423,6 +447,7 @@ function editSheet(p) {
   draw();
 }
 
+app.addEventListener('click', (e) => e.target.closest('[data-whose-ask]') && askWhose());
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !app.querySelector('.gr-settings')) return;
@@ -511,7 +536,7 @@ app.addEventListener('change', (e) => {
       e.target.checked = true;
       return toast('Somebody has to stay on this device.');
     }
-    device.set(HIDDEN_KEY, players.map((p) => p.id).filter((id) => !on.includes(id)));
+    device.set(SHOWN_KEY, on.length === players.length ? 'all' : on);
     return;
   }
   const act = e.target.dataset?.act;
@@ -550,8 +575,14 @@ function parseRoute() {
 window.addEventListener('turns', () => started && parseRoute().view === 'home' && render());
 
 let settingsOk = false; // passed the grown-up check for this visit to Settings
+let opened = false; // the first screen has been drawn
 async function render() {
   const r = parseRoute();
+  if (!opened && heard) {
+    opened = true;
+    // somebody's own device: straight to their games (‹ goes to "Who's playing?" and ⚙️)
+    if (r.view === 'home' && !guest && shownIds() && shownPlayers().length === 1) return location.replace(playerHref(shownPlayers()[0], 'play'));
+  }
   const p = r.view === 'p' ? playerById(r.id) : null;
   if (p && games.isRoute(r.sub || 'play')) {
     games.render(p, { ...r, sub: r.sub || 'play' });
