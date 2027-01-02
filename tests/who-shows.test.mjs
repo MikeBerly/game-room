@@ -98,3 +98,38 @@ test('whose device is this? Asked once, behind the grown-up check; after that th
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test("a friend's device (Games only, by the join link): nobody asks whose it is, and it opens straight on their own games", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true }), home = await ctx.newPage(), errors = [];
+  ctx.setDefaultTimeout(30000);
+  await ctx.addInitScript(() => {
+    if (localStorage.getItem('stickerBoard.v1')) return;
+    const kid = (id, name, avatar) => ({ id, name, avatar, color: '#ff5fa2', sticker: '⭐', jobs: [], prizes: [], wishes: [] });
+    localStorage.setItem('stickerBoard.v1', JSON.stringify({ kids: [kid('ana', 'Ana', '🦄'), kid('leo', 'Leo', '🚂')], events: [] }));
+  });
+  await home.goto(`${site.url}#/settings`);
+  const [a, b] = (await home.locator('.gate p').first().textContent()).match(/\d+/g).map(Number);
+  await home.fill('.gate input', String(a * b));
+  await home.click('.gate .btn:not(.ghost)');
+  const link = await home.locator('input[value*="join="]').inputValue();
+  const pal = await ctx.newPage();
+  for (const p of [home, pal]) p.on('pageerror', (e) => errors.push(e.message));
+  await pal.goto(link);
+  await pal.fill('input[name="name"]', 'Mia');
+  await pal.click('.join-card form .btn.go');
+  await home.click('[data-act="approve"]');
+  await pal.waitForFunction(() => /^#\/p\/[^/]+\/play$/.test(location.hash) && /Mia/.test(document.querySelector('.topbar')?.textContent));
+  // and every time after that
+  await pal.goto(`${site.url}?again`);
+  await pal.waitForFunction(() => /^#\/p\/[^/]+\/play$/.test(location.hash) && /Mia/.test(document.querySelector('.topbar')?.textContent));
+  await pal.click('.topbar .back');
+  await pal.waitForSelector('#app .player-card');
+  assert.deepEqual([await pal.locator('#app .player-card .player-name').allTextContents(), await pal.locator('[data-whose-ask]').count()], [['Mia'], 0]);
+  // the family's own devices aren't offered the friend's name as an owner
+  await home.click('.topbar .back');
+  await home.click('[data-whose-ask]');
+  await home.waitForSelector('.whose');
+  assert.deepEqual(await home.locator('.whose .player-name').allTextContents(), ['Ana', 'Leo']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

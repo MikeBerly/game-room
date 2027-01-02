@@ -70,7 +70,7 @@ async function askWhose() {
   const s = openModal(`
     <h2>Whose device is this?</h2>
     <p>Only they will show here, and the games open straight away. You can add others any time: ⚙️ Settings, “Who shows on this device”.</p>
-    <div class="player-grid whose">${players.map((p) => `<button class="player-card" data-whose="${esc(p.id)}" style="--kid:${esc(p.color)}"><span class="player-avatar">${esc(p.avatar)}</span><span class="player-name">${esc(p.name)}</span></button>`).join('')}</div>
+    <div class="player-grid whose">${homePlayers().map((p) => `<button class="player-card" data-whose="${esc(p.id)}" style="--kid:${esc(p.color)}"><span class="player-avatar">${esc(p.avatar)}</span><span class="player-name">${esc(p.name)}</span></button>`).join('')}</div>
     <div class="row end"><button class="btn ghost" data-whose="">Everyone</button></div>`);
   s.addEventListener('click', (e) => {
     const id = e.target.closest('[data-whose]')?.dataset.whose;
@@ -578,10 +578,10 @@ let settingsOk = false; // passed the grown-up check for this visit to Settings
 let opened = false; // the first screen has been drawn
 async function render() {
   const r = parseRoute();
-  if (!opened && heard) {
+  if (!opened && heard && (!guest || myPlayers().length)) {
     opened = true;
-    // somebody's own device: straight to their games (‹ goes to "Who's playing?" and ⚙️)
-    if (r.view === 'home' && !guest && shownIds() && shownPlayers().length === 1) return location.replace(playerHref(shownPlayers()[0], 'play'));
+    // somebody's own device, and a friend's: straight to their games (‹ goes to "Who's playing?" and ⚙️)
+    if (r.view === 'home' && (guest || shownIds()) && shownPlayers().length === 1) return location.replace(playerHref(shownPlayers()[0], 'play'));
   }
   const p = r.view === 'p' ? playerById(r.id) : null;
   if (p && games.isRoute(r.sub || 'play')) {
