@@ -1,0 +1,58 @@
+// ⚙️ Settings, "Who shows on this device": a name that's unticked is left off "Who's playing?" here, and nowhere else.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { serve } from './server.mjs';
+
+let chromium, site, browser;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { ({ chromium } = createRequire(execSync('npm root -g').toString().trim() + '/x.js')('playwright')); }
+before(async () => ((site = await serve()), (browser = await chromium.launch())));
+after(async () => (await browser?.close(), site?.close()));
+
+test('a player left off this device is not on its first screen, but can be played with; a new one shows by itself', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true }), page = await ctx.newPage(), errors = [];
+  page.setDefaultTimeout(30000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    if (localStorage.getItem('stickerBoard.v1')) return;
+    const kid = (id, name, avatar) => ({ id, name, avatar, color: '#ff5fa2', sticker: '⭐', jobs: [], prizes: [], wishes: [] });
+    localStorage.setItem('stickerBoard.v1', JSON.stringify({ kids: [kid('ana', 'Ana', '🦄'), kid('leo', 'Leo', '🚂'), kid('zoe', 'Zoe', '🦊')], events: [] }));
+  });
+  const names = () => page.locator('.player-card .player-name').allTextContents();
+  await page.goto(site.url);
+  await page.waitForSelector('.player-card');
+  assert.deepEqual(await names(), ['Ana', 'Leo', 'Zoe']);
+  await page.click('a[href="#/settings"]');
+  const [a, b] = (await page.locator('.gate p').first().textContent()).match(/\d+/g).map(Number);
+  await page.fill('.gate input', String(a * b));
+  await page.click('.gate .btn:not(.ghost)');
+  await page.uncheck('[data-show="zoe"]');
+  if (process.env.SHOTS) { await page.locator('.who-shows').scrollIntoViewIfNeeded(); await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/who.png` }); }
+  await page.click('.topbar .back');
+  await page.waitForSelector('.player-card');
+  assert.deepEqual(await names(), ['Ana', 'Leo']);
+  await page.reload();
+  await page.waitForSelector('.player-card');
+  assert.deepEqual(await names(), ['Ana', 'Leo'], 'and it stays like that');
+  // still there to play with
+  await page.goto(`${site.url}#/p/ana/play`);
+  await page.waitForFunction(() => /Zoe/.test(document.getElementById('app').textContent));
+  // the last one can't go, and a new player shows up
+  await page.goto(`${site.url}#/settings`);
+  await page.waitForFunction(() => document.querySelector('.gate') || document.querySelector('.who-shows'));
+  if (await page.locator('.gate').count()) { const [c, d] = (await page.locator('.gate p').first().textContent()).match(/\d+/g).map(Number); await page.fill('.gate input', String(c * d)); await page.click('.gate .btn:not(.ghost)'); }
+  assert.equal(await page.isChecked('[data-show="zoe"]'), false);
+  await page.uncheck('[data-show="leo"]');
+  await page.click('[data-show="ana"]');
+  assert.equal(await page.isChecked('[data-show="ana"]'), true);
+  await page.click('[data-act="add"]');
+  await page.fill('.player-edit [name="name"]', 'Mia');
+  await page.click('.player-edit .btn.go');
+  await page.waitForFunction(() => /Mia/.test(document.querySelector('.who-shows').textContent));
+  await page.click('.topbar .back');
+  await page.waitForSelector('.player-card');
+  assert.deepEqual(await names(), ['Ana', 'Mia']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

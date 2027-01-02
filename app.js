@@ -29,6 +29,7 @@ const toastEl = document.getElementById('toast');
 const COLORS = ['#ec4899', '#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ef4444', '#14b8a6', '#f97316'];
 const AVATARS = ['🦄', '🦖', '🐱', '🐶', '🦊', '🐼', '🐸', '🐵', '🦁', '🐯', '🐰', '🐧', '🦋', '🐙', '🚀', '⚽', '🌈', '⭐', '👑', '🤖'];
 const SOUND_KEY = 'gameRoom.sound';
+const HIDDEN_KEY = 'gameRoom.hidden'; // the players left off this device's first screen: [id]
 
 let players = []; // [{ id, name, avatar, color, sticker, fish, order }]
 let heard = false; // the player list has loaded
@@ -49,6 +50,13 @@ const homePlayers = () => {
   if (guest) return myPlayers();
   const theirs = new Set(Object.values(club?.members || {}).flatMap((m) => m.players || []));
   return players.filter((p) => !theirs.has(p.id));
+};
+// Who shows on this device's "Who's playing?" screen: everybody, less those left off in ⚙️ Settings (kept on this device only: the
+// ids left off, so that a new player shows up by itself). They can still be picked to play together.
+const leftOff = () => device.get(HIDDEN_KEY) || [];
+const shownPlayers = () => {
+  const off = leftOff(), list = myPlayers().filter((p) => !off.includes(p.id));
+  return list.length ? list : myPlayers();
 };
 const waiting = () => requests.filter((r) => r.status === 'waiting');
 const joinLink = () => `${location.origin}${location.pathname}?join=${encodeURIComponent(store.club.id || '')}`;
@@ -211,7 +219,7 @@ function topbar(left, title, right = '') {
 const back = (href, label) => `<a class="btn ghost back" href="${href}">‹ ${esc(label)}</a>`;
 
 function homeView() {
-  const cards = myPlayers()
+  const cards = shownPlayers()
     .map(
       (p) => {
         const turns = games.turnsOf(p);
@@ -340,6 +348,9 @@ function settingsView() {
       ${callsPanel()}
       <section class="panel">
         <h2>This device</h2>
+        ${players.length > 1 ? `<h3>Who shows on this device</h3>
+        <p class="hint">Untick a name to leave it off “Who's playing?” here. Other devices stay as they are, and everyone can still be picked to play together.</p>
+        <div class="who-shows">${players.map((p) => `<label class="check"><input type="checkbox" data-show="${esc(p.id)}" ${shownPlayers().includes(p) ? 'checked' : ''}> ${esc(p.avatar)} ${esc(p.name)}</label>`).join('')}</div>` : ''}
         <label class="check"><input type="checkbox" data-act="sound" ${soundOn() ? 'checked' : ''}> Sounds</label>
         <label class="check"><input type="checkbox" data-act="speech" ${speechOn() ? 'checked' : ''}> Read instructions out loud</label>
       </section>
@@ -491,6 +502,16 @@ app.addEventListener('change', (e) => {
     if (v) book[ft.dataset.ft] = v;
     else delete book[ft.dataset.ft];
     device.set('facetime', book);
+    return;
+  }
+  const who = e.target.dataset?.show;
+  if (who) {
+    const on = [...app.querySelectorAll('[data-show]')].filter((q) => q.checked).map((q) => q.dataset.show);
+    if (!on.length) {
+      e.target.checked = true;
+      return toast('Somebody has to stay on this device.');
+    }
+    device.set(HIDDEN_KEY, players.map((p) => p.id).filter((id) => !on.includes(id)));
     return;
   }
   const act = e.target.dataset?.act;
