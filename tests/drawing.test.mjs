@@ -158,7 +158,7 @@ play('the picture looks the same on both iPads: lines, bucket, rainbow, stamps, 
   assert.ok(Object.values((await g.rec()).strokes).filter((s) => s && JSON.parse(s).j).length >= 1, 'sent in pieces');
   await same();
   await p.click('[data-tool="stamp"]');
-  await p.click('[data-stamp="bow"]');
+  await p.locator('[data-stamp]').nth(3).click(); // (whichever: the one that gives away the word isn't there, and the word is drawn by lot)
   await g.line('ana', [[0.5, 0.5]]);
   await same();
   await p.click('[data-undo]');
