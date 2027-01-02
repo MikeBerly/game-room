@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { LEVELS3 } from '../roll3-levels.js';
-import { buildLevel, jump, clouds, recall, ferry, lift } from '../roll3-build.js';
+import { buildLevel, jump, clouds, recall, ferry, lift, flames, rafts } from '../roll3-build.js';
 import { themeOf } from '../roll3-themes.js';
 import { newRun, step } from '../roll3-sim.js';
 import { PIECES, pieceRoad } from '../roll3-pieces.js';
@@ -69,7 +69,7 @@ test('a jump is cleared however softly or crookedly the ball is pushed', () => {
 });
 
 test('nothing hits the ball right after a checkpoint', () => {
-  const hits = ['hammer', 'spinner', 'stomper', 'jaws', 'pusher', 'swing', 'bumper'];
+  const hits = ['hammer', 'spinner', 'stomper', 'jaws', 'pusher', 'swing', 'bumper', 'vent', 'rain'];
   for (const { def, T } of LEVELS) for (const c of T.checks) for (const t of T.things) {
     if (!t.road && hits.includes(t.kind) && t.s > c.s) assert.ok(t.s - c.s > 4.9, `${def.id}: ${t.kind} ${(t.s - c.s).toFixed(1)} m after the checkpoint at ${c.s.toFixed(0)}`);
   }
@@ -132,4 +132,62 @@ test('an almost six-year-old gets over the holes in the Forever Road, in space t
     const falls = runs.reduce((n, r) => n + r.falls.length, 0) / 2;
     assert.ok(runs.every((r) => r.won) && falls < 2.4, `${p.name} (${theme}): ${falls.toFixed(1)} falls each time`); // (there are three hearts)
   }
+});
+
+/* Dragon Mountain (roll3-fire.js) */
+const MOUNTAIN = LEVELS.filter(({ def }) => def.theme === 'dragon');
+/** What a thing does in `sec` seconds, every 1/60 s: each body that hurts or shows, as [t, body, hurts, how big it shows]. */
+const watch = (T, th, sec) => { const run = newRun(T), out = []; for (let t = 0; t < sec; t += 1 / 60) { run.clock = t; th.bodies.forEach((b, i) => out.push([t, i, !!b.kick && !b.off?.(run), b.hide ? b.hide(run) : 1])); } return out; };
+
+test('fire: it always glows before it burns, and there is time to roll through', () => {
+  let n = 0;
+  for (const { def, T } of MOUNTAIN) for (const th of T.things.filter((q) => q.kind === 'vent')) {
+    n++;
+    const w = watch(T, th, 12), hurts = w.filter((q) => q[1] === 0).map((q) => q[2]), glow = w.filter((q) => q[1] === 1).map((q) => q[3]);
+    let calm = 0, longest = 0;
+    hurts.forEach((h, i) => { calm = h ? 0 : calm + 1; longest = Math.max(longest, calm); if (h && !hurts[i - 1] && i > 30) assert.ok(Math.max(...glow.slice(i - 24, i)) > 0.6, `${def.id}: no warning at ${th.s.toFixed(0)}`); });
+    assert.ok(longest > 1.3 * 60, `${def.id}: fire at ${th.s.toFixed(0)} only stops for ${(longest / 60).toFixed(1)} s`);
+    const run = newRun(T); run.help = true;
+    for (let t = 0; t < 5; t += 0.1) { run.clock = t; assert.ok(th.bodies[0].off(run), 'with the helper it never hurts'); }
+  }
+  assert.ok(n > 40);
+});
+
+test('fireballs: a ring shows where each one lands, at least a second before', () => {
+  let n = 0;
+  for (const { def, T } of MOUNTAIN) for (const th of T.things.filter((q) => q.kind === 'rain')) {
+    n++;
+    const run = newRun(T), q = new Array(12).fill(0), seen = [];
+    for (let i = 0; i < th.bodies.length; i += 2) {
+      const [fire, ring] = [th.bodies[i], th.bodies[i + 1]];
+      let since = null, at = null, was = false;
+      for (let t = 0; t < 14; t += 1 / 60) {
+        run.clock = t;
+        const shows = ring.hide(run) > 0, p = [...ring.pose(t, run, q)].slice(0, 3);
+        if (shows && (!at || Math.hypot(p[0] - at[0], p[1] - at[1]) > 0.1)) { since = t; at = p; }
+        if (!shows) { if (was && at) { const f = fire.pose(t, run, q); assert.ok(Math.hypot(f[0] - at[0], f[1] - at[1]) < 0.3, `${def.id}: it lands beside its ring`); if (since > 0.1) assert.ok(t - since > 1, `${def.id}: the ring only shows for ${(t - since).toFixed(1)} s`); seen.push(i); } at = null; }
+        was = shows;
+      }
+    }
+    assert.ok(seen.length > 8);
+  }
+  assert.ok(n >= 5);
+});
+
+test('rafts: whoever waits on one is carried along, and with the next one beside it rolls across', () => {
+  const T = road((b) => rafts(b, 3, { P: 5 }), 'dragon'), th = T.things.find((q) => q.kind === 'rafts'), run = put(newRun(T), th.s + 1.6);
+  run.clock = 0;
+  for (let i = 0; i < 120 * 12; i++) { step(run, 0, 0); assert.ok(!run.falls, 'it keeps the ball'); }
+  for (const { def, T: L } of MOUNTAIN) for (const r of L.things.filter((q) => q.kind === 'rafts')) { // (side by side, all of them and the road, at some moment: a little more than the ball is wide)
+    const q = new Array(12).fill(0), z = newRun(L), pose = (i, t) => { z.clock = t; return [...r.bodies[i].pose(t, z, q)]; }, across = (i, t) => { const p = pose(i, t), f = L.main.at(r.s); return (p[0] - f.x) * f.rx + (p[1] - f.y) * f.ry; };
+    r.bodies.forEach((_, i) => { let best = 9; for (let t = 0; t < 12; t += 0.05) best = Math.min(best, i ? Math.abs(across(i, t) - across(i - 1, t)) : Math.abs(across(0, t))); assert.ok(best < 1.6, `${def.id}: raft ${i} never comes near the one before`); });
+  }
+});
+
+test('flames() lights the same letters together, and a and b in turn', () => {
+  const T = road((b) => flames(b, ['ab', 'b.'], { P: 3 }), 'dragon'), v = T.things.filter((q) => q.kind === 'vent'), run = newRun(T), on = (t) => { run.clock = t; return v.map((q) => !q.bodies[0].off(run)); };
+  assert.equal(v.length, 3);
+  let both = 0;
+  for (let t = 0; t < 9; t += 0.05) { const [a, b, c] = on(t); assert.equal(b, c); if (a && b) both++; }
+  assert.equal(both, 0);
 });

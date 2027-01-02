@@ -41,10 +41,10 @@ async function open({ saved = {}, no3d = false } = {}) {
 
 test('a 3D level, from the menu to a new ball', async () => {
   const { page, errors, kept } = await open({ saved: { coins: 90 } });
-  assert.equal(await page.locator('.r3-tab').count(), 10);
+  assert.equal(await page.locator('.r3-tab').count(), 11);
   assert.equal(await page.locator('.r3-card').count(), 6);
   await page.click('[data-w="16"]');
-  await page.click('[data-3="36"]');
+  await page.click(`[data-3="${LEVELS3.findIndex((l) => l.id === 'dino1')}"]`);
   await page.waitForFunction(() => window.stage?.run && !window.stage.fly);
   // to the last checkpoint, then roll: the finger is where the road goes
   await page.evaluate(() => { const r = window.stage.run; r.checkAt = r.track.checks.length - 1; r.wait = 0.01; });
@@ -201,4 +201,21 @@ test('no 3D here: the older tracks, and nothing breaks', async () => {
   await page.click('[data-r="go"]');
   await page.waitForTimeout(300);
   assert.deepEqual(errors, []);
+});
+
+test('Dragon Mountain: the baby dragon comes, a strip shows how close it is, and it goes away with the chase', async () => {
+  const { page, errors } = await open({ saved: { coins: 0 } });
+  await page.click('[data-w="20"]');
+  await page.click(`[data-3="${LEVELS3.findIndex((l) => l.id === 'dragon3')}"]`);
+  await page.waitForFunction(() => window.stage?.run && !window.stage.fly);
+  const to = (s) => page.evaluate((s) => { const r = window.stage.run, f = r.track.main.at(s, 0, 0.55); Object.assign(r.ball, { x: f.x, y: f.y, z: f.z, vx: 0, vy: 0, vz: 0, on: true }); r.s = s; r.i = r.track.main.index(s); r.dir = [f.tx, f.ty, f.tz]; r.up = [f.nx, f.ny, f.nz]; r.nearT = 0; }, s);
+  assert.ok(await page.locator('[data-r="tag3"]').isHidden());
+  await to(16);
+  await page.waitForFunction(() => !document.querySelector('[data-r="tag3"]').classList.contains('hidden'));
+  assert.equal(await page.locator('[data-r="tag3"] span').textContent(), '🐲');
+  await page.waitForFunction(() => document.querySelector('[data-r="tag3"]').classList.contains('near')); // (nobody rolls: it catches up)
+  await page.waitForFunction(() => window.stage.run.falls > 0);
+  await page.waitForFunction(() => document.querySelector('[data-r="tag3"]').classList.contains('hidden'));
+  assert.deepEqual(errors, []);
+  await page.context().close();
 });

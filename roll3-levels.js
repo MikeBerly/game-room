@@ -9,6 +9,7 @@
 import { jump, ferry, lift, end, detour, nook } from './roll3-build.js';
 import { brickWall, pyramid, tower, pins, shiftAll } from './roll3-things.js';
 import { DREAM } from './roll3-dream.js';
+import { DRAGON } from './roll3-dragon.js';
 import { TIMES } from './roll3-times.js';
 
 /** `safe`: made for little ones, with the helper always on. */
@@ -18,7 +19,8 @@ export const WORLDS3 = [
   { n: 13, id: 'snow', name: 'Snowy Peaks', em: '🏔️' },
   { n: 14, id: 'bots', name: 'Robot Works', em: '🤖' },
   { n: 15, id: 'space', name: 'Star Station', em: '🚀' },
-  { n: 19, id: 'dream', name: 'Dream Sky', em: '🎵', about: 'The hardest roads: colours to mix, paths to remember, mazes and wings.' },
+  { n: 19, id: 'dream', name: 'Dream Sky', em: '🎵', about: 'Roads to think about: colours to mix, paths to remember, mazes and wings.' },
+  { n: 20, id: 'dragon', name: 'Dragon Mountain', em: '🐉', about: 'The hardest of all! Fire, lava and a baby dragon that plays tag.' },
   { n: 16, id: 'dino', name: 'Dino Valley', em: '🦕', safe: true, about: 'Numbers and dinosaurs. The ball never falls off here.' },
 ];
 
@@ -377,6 +379,7 @@ export const LEVELS3 = [
 
   /* ==================== 🎵 Dream Sky (in roll3-dream.js) ==================== */
   ...DREAM,
+  ...DRAGON,
 
   /* ==================== 🦕 Dino Valley ==================== */
   { id: 'dino1', world: 16, theme: 'dino', name: 'One, Two, Three', em: '🔢', about: 'Roll over the numbers', tip: 'Roll over the numbers!', make(b) {

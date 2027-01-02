@@ -508,6 +508,13 @@ export class Draw {
     }
     this.arches(track, big);
     const r = seeded((track.def.seed || track.def.id.length * 97) + 11), own = T.scene?.(track, r, Big); // (own: Rescue Team has ground of its own)
+    let wet = own?.wet;
+    if (T.sea) { // lava far below, as far as you can see
+      const P = track.roads.flatMap((q) => q.P), x = P.map((p) => p.x), y = P.map((p) => p.y), lo = (l) => l.reduce((a, c) => Math.min(a, c)), hi = (l) => l.reduce((a, c) => Math.max(a, c)), z = lo(P.map((p) => p.z)) - 11, far = 170, c = rgb(T.sea);
+      wet = new Big();
+      const i = [[lo(x) - far, lo(y) - far], [hi(x) + far, lo(y) - far], [hi(x) + far, hi(y) + far], [lo(x) - far, hi(y) + far]].map(([a, b]) => wet.v([a, b, z], [0, 0, 1], c, 1, 3, 0, 23));
+      wet.idx = [i[0], i[1], i[2], i[0], i[2], i[3]];
+    }
     for (const [list, pose, part, k] of own ? own.things : props(track, r)) big.part(big.to(list), pose, part, k);
     if (T.pillars) pillar(track, r, (s, pose, part, k) => big.part(big.to(s), pose, part, k));
     // the helper's rainbow bridges, drawn only while the helper is on
@@ -518,7 +525,7 @@ export class Draw {
     }
     const all = (m) => { const keys = [...m.stretch.keys()].sort((a, b) => a - b), idx = [], from = {}; for (const k of keys) { from[k] = [idx.length, m.stretch.get(k).length]; for (const v of m.stretch.get(k)) idx.push(v); } return { idx, from, keys }; };
     const A = all(big), B = all(glass);
-    this.level = { track, mesh: this.mesh(big, A.idx), from: A.from, keys: A.keys, glass: glass.n ? this.mesh(glass, B.idx) : null, gFrom: B.from, gKeys: B.keys, arc: arc.n ? this.mesh(arc, all(arc).idx) : null, arcN: arc.n ? all(arc).idx.length : 0, verts: big.n, land: own?.land && { ...this.mesh(own.land, own.land.idx), n: own.land.idx.length }, wet: own?.wet && { ...this.mesh(own.wet, own.wet.idx), n: own.wet.idx.length } };
+    this.level = { track, mesh: this.mesh(big, A.idx), from: A.from, keys: A.keys, glass: glass.n ? this.mesh(glass, B.idx) : null, gFrom: B.from, gKeys: B.keys, arc: arc.n ? this.mesh(arc, all(arc).idx) : null, arcN: arc.n ? all(arc).idx.length : 0, verts: big.n, land: own?.land && { ...this.mesh(own.land, own.land.idx), n: own.land.idx.length }, wet: wet && { ...this.mesh(wet, wet.idx), n: wet.idx.length } };
     // which pictures this level needs
     const names = new Set();
     const see = (q) => q.pic && names.add(q.pic);

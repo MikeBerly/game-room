@@ -50,6 +50,21 @@ export const ferry = (t, P, ph) => { const w = frac(t / P + ph); return w < 0.36
 /** The speed that lands d away (x, y, z in the world) after T seconds. */
 const throwTo = (dx, dy, dz, T, g) => [dx / T, dy / T, dz / T + (g * T) / 2];
 
+/** The baby dragon that plays tag (see chaser in roll3-things.js): about 2 wide, looking forward. wing: -1 or 1, for one wing. */
+const dragonLook = (r, C, wing = 0) => {
+  const g = '#3fc98a', d = '#2ea673', y = '#ffe9a8', G = { mat: MAT.gloss }, q = (v) => v * r;
+  if (wing) return [ball(wing * q(0.62), q(-0.1), 0, [q(0.62), q(0.42), q(0.05)], C.trim, G), ball(wing * q(1.05), q(-0.22), q(0.02), [q(0.5), q(0.28), q(0.045)], C.hot, G), cyl(wing * q(0.6), q(0.24), q(0.03), q(0.05), q(0.62), d, { ...G, turn: [1, Math.PI / 2] })];
+  return [
+    ball(0, 0, 0, [q(0.72), q(0.86), q(0.68)], g, G), ball(0, q(0.2), q(-0.2), [q(0.55), q(0.68), q(0.52)], y, G),
+    ball(0, q(0.74), q(0.56), [q(0.54), q(0.5), q(0.48)], g, G), ball(0, q(1.14), q(0.44), [q(0.36), q(0.3), q(0.25)], g, G),
+    ...[-1, 1].flatMap((s) => [ball(s * q(0.25), q(1.02), q(0.84), q(0.16), '#ffffff', G), ball(s * q(0.27), q(1.14), q(0.86), q(0.085), '#2a2140', G), cone(s * q(0.28), q(0.56), q(1.12), q(0.1), q(0.18), C.trim, G), ball(s * q(0.14), q(1.42), q(0.52), q(0.05), d), ball(s * q(0.42), q(0.42), q(-0.58), [q(0.2), q(0.26), q(0.17)], d, G)]),
+    ...[0.3, -0.08, -0.46].map((v, i) => cone(0, q(v), q(0.76 - i * 0.07), q(0.13), q(0.2), C.hot, G)),
+    ball(0, q(-0.92), q(-0.1), [q(0.3), q(0.42), q(0.26)], g, G), ball(0, q(-1.26), q(0.02), [q(0.18), q(0.3), q(0.16)], g, G), cone(0, q(-1.5), q(0.16), q(0.16), q(0.2), C.hot, G),
+  ];
+};
+/** The wings: how far up they are. */
+const flap = (t) => 0.25 + 0.6 * Math.sin(t * 11);
+
 export const KINDS = {
   /* ----- things that knock you ----- */
   hammer(o, f, k) {
@@ -141,14 +156,20 @@ export const KINDS = {
   chaser(o, f, k) { // something big that rolls after you, from here to `run` further on
     const { run: len = 60, v = 7.2, r = 2.1, lead = 9, skin = 'snow' } = o, road = f.road, s0 = k.slot(), C = k.pal;
     const where = (t, run) => { const t0 = run.D[s0]; return t0 ? f.s - lead + Math.max(0, t - t0 - 0.7) * v * (run.help ? 0.7 : 1) : -1; };
+    const after = (t, run, q, z = r) => { const s = where(t, run), g = road.at(Math.min(s, f.s + len), 0, z), d = Math.max(0, s - f.s - len); setPose(q, g); q[0] += g.tx * d; q[1] += g.ty * d; return { q, d }; };
+    const fly = (t, run, q) => { const { d } = after(t, run, q, r + 0.25 + 0.18 * Math.sin(t * 5.5)); q[2] += 0.35 * d * d; return q; }; // (the baby dragon: it flies, and at the end it flies off)
+    const grow = (run) => { const t0 = run.D[s0]; return t0 ? smooth((where(run.clock, run) - f.s + lead + 0.5) / 2) * (where(run.clock, run) > f.s + len + 9 ? 0 : 1) : 0; };
     return {
-      reach: len + lead + 6, mid: [0, len / 2, 0], slots: [s0], sound: 'chase', chase: where,
-      bodies: [{
+      reach: len + lead + 6, mid: [0, len / 2, 0], slots: [s0], sound: 'chase', chase: where, chaseEnd: f.s + len, face: { dragon: '🐲', donut: '🍩', snow: '⚪' }[skin] || '🪨',
+      bodies: skin === 'dragon' ? [
+        { off: (run) => !run.D[s0] || where(run.clock, run) > f.s + len, hide: grow, pose: fly, shapes: [{ k: 'ball', r: r * 0.86 }], look: dragonLook(r, C) },
+        ...[-1, 1].map((s) => ({ hide: grow, shapes: [], pose: (t, run, q) => { fly(t, run, q); for (let i = 0; i < 3; i++) q[i] += q[3 + i] * s * r * 0.5 + q[9 + i] * r * 0.34; return lean(q, s * flap(t)); }, look: dragonLook(r, C, s) })),
+      ] : [{
         off: (run) => !run.D[s0], pose: (t, run, q) => { const s = where(t, run), g = road.at(Math.min(s, f.s + len), 0, r), d = Math.max(0, s - f.s - len); setPose(q, g); q[2] -= 0.5 * d * d; q[0] += g.tx * d; q[1] += g.ty * d; return q; },
         roll: (t, run) => ({ a: -(where(t, run) - f.s) / r, grow: smooth((where(t, run) - f.s + lead + 0.5) / 2) }),
         shapes: [{ k: 'ball', r }], look: [ball(0, 0, 0, r, skin === 'snow' ? '#ffffff' : skin === 'rock' ? C.rock : C.hot, { mat: skin === 'candy' ? MAT.swirl : MAT.soft })],
       }],
-      step(run, dt, ev) { if (!run.D[s0] && run.road === f.road.n && run.s > f.s && run.s < f.s + len * 0.5) { run.D[s0] = run.clock; ev('chase'); } },
+      step(run, dt, ev) { if (!run.D[s0] && run.road === f.road.n && run.s > f.s && run.s < f.s + len * 0.5) { run.D[s0] = run.clock; ev('chase', skin); } },
       hit(run, c, vn, ev) { if (run.help) return undefined; ev('caught'); run.wait = 0.55; run.falls++; ev('fall'); return 'stop'; },
       reset(run) { run.D[s0] = 0; },
     };
