@@ -98,8 +98,8 @@ test('the Forever Road together: one heart pot, a tap saves who fell, all jump t
   assert.ok(await save('mia'));
   assert.ok(!(await run(page, () => T.run('leo').float)), 'and rolls again');
   assert.equal(await hearts('ana'), 6);
-  // nobody comes: a heart (the others stand still, so that they don't fall too)
-  await run(page, () => { for (const k of ['ana', 'leo', 'mia']) { T.hands[k] = () => ({ x: 0, y: 0, brake: true }); } });
+  // nobody comes: a heart (the others stand still at the start, where nothing moves that could push them off)
+  await run(page, () => { for (const k of ['ana', 'leo', 'mia']) { T.hands[k] = () => ({ x: 0, y: 0, brake: true }); const r = T.run(k), f = r.track.main.at(r.track.checks[0].s, 0, 0.55); Object.assign(r.ball, { x: f.x, y: f.y, z: f.z, vx: 0, vy: 0, vz: 0 }); r.i = r.track.main.index(r.track.checks[0].s); } });
   await drop('ana');
   await run(page, () => T.wait(11));
   assert.deepEqual(await Promise.all(THREE.map(hearts)), [5, 5, 5]);
