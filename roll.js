@@ -34,7 +34,8 @@ import { getAudio } from './sound.js';
 import { WAYS, wayById, steering } from './roll-steer.js';
 import { TRACKS, WORLDS, TOGETHER_TRACKS, rect, surprise, dailyTrack, dayKey, LEVELS, SWITCH_COLORS } from './roll-tracks.js';
 import { LEVELS3, WORLDS3 } from './roll3-levels.js';
-import { foreverRoad } from './roll3-pieces.js';
+import { foreverRoad, layout } from './roll3-pieces.js';
+import { cupRaces, firstPace, headStarts, heartsLeft, learn, racePoints, standings } from './roll-party.js';
 import { Maker, newRoad, madeRoad, card, LOOKS } from './roll3-maker.js';
 import { COIN_BALLS, coinBall, ballPic, ballTint } from './roll3-balls.js';
 import { Stage, canPlay3 } from './roll3-play.js';
@@ -578,7 +579,7 @@ export function rollGame(k) {
     const BK = `roll-${kid.id}`;
     let heard = false, pending = false;
     const pack = () => ({
-      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests, done: saved.done, coins: saved.coins, bought: saved.bought, far: saved.far || null, roads: saved.roads, made: saved.made, champ: saved.champ,
+      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests, done: saved.done, coins: saved.coins, bought: saved.bought, far: saved.far || null, roads: saved.roads, made: saved.made, champ: saved.champ, pace: saved.pace || 0, team: saved.team || 0, cups: saved.cups || 0,
       picks: { ball: saved.ball, hat: saved.hat, trail: saved.trail, sky: saved.sky, steer: saved.steer || '', help: !!saved.help }, at: Date.now(),
     });
     function absorb(rec) {
@@ -595,6 +596,8 @@ export function rollGame(k) {
       for (const id of Object.keys(rec.done || {})) if (!saved.done[id]) { saved.done[id] = 1; changed = true; }
       for (const id of Object.keys(rec.champ || {})) if (!saved.champ[id]) { saved.champ[id] = 1; changed = true; }
       if ((rec.coins || 0) > saved.coins) { saved.coins = rec.coins; changed = true; }
+      for (const q of ['team', 'cups']) if ((rec[q] || 0) > (saved[q] || 0)) { saved[q] = rec[q]; changed = true; }
+      if (rec.pace && !saved.pace) { saved.pace = rec.pace; changed = true; }
       for (const id of Array.isArray(rec.bought) ? rec.bought : []) if (coinBall(id) && !saved.bought.includes(id)) { saved.bought.push(id); changed = true; }
       const d = rec.daily;
       if (d?.date && (!saved.daily || d.date > saved.daily.date || (d.date === saved.daily.date && d.best < saved.daily.best))) { saved.daily = d; changed = true; }
@@ -625,6 +628,7 @@ export function rollGame(k) {
       for (const id of Object.keys(saved.chests)) if (!rec.chests?.[id]) missing = true;
       for (const id of Object.keys(saved.done)) if (!rec.done?.[id]) missing = true;
       for (const id of Object.keys(saved.champ)) if (!rec.champ?.[id]) missing = true;
+      if ((saved.team || 0) > (rec.team || 0) || (saved.cups || 0) > (rec.cups || 0)) missing = true;
       if (saved.coins > (rec.coins || 0) || saved.bought.some((id) => !(rec.bought || []).includes(id))) missing = true;
       if (saved.daily && (saved.daily.date !== d?.date || saved.daily.best !== d?.best)) missing = true;
       if (saved.roads.some((q) => !((rec.roads || []).find((o) => o.id === q.id)?.at >= q.at)) || Object.entries(saved.made).some(([id, t]) => !(rec.made?.[id] <= t))) missing = true;
@@ -795,6 +799,7 @@ export function rollGame(k) {
         <button class="roll-big roll-helpme hidden" data-r="helpMe">🛟 Help me</button>
         <div class="roll-race hidden" data-r="race"></div>
         <div class="roll-count hidden" data-r="count"></div>
+        <div class="roll-save hidden" data-r="rescue"></div>
         <div class="roll-screen hidden" data-r="lobbyScreen">
           <div class="roll-panel">
             <a class="roll-round roll-back" href="${backHref}" aria-label="Back">‹</a>
@@ -1276,7 +1281,7 @@ export function rollGame(k) {
       say(far.help ? 'The Forever Road! How far can you roll?' : 'The Forever Road! You have three hearts. How far can you roll?');
     }
     function stretch() {
-      const def = foreverRoad(far.day, far.n, farBoard().filter((r) => r.n === far.n && r.d > far.base).map((r) => ({ s: r.s, id: r.p.id, color: r.p.color || '#ff6b4a' })));
+      const def = foreverRoad(far.day, far.n, far.team ? [] : farBoard().filter((r) => r.n === far.n && r.d > far.base).map((r) => ({ s: r.s, id: r.p.id, color: r.p.color || '#ff6b4a' })));
       def.world = FAR.n;
       begin3('forever', def, far.help);
       helped = far.help;
@@ -1285,7 +1290,7 @@ export function rollGame(k) {
     }
     /** Remembers how far this run came, if it's further than before today. */
     function keepFar() {
-      if (mode !== 'forever' || !far || far.help) return false;
+      if (mode !== 'forever' || !far || far.help || far.team) return false;
       const d = farNow(), f = saved.far;
       if (d < 1 || (f?.date === far.day && f.d >= d)) return false;
       saved.far = { date: far.day, d, n: far.n, s: Math.round(far.max * 10) / 10, all: Math.max(f?.all || 0, d) };
@@ -1302,7 +1307,8 @@ export function rollGame(k) {
         if (!far.help) say(mine ? 'You beat your record!' : `You passed ${p?.name || 'a friend'}!`);
       }
       far.in = Math.max(0, far.in - dt * 2.6);
-      if (state === 'won' && far.hearts > 0) { // through the rainbow ring: white, and then the next world
+      if (far.team) teamFrame(dt);
+      else if (state === 'won' && far.hearts > 0) { // through the rainbow ring: white, and then the next world
         far.out += dt;
         if (far.out > 0.5) {
           far.base += Math.round(st.track.finish - 2.5);
@@ -1375,6 +1381,7 @@ export function rollGame(k) {
     function event3(name, d) {
       if (name === 'fall') show($('ask3'), false);
       if (mode === 'forever' && (name === 'fall' || name === 'respawn')) {
+        if (far.team) { if (name === 'fall') bubble(); else if (far.bub) run.float = true; return; } // (the bubble floats at the checkpoint)
         if (name === 'fall' && !far.help) { far.hearts--; $('gems').animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 300 }); }
         if (name === 'respawn' && far.hearts < 1) overForever();
         return;
@@ -1399,7 +1406,7 @@ export function rollGame(k) {
         if (mode !== 'forever') steer.clear(); // (there, the finger keeps steering into the next world)
         show($('helpMe'), false); show($('ask3'), false); show(hintEl, false);
         if (mode !== 'forever') k.won?.();
-        if (pt.on) partyHome(Math.round(run.time * 10) / 10);
+        if (pt.on && mode !== 'forever') partyHome(Math.round(run.time * 10) / 10);
       }
     }
     /** Saves what a finished 3D level brought: the time, the medal, the gems and the coins. */
@@ -1418,6 +1425,7 @@ export function rollGame(k) {
         }
         medal = medalFor(def, time);
       }
+      learnPace(time, def);
       const list = LEVELS3.filter((l) => l.world === def.world), wDone = first && list.every((l) => saved.done[l.id]), w = worldOf3(def);
       const beat = rival && !helped && time <= rival.t ? rival.which : -1, champ = beat === 2 && !saved.champ[def.id];
       if (champ) saved.champ[def.id] = 1;
@@ -1522,6 +1530,7 @@ export function rollGame(k) {
       }
       if (st.fly) return;
       for (const m of mates) drawMate(m);
+      if (far?.bub && mode === 'forever') { const b = run.ball, [x, y, w] = st.spot(b.x, b.y, b.z); if (w > 0.5) { ctx.font = `${Math.round(st.d.scale(w) * R * 4)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🫧', x, y); } }
       if (mode === 'forever') for (const t of st.track.things) if (t.kind === 'flag' && t.s > run.s - 4 && t.s < run.s + 60) { // whose flag is it?
         const [x, y, w] = st.spot(t.f.x, t.f.y, t.f.z + 3.6), p = personOf(t.o.id);
         if (w > 0.5 && p) nameTag(x, y, Math.max(12, Math.min(26, st.d.scale(w) * 0.8)), `🚩 ${p.avatar || ''} ${p.id === kid.id ? 'Your best' : p.name}`, 0.95);
@@ -2222,9 +2231,9 @@ export function rollGame(k) {
       if (RS) return RS.hud($, run);
       if (three) {
         const ever = mode === 'forever';
-        put($('time'), ever ? `🛣️ ${farNow()} m` : '⏱ ' + fmt(run.time));
+        put($('time'), ever ? `🛣️ ${far.team ? teamFar() : farNow()} m` : '⏱ ' + fmt(run.time));
         put($('stars'), `🪙 ${coins3() + (ever ? far.coins : 0)}`);
-        put($('gems'), ever ? (far.help ? '🛟' : '❤️'.repeat(Math.max(0, far.hearts)) + '🤍'.repeat(3 - Math.max(0, far.hearts))) : `💎 ${run.gems.filter(Boolean).length}/3`);
+        put($('gems'), ever ? (far.team ? `❤️ ×${Math.max(0, teamHearts())}` : far.help ? '🛟' : '❤️'.repeat(Math.max(0, far.hearts)) + '🤍'.repeat(3 - Math.max(0, far.hearts))) : `💎 ${run.gems.filter(Boolean).length}/3`);
         if (run.road === 0) $('way3').firstChild.style.width = `${(Math.min(1, run.s / st.track.finish) * 100).toFixed(1)}%`;
         if (rival && ghosts.includes(rival)) {
           const f = Math.min(run.time / 0.6, rival.way.length - 1), i = Math.floor(f), at = rival.way[i] + ((rival.way[i + 1] ?? st.track.finish) - rival.way[i]) * (f - i);
@@ -2591,11 +2600,16 @@ export function rollGame(k) {
 
     /* ---------- Roll together ---------- */
     // One shared live record, `rollparty`:
-    //   { track: { k: 't' (Together track) | 'w' (World track) | 's' (surprise) | 'd' (a level of the 3D worlds), id | seed }, mode: 'race' | 'stars',
+    //   { track: { k: 't' (Together track) | 'w' (World track) | 's' (surprise) | 'd' (a level of the 3D worlds) | 'm' (a road somebody built: road, as
+    //     text), id | seed }, mode: 'race' | 'stars' | 'cup' | 'far',
     //     players: { kidId: { at, ready, ball, hat, lob, d3 } | null },   who is on the Roll together screen (lob: in the lobby, not in a race;
     //                                                                      d3: this device can roll the 3D levels)
     //     runId, startAt, racers: [kidId],                         the race being rolled (everyone starts at startAt)
     //     late: { kidId: 1 },                                      who joined in later
+    //     fair, head: { kidId: s },                                a fair start: who waits how long, so that all get home at about the same time
+    //     picks: { kidId: a track, as text }, cup: { races: [tracks, as text], n: which one, pts: { kidId } },    mode 'cup' (roll-party.js)
+    //     far: { day, n: the stretch, base: m before it }, lost: { kidId: hearts }, bub: { kidId: number of this fall, or 0 }, save: { kidId: { by, s, c } },
+    //                                                              mode 'far': the Forever Road as a team, see there
     //     pos: { kidId: { x, y, z, f, s } }, got: { starIndex: kidId }, done: { kidId: { t, n, h } } }
     // In 3D, pos is { p: [x, y, z, ...] in tenths every 0.15 s since the last time, e: ms since Go at the last of them, g: ms between two
     // messages, a: how far along (0 to 1), c: coins found, m: gems found (1, 2 and 4 added up), f, s }: everybody has all the coins to themselves, so nobody
@@ -2612,10 +2626,17 @@ export function rollGame(k) {
     const people = () => [kid, ...others(kid)];
     const person = (id) => people().find((p) => p.id === id);
     const r1 = (v) => Math.round(v * 10) / 10;
-    const pmode = () => (pt.rec.mode === 'stars' ? 'stars' : 'race');
+    const pmode = () => ({ stars: 'stars', far: 'far' })[pt.rec.mode] || 'race'; // (a cup is made of races)
+    const is3 = (ref) => 'dmf'.includes(ref.k), cupOn = () => pt.rec.mode === 'cup', picked = (id) => { try { return JSON.parse(pt.rec.picks?.[id]) || null; } catch { return null; } };
     const has3 = (id) => (id === kid.id ? can3 : pt.rec.players?.[id]?.d3 === true);
-    const tref = () => pt.rec.track || (here().every(has3) ? { k: 'd', id: LEVELS3[0].id } : { k: 't', id: TOGETHER_TRACKS[0].id });
+    const tref = () => (pmode() === 'far' ? { k: 'f', id: pt.rec.far?.day || dayKey() } : (cupOn() && !pt.rec.cup && picked(kid.id)) || pt.rec.track || (here().every(has3) ? { k: 'd', id: LEVELS3[0].id } : { k: 't', id: TOGETHER_TRACKS[0].id }));
+    let lastDef = {}; // (a road that was built, or the Forever Road: laid out once)
     function trackDef(ref) {
+      if (ref.k === 'm' || ref.k === 'f') {
+        const key = ref.road || ref.id;
+        if (lastDef.key !== key) lastDef = { key, def: ref.k === 'f' ? Object.assign(foreverRoad(ref.id, 0), { world: FAR.n }) : Object.assign(madeRoad(JSON.parse(ref.road)), { world: MINE.n }) };
+        return lastDef.def;
+      }
       if (ref.k === 's') return surprise(ref.seed, ref.level || 2);
       if (ref.k === 'w') return TRACKS.find((t) => t.id === ref.id) || TRACKS[0];
       if (ref.k === 'd') return LEVELS3.find((l) => l.id === ref.id) || LEVELS3[0];
@@ -2640,36 +2661,50 @@ export function rollGame(k) {
     const here = () => Object.keys(pt.rec.players || {}).filter((id) => pt.rec.players[id] && person(id) && fresh(id));
     const racers = () => [...new Set([...(pt.rec.racers || []), ...Object.keys(pt.rec.late || {})])].filter((id) => person(id));
     /** Is this one rolling right now? Not when they're home, gone, back in the lobby, or put the iPad down. */
-    const rolling = (id) => !pt.rec.done?.[id] && fresh(id) && (id === kid.id ? pt.phase !== 'lobby' : pt.rec.players?.[id]?.lob !== true && Date.now() - Math.max(pt.movedAt[id]?.at || 0, pt.rec.startAt || 0) < IDLE);
+    const rolling = (id) => !pt.rec.done?.[id] && fresh(id) && (id === kid.id ? pt.phase !== 'lobby' : pt.rec.players?.[id]?.lob !== true && Date.now() - Math.max(pt.movedAt[id]?.at || 0, (pt.rec.startAt || 0) + (pt.rec.head?.[id] || 0) * 1000) < IDLE);
     const raceGoing = () => !!pt.rec.startAt && Date.now() - pt.rec.startAt < 20 * 60000 && racers().some(rolling);
     const names = (ids) => { const n = ids.map((id) => person(id)?.name || 'someone'); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0] || ''; };
     const send = (fields) => live.update(PN, fields).catch((e) => console.warn('Roll together', e));
-    const meNow = () => ({ at: Date.now(), ball: saved.ball, hat: saved.hat || '', lob: pt.phase === 'lobby', d3: can3 });
+    const meNow = () => ({ at: Date.now(), ball: saved.ball, hat: saved.hat || '', lob: pt.phase === 'lobby', d3: can3, pc: myPace() });
+
+    /* How long everybody takes, for fair starts: learnt from every finish, here and when rolling alone. */
+    const parOf = (def) => def.medals?.[0] || (def.made ? (def.par ||= layout(def)[0].P.at(-1).s / 5) : (def.finish || 100) / 5);
+    const myPace = () => (saved.pace ||= firstPace(saved.best, (id) => parOf(LEVELS3.find((l) => l.id === id) || TRACKS.find((t) => t.id === id) || {})));
+    function learnPace(time, def) { saved.pace = learn(saved.pace, time, parOf(def)); }
+    const fairOn = () => pmode() === 'race' && pt.rec.fair !== false;
+    const headsFor = (ids, ref) => headStarts(ids, Object.fromEntries(ids.map((id) => [id, id === kid.id ? myPace() : pt.rec.players?.[id]?.pc])), parOf(trackDef(ref)));
 
     function trackCard(ref, def, attrs) {
-      const d3 = ref.k === 'd';
+      const d3 = is3(ref), road = ref.k === 'm' ? JSON.parse(ref.road) : null;
+      if (road) return `<button class="roll-track" ${attrs}><span class="roll-em r3-pic" style="${themePic(def)}"></span><span><b>${esc(road.name)}</b><small>🛠️ ${esc(person(road.by)?.name || kid.name)}</small></span><span class="roll-best r3-made">${card(road)}</span></button>`;
       return `<button class="roll-track" ${attrs}>
         ${d3 ? `<span class="roll-em r3-pic" style="${pic3(def)}"></span>` : `<span class="roll-em" style="background:${def.tint}">${def.em}</span>`}
         <span><b>${esc(def.name)}</b><small>${esc(d3 ? `${worldOf3(def).em} ${worldOf3(def).name}${def.about ? ` · ${def.about}` : ''}` : def.about || (ref.k === 's' ? 'A brand-new surprise track' : ''))}</small></span>
         <span class="roll-best">${d3 ? '3D' : `${def.stars.length} ⭐`}</span></button>`;
     }
+    const themePic = (def) => `background-image:url(./roll3-${def.theme}.webp);background-position:0 0`;
+    const packRoad = ({ id, by, name, theme, mood, k: hard, pile, list }) => ({ k: 'm', id, road: JSON.stringify({ id, by: by || kid.id, name, theme, mood: mood || '', k: hard, pile, list }) });
     function picker() {
       const enc = (ref) => `data-ref="${encodeURIComponent(JSON.stringify(ref))}"`;
-      const card = (ref, def) => trackCard(ref, def, enc(ref));
+      const card2 = (ref, def) => trackCard(ref, def, enc(ref));
       const w = can3 && WORLDS3.find((q) => q.n === pt.tab), now = tref();
-      const tabs = can3 ? `<div class="r3-tabs roll-worlds">${[...WORLDS3, { n: 0, em: '🟠', name: 'Classic' }].map((q) => `<button class="r3-tab" aria-pressed="${q.n === pt.tab}" data-ptab="${q.n}"><span>${q.em}</span><b>${esc(q.name)}</b></button>`).join('')}</div>` : '';
+      const tabs = can3 ? `<div class="r3-tabs roll-worlds roll-pick-tabs">${[...WORLDS3, { n: MINE.n, em: '🛠️', name: 'Our roads' }, { n: 0, em: '🟠', name: 'Classic' }].map((q) => `<button class="r3-tab" aria-pressed="${q.n === pt.tab}" data-ptab="${q.n}"><span>${q.em}</span><b>${esc(q.name)}</b></button>`).join('')}</div>` : '';
+      if (can3 && pt.tab === MINE.n) {
+        const roads = [...myRoads().map((r) => ({ ...r, by: kid.id })), ...theirRoads()].map(packRoad);
+        return `${tabs}<div class="roll-pick"><p class="roll-sub r3-about">Roads you built. Yours are all here; somebody else's once they share it.</p>${roads.length ? `<div class="roll-tracks">${roads.map((ref) => card2(ref, trackDef(ref))).join('')}</div>` : '<p class="roll-sub">No roads yet. Build one in Roll Along: My Roads!</p>'}</div>`;
+      }
       if (w) return `${tabs}<div class="roll-pick">${w.about ? `<p class="roll-sub r3-about">${esc(w.about)}</p>` : ''}<div class="r3-cards">${LEVELS3.filter((l) => l.world === w.n).map((l) => `<button class="r3-card${now.k === 'd' && now.id === l.id ? ' on' : ''}" ${enc({ k: 'd', id: l.id })}><span class="r3-pic" style="${pic3(l)}"></span><span class="r3-name"><b>${l.id.slice(-1)}</b> ${esc(l.name)}</span></button>`).join('')}</div></div>`;
       return `${tabs}<div class="roll-pick">
         <div class="roll-label">🤝 Together tracks <small>long ones, made for two or more</small></div>
-        <div class="roll-tracks">${TOGETHER_TRACKS.map((t) => card({ k: 't', id: t.id }, t)).join('')}</div>
-        ${WORLDS.map((w) => `<div class="roll-label">${w.em} ${esc(w.name)}</div><div class="roll-tracks">${TRACKS.filter((t) => t.world === w.n && !t.bonus).map((t) => card({ k: 'w', id: t.id }, t)).join('')}</div>`).join('')}
+        <div class="roll-tracks">${TOGETHER_TRACKS.map((t) => card2({ k: 't', id: t.id }, t)).join('')}</div>
+        ${WORLDS.map((w) => `<div class="roll-label">${w.em} ${esc(w.name)}</div><div class="roll-tracks">${TRACKS.filter((t) => t.world === w.n && !t.bonus).map((t) => card2({ k: 'w', id: t.id }, t)).join('')}</div>`).join('')}
         <div class="roll-label">🎲 Surprise</div>
         <div class="roll-row">${LEVELS.map((l) => `<button class="roll-level" ${enc({ k: 's', seed: 0, level: l.n })}>${l.em} ${l.name}</button>`).join('')}</div>
       </div>`;
     }
     /** Behind the lobby: the 3D level that was picked, or the old sky. */
     function lobbyBack(ref) {
-      const key = ref.k === 'd' && can3 ? ref.id : 'flat';
+      const key = is3(ref) && can3 ? trackDef(ref).id : 'flat';
       if (!pt.heard || pt.back === key) return;
       pt.back = key;
       if (key === 'flat' || !stage()) return use3(false);
@@ -2679,11 +2714,11 @@ export function rollGame(k) {
     /** Who a race is waiting for: { h: here, away: picked but not here, slowOnes: here but not ready, no3: can't roll this one }. */
     function waitingFor() {
       const h = here(), rec = pt.rec;
-      return { h, away: people().map((p) => p.id).filter((id) => !h.includes(id)), slowOnes: h.filter((id) => !rec.players[id]?.ready), no3: tref().k === 'd' ? h.filter((id) => !has3(id)) : [] };
+      return { h, away: people().map((p) => p.id).filter((id) => !h.includes(id)), slowOnes: h.filter((id) => !rec.players[id]?.ready), no3: is3(tref()) || (cupOn() && !rec.cup && h.some((id) => picked(id) && is3(picked(id)))) ? h.filter((id) => !has3(id)) : [] };
     }
     const youName = (ids) => (ids.length === 1 && ids[0] === kid.id ? 'you' : names(ids));
     function renderLobby() {
-      const rec = pt.rec, ref = tref(), def = trackDef(ref), d3 = ref.k === 'd', m = pmode(), mine = rec.players?.[kid.id], { h, away, slowOnes, no3 } = waitingFor(), going = raceGoing();
+      const rec = pt.rec, ref = tref(), def = trackDef(ref), d3 = is3(ref), m = rec.mode || 'race', cup = cupOn() ? rec.cup : null, mine = rec.players?.[kid.id], { h, away, slowOnes, no3 } = waitingFor(), going = raceGoing();
       lobbyBack(ref);
       const chips = [...h, ...away].map((id) => {
         const p = person(id), gone = away.includes(id), ready = !gone && rec.players[id]?.ready;
@@ -2702,26 +2737,44 @@ export function rollGame(k) {
       fill($('lobby'), `
         <div class="roll-chips">${chips}</div>
         <p class="roll-sub">${status}</p>
-        <div class="roll-levels">
-          <button class="roll-level" aria-pressed="${m === 'race'}" data-pm="race">🏁 Race</button>
-          <button class="roll-level" aria-pressed="${m === 'stars'}" data-pm="stars">${d3 ? '🪙 Coin hunt' : '⭐ Star hunt'}</button>
-        </div>
-        <p class="roll-sub roll-note">${m === 'race' ? 'Everyone rolls the same track. First to the finish wins!' : d3 ? 'Everybody\'s coins go in one big pile. How many can you find together?' : 'Find the stars as a team. A star one of you grabs is gone for everyone!'}</p>
-        ${trackCard(ref, def, 'data-pick="1" aria-expanded="' + pt.pick + '"')}
-        <p class="roll-sub roll-note">${pt.pick ? 'Pick a track for everyone:' : 'Tap the track to pick a different one'}</p>
-        ${pt.pick ? picker() : ''}
-        <div class="roll-row">${going
+        ${cup ? cupLobby(cup) : `<div class="roll-levels roll-modes">${Object.entries(MODES2).map(([id, [em, name]]) => `<button class="roll-level" aria-pressed="${m === id}" data-pm="${id}">${id === 'stars' && !d3 ? '⭐ Star hunt' : `${em} ${name}`}</button>`).join('')}</div>
+        <p class="roll-sub roll-note">${m === 'stars' && !d3 ? 'Find the stars as a team. A star one of you grabs is gone for everyone!' : MODES2[m]?.[2] || ''}</p>
+        ${m === 'far' ? (saved.team ? `<p class="roll-sub">🛣️ Your best together: <b>${saved.team} m</b></p>` : '') : m === 'cup' ? cupPicks(h) : `${trackCard(ref, def, 'data-pick="1" aria-expanded="' + pt.pick + '"')}
+        <p class="roll-sub roll-note">${pt.pick ? 'Pick a track for everyone:' : 'Tap the track to pick a different one'}</p>`}
+        ${pt.pick && m !== 'far' ? picker() : ''}`}
+        ${m === 'race' || m === 'cup' ? `<button class="roll-level roll-fair" aria-pressed="${fairOn()}" data-fair="1">⚖️ Fair start: ${fairOn() ? 'on' : 'off'}<small>${fairOn() ? fairWords(h, ref, m === 'cup' && !cup) : 'Everybody starts at the same time'}</small></button>` : ''}
+        <div class="roll-row roll-stay">${going
     ? `<button class="roll-big" data-join="1" ${canJoin ? '' : 'disabled'}>🏃 Join in now!</button>`
     : `<button class="roll-big${mine?.ready ? ' ghost' : ''}" data-ready="1" ${no3.includes(kid.id) ? 'disabled' : ''}>${mine?.ready ? '✋ Not ready yet' : "👍 I'm ready!"}</button>
-          ${mine?.ready && ready3.length > 1 && left.length ? `<button class="roll-big ghost" data-without="1">▶️ Start without ${esc(names(left))}</button>` : ''}`}
-        ${d3 && can3 && !worldOf3(def).safe ? `<button class="roll-level roll-mehelp" aria-pressed="${!!saved.help}" data-mehelp="1">🛟 Helper for me: ${saved.help ? 'on' : 'off'}</button>` : ''}</div>`);
+          ${mine?.ready && ready3.length > 1 && left.length ? `<button class="roll-big ghost" data-without="1">▶️ Start without ${esc(names(left))}</button>` : ''}`}</div>
+        ${d3 && can3 && !worldOf3(def).safe ? `<button class="roll-level roll-mehelp" aria-pressed="${!!saved.help}" data-mehelp="1">🛟 Helper for me: ${saved.help ? 'on' : 'off'}</button>` : ''}`);
     }
+    const MODES2 = {
+      race: ['🏁', 'Race', 'Everyone rolls the same track. First to the finish wins!'], stars: ['🪙', 'Coin hunt', "Everybody's coins go in one big pile. How many can you find together?"],
+      cup: ['🏆', 'Cup', 'Everybody picks a race. Points for each one, and a winner at the end!'], far: ['🌈', 'Forever Road', 'How far can you get as a team? You share the hearts. If somebody falls, tap to save them!'],
+    };
+    /** "Leo goes first, Ana 12 seconds later" */
+    function fairWords(h, ref, any) {
+      if (h.length < 2) return 'Whoever takes longer goes first';
+      const q = headsFor(h, ref), l = [...h].sort((a, b) => q[a] - q[b]), first = l.filter((id) => !q[id]);
+      if (first.length === h.length) return h.some((id) => !(id === kid.id ? myPace() : pt.rec.players?.[id]?.pc)) ? 'It learns how fast you are as you play' : 'You are all about as fast!';
+      return any ? `${esc(names(first))} will go first` : `${esc(names(first))} first, ${l.filter((id) => q[id]).map((id) => `${esc(person(id).name)} ${q[id]} s later`).join(', ')}`;
+    }
+    const raceName = (ref) => (ref.k === 's' ? '🎲 Surprise' : `${ref.k === 'd' ? worldOf3(trackDef(ref)).em : trackDef(ref).em || '🛠️'} ${esc(ref.k === 'm' ? JSON.parse(ref.road).name : trackDef(ref).name)}`);
+    function cupPicks(h) {
+      const q = picked(kid.id);
+      return `<div class="cup-picks">${h.map((id) => `<span style="--kid:${esc(person(id).color || '#8b5cf6')}">${esc(person(id).avatar)} ${picked(id) ? raceName(picked(id)) : '🎲 surprise'}</span>`).join('')}</div>
+        ${q ? trackCard(q, trackDef(q), 'data-pick="1"') : `<button class="roll-track" data-pick="1"><span class="roll-em" style="background:#fff4c7">🏆</span><span><b>Pick your race</b><small>or leave it to luck</small></span><span class="roll-best">➜</span></button>`}
+        ${pt.pick ? '<p class="roll-sub roll-note">Pick your race for the cup:</p>' : ''}`;
+    }
+    const scoresHtml = (pts, plus = {}) => `<div class="cup-scores">${standings(Object.keys(pts).filter(person), pts).map((q) => `<span style="--kid:${esc(person(q.id).color || '#8b5cf6')}">${esc(person(q.id).avatar)} <b>${q.pts}</b>${plus[q.id] ? `<i>+${plus[q.id]}</i>` : ''}</span>`).join('')}</div>`;
+    const cupLobby = (cup) => `<h3 class="cup-head">🏆 Race ${cup.n + 1} of ${cup.races.length}</h3><ol class="cup-races">${cup.races.map((r, i) => `<li class="${i < cup.n ? 'past' : i === cup.n ? 'on' : ''}">${i < cup.n ? '✅ ' : ''}${raceName(JSON.parse(r))}</li>`).join('')}</ol>${scoresHtml(cup.pts || {})}<button class="roll-linkbtn" data-stopcup="1">Stop the cup</button>`;
     function goLobby() {
       pt.phase = 'lobby';
       state = 'menu';
       pt.samples = {}; pt.lastS = {}; pt.way = {}; pt.back = '';
       steer.clear();
-      for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'partyEnd', 'race', 'count', 'helpMe', 'ask3']) show($(n), false);
+      for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'partyEnd', 'race', 'count', 'helpMe', 'ask3', 'rescue']) show($(n), false);
       show(hud, false); show(hintEl, false);
       show($('lobbyScreen'), true);
       renderLobby();
@@ -2734,22 +2787,37 @@ export function rollGame(k) {
       startFor(h);
     }
     function startFor(ids) {
-      const ref = tref().k === 's' && !tref().seed ? { ...tref(), seed: Math.floor(Math.random() * 1e9) + 1 } : tref(), players = {};
-      for (const [id, v] of Object.entries(pt.rec.players || {})) if (v) players[id] = { ...v, ready: false, lob: !ids.includes(id) };
-      live.reset(PN, { track: ref, mode: pmode(), players, runId: `${Date.now()}-${kid.id}`, startAt: Date.now() + COUNT, racers: [...ids].sort(), late: {}, pos: {}, got: {}, done: {} }).catch((e) => console.warn(e));
+      const rec = pt.rec, all3 = ids.every(has3), luck = (q) => (q.k === 's' && !q.seed ? { ...q, seed: Math.floor(Math.random() * 1e9) + 1 } : q), players = {};
+      const pool = all3 ? LEVELS3.filter((l) => !worldOf3(l).safe).map((l) => ({ k: 'd', id: l.id })) : TOGETHER_TRACKS.map((t) => ({ k: 't', id: t.id }));
+      const cup = cupOn() ? rec.cup || { n: 0, pts: Object.fromEntries(ids.map((id) => [id, 0])), races: cupRaces(Object.fromEntries(ids.map((id) => [id, picked(id)])), ids, pool, Date.now()).map((q) => JSON.stringify(luck(q))) } : null;
+      const ref = cup ? JSON.parse(cup.races[cup.n]) : luck(tref()), far1 = pmode() === 'far';
+      for (const [id, v] of Object.entries(rec.players || {})) if (v) players[id] = { ...v, ready: false, lob: !ids.includes(id) };
+      live.reset(PN, {
+        track: far1 ? rec.track || null : ref, mode: rec.mode || 'race', fair: rec.fair !== false, picks: rec.picks || {}, players, runId: `${Date.now()}-${kid.id}`, startAt: Date.now() + COUNT, racers: [...ids].sort(), late: {}, pos: {}, got: {}, done: {},
+        ...(cup ? { cup } : {}), ...(fairOn() ? { head: headsFor(ids, ref) } : {}), ...(far1 ? { far: { day: dayKey(), n: 0, base: 0 }, lost: {}, bub: {}, save: {} } : {}),
+      }).catch((e) => console.warn(e));
     }
     /** Off we go, with everybody else or (late) after them. */
     function startRace(late = false) {
-      const r = pt.rec, ref = tref(), def = trackDef(ref), d3 = ref.k === 'd', now = Date.now();
+      const r = pt.rec, ref = tref(), def = trackDef(ref), d3 = is3(ref), now = Date.now(), team = pmode() === 'far', head = late ? 0 : r.head?.[kid.id] || 0;
       if (d3 && !stage()) { send({ players: { [kid.id]: { ...meNow(), ready: false } } }); return renderLobby(); }
       pt.runId = r.runId;
       pt.phase = 'count';
-      pt.goAt = late ? now + COUNT : Math.min(r.startAt, now + COUNT);
+      pt.goAt = (late ? now + COUNT : Math.min(r.startAt, now + COUNT)) + head * 1000;
+      pt.head = head; pt.passed = 0;
       pt.lateBy = late ? Math.max(0, pt.goAt - r.startAt) : 0;
       pt.samples = {}; pt.lastS = {}; pt.way = {}; pt.prog = {}; pt.mine = new Set(); pt.told = new Set(); pt.seq = r.pos?.[kid.id]?.s || 0; pt.sendAt = 0; pt.finishedAt = 0; pt.back = ''; pt.last = null; pt.rec3 = []; pt.recT = 0;
       if (late) send({ late: { [kid.id]: 1 }, players: { [kid.id]: { ...meNow(), ready: false } } });
       ghosts = [];
-      if (d3) {
+      if (team) {
+        far = { team: true, day: r.far.day, n: r.far.n, base: r.far.base, max: 0, hearts: 9, coins: 0, help: !!saved.help, out: 0, in: 0, was: 0, wasAll: 0, past: new Set(), bub: 0, seq: 0, lost: 0, saves: 0, full: 0, seen: {}, top: 0 };
+        stretch();
+        pt.f0 = st.track.main.at(run.s);
+        show($('way3'), false);
+        helped = false;
+        showHint();
+        steer.clear();
+      } else if (d3) {
         const safe = !!worldOf3(def).safe;
         l3 = LEVELS3.indexOf(def);
         atStart = { counts: counts(), gems: [...(saved.gems[def.id] || [])], done: !!saved.done[def.id] };
@@ -2771,9 +2839,12 @@ export function rollGame(k) {
       for (const n of ['lobbyScreen', 'partyEnd', 'ghostBtn', 'restart', 'menu']) show($(n), false);
       show($('race'), true);
       $('race').innerHTML = '';
-      $('count').textContent = '';
+      fill($('count'), '');
       show($('count'), true);
-      say(late ? `${def.name}. Catch up!` : pmode() === 'race' ? `${def.name}. Get ready to race!` : `${def.name}. Find the ${d3 ? 'coins' : 'stars'} together!`);
+      if (d3) $('gems').classList.toggle('hidden', !!def.made && !team);
+      const ahead = racers().filter((id) => (r.head?.[id] || 0) < head);
+      pt.ahead = head ? `🐢 ${esc(names(ahead))} ${ahead.length > 1 ? 'go' : 'goes'} first` : '';
+      say(team ? `The Forever Road, together! You have ${teamHearts()} hearts. If somebody falls, tap to save them!` : head ? `${def.name}. ${names(ahead)} ${ahead.length > 1 ? 'go' : 'goes'} first. You go in ${head} seconds!` : late ? `${def.name}. Catch up!` : pmode() === 'race' ? `${def.name}. Get ready to race!` : `${def.name}. Find the ${d3 ? 'coins' : 'stars'} together!`);
     }
     /** Somebody else in this race: how their ball looks, and where it starts. */
     function meet(id) {
@@ -2817,6 +2888,7 @@ export function rollGame(k) {
       return out;
     }
     function drawMate(m) {
+      if (pt.rec.bub?.[m.id] && mode === 'forever') { const [x, y, w] = st.spot(m.x, m.y, m.z); if (w > 0.5 && w < 60) { ctx.font = `${Math.round(st.d.scale(w) * R * 4)}px system-ui`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🫧', x, y); } }
       const [x, y, w] = st.spot(m.x, m.y, m.z), p = person(m.id);
       if (!p || w < 0.5 || w > 60) return;
       const r = st.d.scale(w) * R, on = riding(m.id);
@@ -2906,8 +2978,8 @@ export function rollGame(k) {
       if (!moved) { pt.rec3 = pt.rec3.slice(-3); return; }
       pt.sendAt = now;
       pt.last = [b.x, b.y, b.z];
-      const f = b.falling || run.wait > 0 ? 1 : 0;
-      send({ pos: { [kid.id]: d3 ? { p: pt.rec3.length ? pt.rec3 : [b.x, b.y, b.z].map((v) => Math.round(v * 10)), e: Math.round(performance.now() - pt.t0), g: every, a: Math.round((run.s / st.track.finish) * 1000) / 1000, c: run.nCoins, m: gemBits(), f, s: ++pt.seq } : { x: r1(b.x), y: r1(b.y), z: r1(b.z), f, s: ++pt.seq } } });
+      const f = b.falling || run.wait > 0 || run.float ? 1 : 0;
+      send({ pos: { [kid.id]: d3 ? { p: pt.rec3.length ? pt.rec3 : [b.x, b.y, b.z].map((v) => Math.round(v * 10)), e: Math.round(performance.now() - pt.t0), g: every, a: Math.round((run.s / st.track.finish) * 1000) / 1000, c: run.nCoins, m: gemBits(), f, s: ++pt.seq, ...(mode === 'forever' ? { n: far.n } : {}) } : { x: r1(b.x), y: r1(b.y), z: r1(b.z), f, s: ++pt.seq } } });
       if (d3) pt.rec3 = [];
     }
     let pastMs = 0;
@@ -2917,10 +2989,11 @@ export function rollGame(k) {
       pastMs = now;
       if (pt.phase === 'count') {
         const left = pt.goAt - now;
-        put($('count'), left > 0 ? String(Math.ceil(left / 1000)) : 'GO!');
+        fill($('count'), left > COUNT ? `<div class="roll-after"><small>${pt.ahead}</small>${Math.ceil(left / 1000)}</div>` : left > 0 ? String(Math.ceil(left / 1000)) : 'GO!');
         if (left <= 0) {
           pt.phase = 'race';
           pt.t0 = performance.now();
+          show($('ask3'), false);
           state = 'play';
           run.started = true;
           sfx.boost();
@@ -2943,7 +3016,7 @@ export function rollGame(k) {
       pt.finishedAt = Date.now();
       pt.first = !Object.keys(pt.rec.done || {}).some((id) => id !== kid.id);
       send({
-        done: { [kid.id]: { t: Math.round(time * 10 + pt.lateBy / 100) / 10, n: track.d3 ? run.nCoins : pt.mine.size, ...(track.d3 ? { m: gemBits() } : {}), ...(helped ? { h: 1 } : {}) } },
+        done: { [kid.id]: { t: Math.round(time * 10 + pt.lateBy / 100) / 10, w: Math.round(time * 10 + pt.lateBy / 100) / 10 + (pt.head || 0), n: track.d3 ? run.nCoins : pt.mine.size, ...(track.d3 ? { m: gemBits() } : {}), ...(helped ? { h: 1 } : {}) } },
         pos: { [kid.id]: spot },
         players: { [kid.id]: { ...meNow(), ready: false } },
       });
@@ -2957,33 +3030,36 @@ export function rollGame(k) {
     function showResults() {
       if (pt.phase !== 'done' || !root.isConnected) return;
       show(hud, false); show($('race'), false); show(hintEl, false);
-      renderResults();
       show($('partyEnd'), true);
+      renderResults();
     }
     /** In 3D: through the blocks, and now everything is counted. */
     function partyOver() {
       if (pt.phase !== 'done') return;
-      const T = tally3();
+      const T = track.def.made ? tallyMade() : tally3();
       partyWords(T.unlocked, T.isBest && T.old != null);
       pt.brought = `${T.medal ? `${MEDAL[T.medal]} ` : ''}🪙 +${T.total}`;
       showResults();
     }
+    function tallyMade() { const total = coins3(); learnPace(run.time, track.def); bank(); keep(); backup(); return { unlocked: [], isBest: false, old: null, medal: 0, total }; }
     function partyFinish(time, n, unlocked, newBest) {
+      learnPace(time, track.def); keep();
       partyHome(time);
       partyWords(unlocked, newBest);
       setTimeout(showResults, 1100);
     }
     function renderResults() {
+      if (pmode() === 'far') return farResults();
       const r = pt.rec, list = racers(), done = r.done || {}, got = r.got || {};
-      const finished = list.filter((id) => done[id]).sort((a, b) => done[a].t - done[b].t);
+      const finished = list.filter((id) => done[id]).sort((a, b) => (done[a].w ?? done[a].t) - (done[b].w ?? done[b].t));
       const still = list.filter((id) => !done[id]);
       const starsOf = (id) => (d3 ? coinsOf(id) : Object.values(got).filter((w) => w === id).length);
-      const d3 = tref().k === 'd', total = pt.total * (d3 ? list.length : 1), team = d3 ? teamCoins() : Object.keys(got).length, em = d3 ? '🪙' : '⭐';
-      const M = ['🥇', '🥈', '🥉'];
+      const d3 = is3(tref()), total = pt.total * (d3 ? list.length : 1), team = d3 ? teamCoins() : Object.keys(got).length, em = d3 ? '🪙' : '⭐';
+      const M = ['🥇', '🥈', '🥉'], won = racePoints(list, done, (id) => (d3 ? coinsOf(id) : done[id]?.n || 0)), cup = cupOn() ? r.cup : null;
       const row = (id, i) => {
         const p = person(id);
         return `<div class="roll-res-row" style="--kid:${esc(p.color || '#8b5cf6')}"><span class="roll-res-medal">${pmode() === 'race' ? M[i] || '🏅' : '🏁'}</span>
-          <b>${esc(p.avatar)} ${esc(p.name)}</b><span>${done[id].h ? '🛟 ' : ''}${fmt(done[id].t)}</span>${pmode() === 'stars' ? `<span>${em} ${starsOf(id)}</span>` : ''}</div>`;
+          <b>${esc(p.avatar)} ${esc(p.name)}</b><span>${done[id].h ? '🛟 ' : ''}${fmt(done[id].t)}${r.head?.[id] ? ` <small>🐢 +${r.head[id]}s</small>` : ''}</span>${cupOn() ? `<span class="cup-plus">+${won[id].pts}${won[id].star ? ' 🪙' : ''}</span>` : ''}${pmode() === 'stars' ? `<span>${em} ${starsOf(id)}</span>` : ''}</div>`;
       };
       const waitingRow = (id) => {
         const p = person(id);
@@ -2996,15 +3072,160 @@ export function rollGame(k) {
       const allIn = !still.some(rolling);
       // never cut off someone still rolling (unless it's been ages: they may have wandered off)
       const canAgain = allIn || Date.now() - pt.finishedAt > 180000;
-      const next = d3 ? LEVELS3[next3(LEVELS3.indexOf(trackDef(tref())))] : null;
+      const next = tref().k === 'd' && !cup ? LEVELS3[next3(LEVELS3.indexOf(trackDef(tref())))] : null;
+      if (cup) {
+        const last = cup.n >= cup.races.length - 1, pts = cupNow(), plus = Object.fromEntries(list.map((id) => [id, won[id].pts]));
+        if (last && canAgain) return podium(pts);
+        return fill($('partyRes'), `${head}
+          <div class="roll-res">${finished.map(row).join('')}${still.map(waitingRow).join('')}</div>
+          <p class="roll-sub">🏆 Race ${cup.n + 1} of ${cup.races.length}${Object.values(won).some((w) => w.star) ? ' · 🪙 one more point for the most coins' : ''}</p>${scoresHtml(pts, plus)}
+          <div class="roll-row roll-stay"><button class="roll-big" data-again="${last ? 'wait' : 'cup'}" ${canAgain && !last ? '' : 'disabled'}>${canAgain ? `Next race ➜ <small>${raceName(JSON.parse(cup.races[cup.n + 1] || cup.races[0]))}</small>` : '⏳ Waiting for everyone…'}</button><a class="roll-big ghost" href="${backHref}">🚪 Leave</a></div>`);
+      }
       fill($('partyRes'), `${head}
         ${d3 && pt.brought ? `<p class="roll-sub">For you: ${pt.brought}</p>` : ''}
         <div class="roll-res">${finished.map(row).join('')}${still.map(waitingRow).join('')}</div>
-        <div class="roll-row">
+        <div class="roll-row roll-stay">
           <button class="roll-big${next && canAgain ? ' ghost' : ''}" data-again="1" ${canAgain ? '' : 'disabled'}>${canAgain ? '🔁 Play again' : '⏳ Waiting for everyone…'}</button>
           ${next && canAgain ? `<button class="roll-big r3-next" data-again="next"><span class="r3-pic" style="${pic3(next)}"></span><span>Next ➜<small>${esc(next.name)}</small></span></button>` : ''}
           <a class="roll-big ghost" href="${backHref}">🚪 Leave</a>
         </div>`);
+    }
+
+    /** Everybody's points, with the race that is being finished. */
+    function cupNow() {
+      const r = pt.rec, d3 = is3(tref()), w = racePoints(racers(), r.done || {}, (id) => (d3 ? coinsOf(id) : r.done?.[id]?.n || 0)), pts = { ...(r.cup?.pts || {}) };
+      for (const id of racers()) pts[id] = (pts[id] || 0) + w[id].pts;
+      return pts;
+    }
+    function podium(pts) {
+      const all = standings(Object.keys(pts).filter(person), pts), top = all.filter((q) => q.place === 0), three = [all[1], all[0], all[2]].filter(Boolean);
+      fill($('partyRes'), `<h2>🏆 ${esc(names(top.map((q) => q.id)))} ${top.length > 1 ? 'win' : 'wins'} the cup!</h2>
+        <div class="cup-podium">${three.map((q) => `<div class="p${q.place}" style="--kid:${esc(person(q.id).color || '#8b5cf6')}"><span>${esc(person(q.id).avatar)}</span><b>${esc(person(q.id).name)}</b><i>${['🥇', '🥈', '🥉'][q.place] || '🏅'}<small>${q.pts}</small></i></div>`).join('')}</div>
+        ${all.length > 3 ? scoresHtml(Object.fromEntries(all.slice(3).map((q) => [q.id, q.pts]))) : ''}
+        <p class="roll-sub">🪙 +30 for everybody${top.length < all.length ? ', +20 for the winner' : ''}${saved.cups ? ` · You have won ${saved.cups} ${saved.cups > 1 ? 'cups' : 'cup'} 🏆` : ''}</p>
+        <div class="roll-row roll-stay"><button class="roll-big" data-again="newcup">🏆 Another cup</button><a class="roll-big ghost" href="${backHref}">🚪 Leave</a></div>`);
+      if (pt.paid === pt.runId || $('partyEnd').classList.contains('hidden')) return;
+      pt.paid = pt.runId; // (once)
+      const mine = top.some((q) => q.id === kid.id);
+      saved.coins += 30 + (mine ? 20 : 0);
+      if (mine) saved.cups = (saved.cups || 0) + 1;
+      keep(); backup(); k.won?.();
+      say(`${names(top.map((q) => q.id))} ${top.length > 1 ? 'win' : 'wins'} the cup! ${all.filter((q) => q.place).map((q) => `${person(q.id).name} has ${q.pts} points.`).join(' ')} Well done, everybody!`);
+    }
+
+    /* ---------- the Forever Road, as a team ---------- */
+    // Everybody is in the same world: as soon as one rolls through the ring, all of them jump to the next one. The hearts are shared. Whoever falls
+    // floats in a bubble for a moment: a tap on another iPad saves them (they come back where the one who saved them has got to, and it costs nothing),
+    // and only if nobody does is a heart gone. A save takes a while to be ready again, so the bubbles don't last for ever.
+    const BUBBLE = 8, SAVE_IN = 6, AGAIN = 12; // seconds: a bubble lasts; others can save it (less: a tap needs time to get here); until the next save
+    const teamHearts = () => heartsLeft(racers().length, pt.rec.far?.n || 0, { ...pt.rec.lost, [kid.id]: Math.max(pt.rec.lost?.[kid.id] || 0, far?.lost || 0) });
+    const reach = (id) => (id === kid.id ? far.max : pt.rec.pos?.[id]?.n === far.n ? (pt.prog[id] || 0) * st.track.finish : 0);
+    function teamFar() { far.top = Math.max(far.top, far.base + Math.max(0, Math.round(Math.max(...racers().map(reach), far.max) - 2.5)), ...Object.values(pt.rec.done || {}).map((d) => d.d || 0)); return far.top; }
+    const matesUp = () => racers().filter((id) => id !== kid.id && rolling(id) && !pt.rec.bub?.[id]);
+    function bubble() {
+      if (run.help || far.bub || pt.phase !== 'race') return;
+      if (!matesUp().length) return heartGone(0.5);
+      far.bub = ++far.seq; far.left = BUBBLE;
+      send({ bub: { [kid.id]: far.bub } });
+      say('Help! Who can save me?');
+    }
+    function heartGone(wait) {
+      far.lost++; far.bub = 0;
+      run.float = false; run.wait = wait;
+      send({ lost: { [kid.id]: far.lost }, bub: { [kid.id]: 0 } });
+      $('gems').animate?.([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 300 });
+    }
+    /** To world n. */
+    function hop(n, base, by) {
+      const back = far.coins + coins3();
+      Object.assign(far, { n, base, max: 0, bub: 0, coins: back + 10, seen: {} });
+      saved.coins += 10;
+      for (const id of Object.keys(pt.way)) { pt.way[id] = { pts: [], off: null, lag: SEND3 + 350 }; pt.prog[id] = 0; }
+      stretch();
+      show($('way3'), false);
+      pt.t0 = performance.now(); pt.rec3 = []; pt.recT = 0; pt.sendAt = 0; pt.last = null; pt.f0 = st.track.main.at(run.s);
+      send({ bub: { [kid.id]: 0 } });
+      st.dash();
+      far.in = 1.3;
+      say(`${by && by !== kid.id ? `${person(by)?.name} found the ring! ` : ''}${track.def.name}! One more heart!`);
+    }
+    function teamFrame(dt) {
+      if (pt.phase !== 'race') return;
+      const r = pt.rec.far, now = performance.now();
+      if (teamHearts() < 1) return overTeam();
+      if (state === 'won' || r?.n > far.n) {
+        far.out += dt;
+        if (far.out > 0.5) {
+          if (r?.n > far.n) return hop(r.n, r.base, r.by);
+          const base = far.base + Math.round(st.track.finish - 2.5), n = far.n + 1;
+          send({ far: { n, base, by: kid.id } });
+          pt.rec.far = { ...r, n, base, by: kid.id };
+          hop(n, base, kid.id);
+        }
+        return;
+      }
+      far.full = Math.max(0, far.full - dt);
+      let html = '';
+      if (far.bub) {
+        far.left -= dt;
+        const q = pt.rec.save?.[kid.id];
+        if (q?.s === far.bub) {
+          far.bub = 0;
+          run.checkAt = Math.max(run.checkAt, Math.min(q.c || 0, st.track.checks.length - 1));
+          run.float = false; run.wait = 0.01;
+          say(`${person(q.by)?.name || 'A friend'} saved you!`);
+          chime3();
+        } else if (far.left <= 0) heartGone(0.01);
+        else html = `<div class="roll-bub">🫧 <b>Help!</b> ${Math.ceil(far.left)}</div>`;
+      } else for (const id of racers()) {
+        const s = pt.rec.bub?.[id];
+        if (id === kid.id || !s || pt.rec.save?.[id]?.s === s || pt.saved?.[id] === s) continue;
+        const key = `${id}/${s}`;
+        if (!far.seen[key]) { far.seen[key] = now; if (!far.full) say(`Save ${person(id)?.name}!`); }
+        const left = SAVE_IN - (now - far.seen[key]) / 1000;
+        if (left > 0) html += far.full > left ? `<div class="roll-bub dim">🫧 ${esc(person(id)?.avatar)} ready in ${Math.ceil(far.full)}</div>` : `<button class="roll-big" style="--kid:${esc(person(id)?.color || '#8b5cf6')}" data-save="${esc(id)}" ${far.full ? 'disabled' : ''}>🫧 Save ${esc(person(id)?.avatar)} ${esc(person(id)?.name)}! <b>${Math.ceil(left)}</b></button>`;
+      }
+      fill($('rescue'), html);
+      show($('rescue'), !!html);
+    }
+    const chime3 = () => st.snd.play('check');
+    $('rescue').addEventListener('pointerdown', (e) => {
+      const id = e.target.closest('[data-save]')?.dataset.save, s = id && pt.rec.bub?.[id];
+      if (!s || far?.full || far?.bub) return;
+      e.preventDefault(); e.stopPropagation();
+      (pt.saved ||= {})[id] = s;
+      far.full = AGAIN; far.saves++;
+      send({ save: { [id]: { by: kid.id, s, c: run.checkAt } }, bub: { [id]: 0 } });
+      chime3();
+      say(`You saved ${person(id)?.name}!`);
+    });
+    /** No hearts left: that's how far you got, together. */
+    function overTeam() {
+      state = 'won'; won3 = true;
+      pt.phase = 'done'; pt.finishedAt = Date.now();
+      steer.clear();
+      const d = teamFar(), own = far.base + Math.max(0, Math.round(far.max - 2.5)), all = coins3() + far.coins, extra = Math.floor(d / 10), was = saved.team || 0;
+      bank();
+      saved.coins += extra;
+      saved.team = Math.max(was, d);
+      keep(); backup();
+      Object.assign(far, { all, extra, was });
+      send({ done: { [kid.id]: { t: Math.round(run.time), n: all, d: own, top: d, r: far.saves } }, players: { [kid.id]: { ...meNow(), ready: false } } });
+      k.won?.();
+      for (const n of ['rescue', 'race', 'ask3', 'helpMe']) show($(n), false);
+      show(hud, false); show(hintEl, false);
+      renderResults();
+      show($('partyEnd'), true);
+      say(`You rolled ${d} metres together! ${d > was && was ? 'Your best ever! ' : ''}`);
+    }
+    function farResults() {
+      const r = pt.rec, done = r.done || {}, d = teamFar(), list = racers().filter((id) => done[id]).sort((a, b) => done[b].d - done[a].d), best = d > far.was;
+      const most = Math.max(0, ...list.map((id) => done[id].r || 0));
+      fill($('partyRes'), `<h2>${best && far.was ? 'Your best ever! 🏆' : 'What a team! 🌈'}</h2>
+        <div class="roll-result">🛣️ ${d} m</div><p class="roll-sub">${r.far?.n ? `through ${r.far.n + 1} worlds · ` : ''}🪙 ${far.all} + ${far.extra} for you${best || !far.was ? '' : ` · best: ${far.was} m`}</p>
+        <div class="roll-res">${list.map((id) => { const p = person(id); return `<div class="roll-res-row" style="--kid:${esc(p.color || '#8b5cf6')}"><span class="roll-res-medal">${most && done[id].r === most ? '🦸' : '🏁'}</span><b>${esc(p.avatar)} ${esc(p.name)}</b><span>${done[id].d} m</span><span>🫧 ${done[id].r || 0}</span></div>`; }).join('')}</div>
+        ${most ? '<p class="roll-sub">🫧 how many friends you saved</p>' : ''}
+        <div class="roll-row roll-stay"><button class="roll-big" data-again="1">🔁 Again</button><a class="roll-big ghost" href="${backHref}">🚪 Leave</a></div>`);
     }
 
     function onParty(rec) {
@@ -3024,7 +3245,7 @@ export function rollGame(k) {
       if (pt.phase !== 'lobby') for (const [id, q] of Object.entries(r.pos || {})) {
         if (id === kid.id || !q || q.s === pt.lastS[id]) continue;
         if (track.d3) {
-          if (!pt.way[id] || !Array.isArray(q.p)) continue;
+          if (!pt.way[id] || !Array.isArray(q.p) || (far?.team && mode === 'forever' && q.n !== far.n)) continue; // (still in another world)
           pt.lastS[id] = q.s;
           pt.prog[id] = q.a;
           heard3(id, q);
@@ -3047,18 +3268,20 @@ export function rollGame(k) {
         const pm = e.target.closest('[data-pm]')?.dataset.pm;
         const ref = e.target.closest('[data-ref]')?.dataset.ref;
         const unready = () => Object.fromEntries(here().map((id) => [id, { ready: false }]));
-        if (pm && pm !== pmode()) { send({ mode: pm, players: unready() }); say(pm === 'race' ? 'Race!' : tref().k === 'd' ? 'Coin hunt!' : 'Star hunt!'); return; }
+        if (pm && pm !== (pt.rec.mode || 'race')) { pt.pick = false; send({ mode: pm, players: unready() }); say(pm === 'stars' && !is3(tref()) ? 'Star hunt!' : `${MODES2[pm][1]}! ${MODES2[pm][2]}`); return; }
+        if (e.target.closest('[data-fair]')) { send({ fair: pt.rec.fair === false }); say(pt.rec.fair === false ? 'Fair start! Whoever takes longer goes first.' : 'Everybody starts at the same time.'); return; }
+        if (e.target.closest('[data-stopcup]')) { live.reset(PN, { track: pt.rec.track || null, mode: 'cup', fair: pt.rec.fair !== false, picks: {}, players: Object.fromEntries(Object.entries(pt.rec.players || {}).filter(([, v]) => v).map(([id, v]) => [id, { ...v, ready: false, lob: true }])) }).catch((err) => console.warn(err)); return; }
         const tab = e.target.closest('[data-ptab]')?.dataset.ptab;
         if (tab != null) { pt.tab = +tab; sfx.click(); renderLobby(); return; }
         if (e.target.closest('[data-mehelp]')) { saved.help = !saved.help; keep(); say(saved.help ? "Helper on! You can't fall off." : 'Helper off!'); renderLobby(); return; }
         if (e.target.closest('[data-join]')) { if (raceGoing()) startRace(true); return; }
         if (e.target.closest('[data-without]')) { const { h, slowOnes, no3 } = waitingFor(), ids = h.filter((id) => !slowOnes.includes(id) && !no3.includes(id)); if (!raceGoing() && ids.length > 1) startFor(ids); return; }
-        if (e.target.closest('[data-pick]')) { pt.pick = !pt.pick; pt.tab = tref().k === 'd' ? trackDef(tref()).world : 0; renderLobby(); return; }
+        if (e.target.closest('[data-pick]')) { pt.pick = !pt.pick; pt.tab = is3(tref()) ? trackDef(tref()).world : 0; renderLobby(); return; }
         if (ref) {
           pt.pick = false;
           const t = JSON.parse(decodeURIComponent(ref));
-          send({ track: t, players: unready() });
-          say(trackDef(t).name);
+          if (cupOn()) send({ picks: { [kid.id]: JSON.stringify(t) } }); else send({ track: t, players: unready() });
+          say(t.k === 's' ? 'A surprise!' : trackDef(t).name);
           return;
         }
         if (e.target.closest('[data-ready]')) {
@@ -3072,10 +3295,18 @@ export function rollGame(k) {
         const go = e.target.closest('[data-again]')?.dataset.again;
         if (!go) return;
         audio();
+        const keepOn = { fair: pt.rec.fair !== false, mode: pt.rec.mode || 'race' };
+        if (go === 'cup' || go === 'newcup' || pmode() === 'far') {
+          const ready = {}, cup = pt.rec.cup, n = (cup?.n || 0) + 1, on = go === 'cup' && cup.races[n];
+          if (go === 'cup' && !on) return;
+          for (const [id, v] of Object.entries(pt.rec.players || {})) if (v) ready[id] = { ...v, lob: true, ready: on ? fresh(id) : id === kid.id };
+          live.reset(PN, { track: on ? JSON.parse(cup.races[n]) : pt.rec.track || null, ...keepOn, players: ready, ...(on ? { cup: { ...cup, n, pts: cupNow() }, picks: pt.rec.picks || {} } : {}) }).catch((err) => console.warn(err));
+          return;
+        }
         const players = {}, now = tref(), next = go === 'next' ? { k: 'd', id: LEVELS3[next3(LEVELS3.indexOf(trackDef(now)))].id } : now.k === 's' ? { ...now, seed: 0 } : now;
         for (const [id, v] of Object.entries(pt.rec.players || {})) if (v) players[id] = { ...v, ready: go !== 'next' && !!v.lob && !!v.ready, lob: true };
         players[kid.id] = { ...meNow(), ready: true, lob: true };
-        live.reset(PN, { track: next, mode: pmode(), players }).catch((err) => console.warn(err));
+        live.reset(PN, { track: next, ...keepOn, players }).catch((err) => console.warn(err));
       });
       show($('menuScreen'), false);
       goLobby();

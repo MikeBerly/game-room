@@ -226,6 +226,7 @@ export function step(run, ix, iy, ev = nothing) {
   if (run.started && run.state === 'play') run.time += dt;
   if (Math.abs(ix) + Math.abs(iy) > 0.02) run.started = true;
   if (b.squash > 0) b.squash = Math.max(0, b.squash - dt * 3);
+  if (run.float) return; // in a bubble (Roll together), until somebody comes
   if (run.wait > 0) { // fell off: back to the last checkpoint in a moment
     run.wait -= dt;
     if (run.wait <= 0) back(run, ev);
