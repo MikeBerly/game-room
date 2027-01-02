@@ -27,7 +27,7 @@ import { Sounds } from './roll3-sound.js';
 
 const TAU = Math.PI * 2, rnd = (a = 1, b = -a) => b + Math.random() * (a - b);
 const PARTY = ['#ff6b4a', '#ffd23f', '#3fa7ff', '#2ec27e', '#ff5fa2', '#8a5cff'];
-const DUST = { toy: '#f6dfb8', sweet: '#fff0f8', snow: '#ffffff', bots: '#e8e4f0', space: '#9fd8ff', dino: '#f3dfae', dream: '#ffffff' };
+const DUST = { toy: '#f6dfb8', sweet: '#fff0f8', snow: '#ffffff', bots: '#e8e4f0', space: '#9fd8ff', dino: '#f3dfae', dream: '#ffffff', dragon: '#ffc58a' };
 const SHARP = [2, 1.6, 1.3, 1.05, 0.85, 0.7]; // dots per px, from the sharpest picture to the fastest
 const FALL = 18;
 
@@ -472,6 +472,7 @@ export class Stage {
       if (run.mode === 'glide' && Math.random() < 0.6) this.bit({ x: b0.x + rnd(0.7), y: b0.y + rnd(0.7), z: b0.z + rnd(0.4) }, { vz: rnd(0.5), s: 0.2, s1: 0.02, c: Math.random() < 0.6 ? '#ffe97a' : '#ffffff', k: 3, r: rnd(3), life: 0.7 });
     }
     if (this.track.theme.fall === 'snow') this.snow(dt);
+    else if (this.track.theme.fall === 'embers') this.embers(dt);
     // the ball drops out of the picture: stay, and watch it go
     if (run.wait > 0) { const b = [run.ball.x, run.ball.y, run.ball.z], k = 1 - Math.exp(-5 * dt); for (let i = 0; i < 3; i++) cam.look[i] += (b[i] - cam.look[i]) * k; this.wipe = smooth((0.3 - run.wait) / 0.26); } else { cam.follow(run, dt, W, H, soft); this.wipe = Math.max(0, this.wipe - dt * 3.4); }
     // how sharp: less so when this iPad can't keep up
@@ -494,7 +495,14 @@ export class Stage {
     if (this.frames > 500) this.easy = this.ms < 17.4;
     return false;
   }
+  /** Sparks that rise from the lava. */
+  embers(dt) {
+    const E = this.cam.eye, wrap = (v, m, r) => (v < m - r ? v + r * 2 : v > m + r ? v - r * 2 : v);
+    if (this.falls !== 'embers' || !this.flakes) { this.falls = 'embers'; this.flakes = Array.from({ length: this.calm ? 14 : 44 }, (_, i) => ({ x: E[0] + rnd(15), y: E[1] + rnd(15), z: E[2] + rnd(9), s: rnd(0.07, 0.03), c: i % 3 ? '#ffb04a' : '#ff7a2a', a: 0.85, k: 0, r: 0, w: rnd(3) })); }
+    for (const p of this.flakes) { p.z += dt * (0.7 + p.s * 14); p.x = wrap(p.x + Math.sin(this.run.clock * 1.3 + p.w) * dt * 0.8, E[0], 15); p.y = wrap(p.y, E[1], 15); p.z = wrap(p.z, E[2], 9); }
+  }
   snow(dt) {
+    if (this.falls !== 'snow') { this.falls = 'snow'; this.flakes = null; }
     const E = this.cam.eye, F = this.flakes ||= Array.from({ length: this.calm ? 24 : 80 }, () => ({ x: E[0] + rnd(15), y: E[1] + rnd(15), z: E[2] + rnd(9), s: rnd(0.075, 0.035), c: '#ffffff', a: 0.9, k: 0, r: 0, w: rnd(3) }));
     const wrap = (v, m, r) => (v < m - r ? v + r * 2 : v > m + r ? v - r * 2 : v);
     for (const p of F) { p.z -= dt * (1.1 + p.s * 10); p.x += Math.sin(this.run.clock + p.w) * dt * 0.5; p.x = wrap(p.x, E[0], 15); p.y = wrap(p.y, E[1], 15); p.z = wrap(p.z, E[2], 9); }

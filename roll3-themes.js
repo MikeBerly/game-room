@@ -60,6 +60,14 @@ export const THEMES = {
     land: { top: '#c8f0b8', rock: '#a894d8' }, pillars: 'post', pillarColors: ['#ff8fd0', '#7fb8ff', '#ffd84a', '#8fe0b8'],
     big: ['mushroom', 'rainbow', 'castle', 'tree', 'crystal', 'balloon'], small: ['flower', 'mushroom', 'crystal', 'bush'], air: ['balloon', 'star'],
   },
+  dragon: { // (sea: lava far below, all around)
+    sky: { top: '#3b2a78', mid: '#ffb27a', low: '#ff7a4a' }, cloud: null, fog: 0.0098, sea: '#ff6a1f',
+    road: { style: 9, a: '#8478a8', b: '#685c8c', side: '#4a3f66', under: '#33294d', rail: '#ff8a3d', railtop: '#ffb35c', edge: '#ffd27a' },
+    pal: { hot: '#ff4d3d', trim: '#ffc93c', post: '#4a3f66', wall: '#d8cfee', steel: '#a9a2c4', wood: '#9a6238', lift: '#2fc2a0', rail: '#ffe2a8', rock: '#8a7a9c', crack: '#b09ad0', crack2: '#c8b6e4', boost: '#ff8a1f', tube: '#ffd0a0' },
+    land: { top: '#7a6a9c', rock: '#4f4370', wet: 1 }, pillars: 'rock', pillarColors: ['#5d5080', '#4f4370'],
+    big: ['spire', 'volcano', 'crystal', 'dragon', 'spire', 'castle', 'crystal'], small: ['crystal', 'torch', 'egg', 'spire', 'torch'], air: ['drake'], fall: 'embers',
+    sunColor: '#ffd0a0', sunPower: 1.08, up: '#d8ccff', down: '#c87a6a',
+  },
 };
 
 const MOODS = {

@@ -17,8 +17,9 @@ const WHEN = {
   snow1: 2.1, snow2: 15.6, snow3: 7.2, snow4: 9.8, snow5: 13.5, snow6: 8.1, bots1: 10.3, bots2: 3.1, bots3: 26.8, bots4: 8, bots5: 3, bots6: 18.5,
   space1: 3, space2: 7.2, space3: 16.5, space4: 26.1, space5: 9.8, space6: 5, dino1: 1.8, dino2: 7.3, dino3: 8.4, dino4: 4.5, dino5: 2.9, dino6: 2.9,
   dream1: 7, dream2: 6.9, dream3: 4.6, dream4: 14, dream5: 32, dream6: 35,
+  dragon1: 2, dragon2: 1.8, dragon3: 3, dragon4: 3, dragon5: 2.5, dragon6: 59,
 };
-const BALL = { toy: 'beach', sweet: 'melon', snow: 'bug', bots: 'bee', space: 'numbers', dino: 'dinoegg', dream: 'beach' };
+const BALL = { toy: 'beach', sweet: 'melon', snow: 'bug', bots: 'bee', space: 'numbers', dino: 'dinoegg', dream: 'beach', dragon: 'beach' };
 
 /** A page that can draw any moment of a level: await page.evaluate(([id, moves, t, w, h, ball]) => shot(...)). */
 export async function studio(browser, url) {

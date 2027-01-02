@@ -8,6 +8,7 @@
 import { Road, Solid, sweep, seeded, lerp, R, PIPE_R } from './roll3-road.js';
 import { KINDS } from './roll3-things.js';
 import { TRICKS, mazeSize, mazeAt } from './roll3-tricks.js';
+import { FIRE } from './roll3-fire.js';
 import { G } from './roll3-sim.js';
 
 export class Builder {
@@ -68,7 +69,7 @@ export class Builder {
 }
 
 // Things to ride on that are put in a gap are level with the road the gap starts from (not halfway up to the other side).
-const LEVEL = new Set(['mover', 'tilt', 'turn', 'log', 'swing', 'bridge', 'dominoes', 'fan', 'spring', 'cannon', 'memory', 'blink']);
+const LEVEL = new Set(['mover', 'tilt', 'turn', 'log', 'swing', 'bridge', 'dominoes', 'fan', 'spring', 'cannon', 'memory', 'blink', 'rafts']);
 
 export function buildLevel(def, theme) {
   const b = new Builder(def, theme).lay(def);
@@ -89,7 +90,7 @@ export function buildLevel(def, theme) {
       f.road = road;
       if (o.dir) { const c = Math.cos((o.dir * Math.PI) / 180), q = Math.sin((o.dir * Math.PI) / 180), { rx, ry, rz, tx, ty, tz } = f; Object.assign(f, { rx: rx * c - tx * q, ry: ry * c - ty * q, rz: rz * c - tz * q, tx: tx * c + rx * q, ty: ty * c + ry * q, tz: tz * c + rz * q }); }
       f.hw = o.hw ?? road.at(s + 0.01).hw;
-      const t = (def.kinds?.[kind] || KINDS[kind] || TRICKS[kind])(o, f, kit), m = t.mid || [0, 0, 0];
+      const t = (def.kinds?.[kind] || KINDS[kind] || TRICKS[kind] || FIRE[kind])(o, f, kit), m = t.mid || [0, 0, 0];
       for (const w of t.bodies || []) {
         // how far the ball's middle can be from the body's and still touch it
         w.reach2 = (Math.max(0.1, ...w.shapes.map((h) => Math.hypot(h.x || 0, h.y || 0, h.z || 0) + (h.k === 'box' ? Math.hypot(h.hx, h.hy, h.hz) : h.k === 'ring' ? h.r + h.t : Math.hypot(h.r, h.k === 'ball' ? 0 : h.l + (h.k === 'cap' ? h.r : 0))))) + R + 0.05) ** 2;
@@ -192,6 +193,16 @@ export const fly = (b, parts, list = [], { land = 12, ...o } = {}) => {
   for (const [at, x = 0, h = 0, what = 'ring'] of list) { const a = s0 + 1 + at - b.s; if (what === 'gem') b.gem(a, x, h + 1); else b.put(what === 'pop' ? 'pop' : 'hoop', a, x, { h: h + 1, r: 1.6 }); }
   return b.go(land, { w: 5 });
 };
+/**
+ * Rows of fire, as text, the nearest first: a letter for each place from left to right. All the same letters burn
+ * together: a and b take turns, c and d come between them, and . is no fire.
+ */
+export const flames = (b, rows, { P = 3, gap = 3.6, before = 6, after = 3, wide = 1.65, w = 5, ...o } = {}) => {
+  rows.forEach((row, i) => [...row].forEach((c, j) => c !== '.' && b.put('vent', before + i * gap, (j - (row.length - 1) / 2) * wide, { P, ph: { a: 0, b: 0.5, c: 0.25, d: 0.75 }[c], quiet: row.slice(0, j).includes(c) })));
+  return b.go(before + (rows.length - 1) * gap + after, { w, ...o });
+};
+/** Rafts that drift over the lava. */
+export const rafts = (b, n = 3, o = {}) => b.put('rafts', 0, 0, { n, ...o }).gap(n * ((o.hy || 1.5) * 2 + (o.gap ?? 0.22)) + 0.1, o.dz || 0);
 /** A ledge beside the road with a gem on it. */
 export const nook = (b, ahead, x, side, len = 4.5) => b.branch(ahead, x, side * 75, -0.02, (q) => q.go(len, { w: 2.2 }).gem(-1, 0), 2.2);
 export { G };

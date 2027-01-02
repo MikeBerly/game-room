@@ -796,6 +796,7 @@ export function rollGame(k) {
         </div>
         <div class="roll-hint hidden"></div>
         <div class="r3-ask hidden" data-r="ask3"></div>
+        <div class="r3-tag hidden" data-r="tag3"><span></span><i></i><b></b></div>
         <button class="roll-big roll-helpme hidden" data-r="helpMe">🛟 Help me</button>
         <div class="roll-race hidden" data-r="race"></div>
         <div class="roll-count hidden" data-r="count"></div>
@@ -1016,7 +1017,7 @@ export function rollGame(k) {
       cam.y = run.ball.y - 7.5;
       cam.z = 5 + run.ball.gz;
       state = 'play';
-      for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'steerScreen', 'helpMe', 'way3', 'ask3']) show($(n), false);
+      for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'steerScreen', 'helpMe', 'way3', 'ask3', 'tag3']) show($(n), false);
       show(hud, true);
       show($('time'), true);
       watchGhosts();
@@ -1158,7 +1159,7 @@ export function rollGame(k) {
       trail = []; confetti = []; rec = []; recT = 0;
       state = 'play';
       use3(true);
-      for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'steerScreen', 'helpMe', 'ask3', 'keys']) show($(n), false);
+      for (const n of ['menuScreen', 'winScreen', 'win3Screen', 'dressScreen', 'steerScreen', 'helpMe', 'ask3', 'tag3', 'keys']) show($(n), false);
       show(hud, true);
       show($('time'), true);
       show($('gems'), true);
@@ -1177,7 +1178,7 @@ export function rollGame(k) {
       if (bank()) backup();
       clearTimeout(peekT);
       state = 'making';
-      for (const n of ['menuScreen', 'win3Screen', 'helpMe', 'ask3']) show($(n), false);
+      for (const n of ['menuScreen', 'win3Screen', 'helpMe', 'ask3', 'tag3']) show($(n), false);
       show(hud, false); show(hintEl, false);
       use3(true);
       maker ||= new Maker(root, {
@@ -1359,6 +1360,18 @@ export function rollGame(k) {
     const recipe = (want) => { const [a, b] = [1, 2, 4].filter((q) => want & q).map((q) => PAINTS[q][0]); return b ? `${a} and ${b} make ${PAINTS[want][0]}` : ''; };
     const sumWords = ([a, b]) => `${WORDS[a] || a} plus ${WORDS[b] || b}`;
     const once3 = (key, words) => { if (!told3.has(key)) { told3.add(key); say(words); } };
+    /** Something is after the ball, out of sight behind it: how close it is. */
+    function tagged() {
+      const el = $('tag3'), th = run.state === 'play' && !run.wait && run.track.things.find((t) => t.chase && t.chase(run.clock, run) > 0 && t.chase(run.clock, run) < t.chaseEnd && run.s < t.chaseEnd + 3);
+      if (th) {
+        const gap = Math.max(0, Math.min(1, (run.s - th.chase(run.clock, run) - 2) / 14));
+        if (el.classList.contains('hidden')) { el.firstChild.textContent = th.face; el.lastChild.textContent = kid.avatar || '🙂'; }
+        el.firstChild.style.left = `${Math.round((1 - gap) * 74)}%`;
+        el.classList.toggle('near', gap < 0.3);
+        show(hintEl, false);
+      }
+      show(el, !!th);
+    }
     const askFor = (html, words) => { $('ask3').innerHTML = html; $('ask3').classList.toggle('r3-words', !!words); show($('ask3'), true); };
     function tricks3(name, d) {
       const Up = (w) => w[0].toUpperCase() + w.slice(1);
@@ -1371,6 +1384,9 @@ export function rollGame(k) {
       else if (name === 'redo') say("Let's try that again!");
       else if (name === 'maze') once3('maze', 'Find the way through!');
       else if (name === 'clouds') { if (!run.help) once3('clouds', 'The clouds come and go. The one you are on waits for you!'); }
+      else if (name === 'flames') { if (!run.help) once3('flames', 'Fire! Wait until it goes out, then roll!'); }
+      else if (name === 'rain') { if (!run.help) once3('rain', 'Fireballs! Stay away from the red rings!'); }
+      else if (name === 'rafts') { if (!run.help) once3('rafts', 'Wait until the raft is right in front of you!'); }
       else if (name === 'wings') { show($('ask3'), false); once3('wings', 'You can fly! Steer through the rings!'); }
       else if (name === 'perfect') say('Every ring! Perfect!');
       else return false;
@@ -1394,7 +1410,7 @@ export function rollGame(k) {
         backup();
         say(n === 3 ? 'You found all 3 gems!' : `A gem! ${n} of 3.`);
       } else if (name === 'key') say('You found the key!');
-      else if (name === 'chase') say('Run!');
+      else if (name === 'chase') { say(d === 'dragon' ? (told3.has('dragon') ? 'Here comes the baby dragon! Roll!' : 'The baby dragon wants to play tag! Roll!') : 'Run!'); told3.add(d); }
       else if (name === 'num') say(WORDS[d] || String(d));
       else if (name === 'ask') {
         askFor(d.sum ? `<b>${d.sum[0]} + ${d.sum[1]}</b>` : `Find <b>${d.want}</b>`);
@@ -1404,7 +1420,7 @@ export function rollGame(k) {
       else if (name === 'finish') {
         state = 'won';
         if (mode !== 'forever') steer.clear(); // (there, the finger keeps steering into the next world)
-        show($('helpMe'), false); show($('ask3'), false); show(hintEl, false);
+        show($('helpMe'), false); show($('ask3'), false); show($('tag3'), false); show(hintEl, false);
         if (mode !== 'forever') k.won?.();
         if (pt.on && mode !== 'forever') partyHome(Math.round(run.time * 10) / 10);
       }
@@ -2234,6 +2250,7 @@ export function rollGame(k) {
         put($('time'), ever ? `🛣️ ${far.team ? teamFar() : farNow()} m` : '⏱ ' + fmt(run.time));
         put($('stars'), `🪙 ${coins3() + (ever ? far.coins : 0)}`);
         put($('gems'), ever ? (far.team ? `❤️ ×${Math.max(0, teamHearts())}` : far.help ? '🛟' : '❤️'.repeat(Math.max(0, far.hearts)) + '🤍'.repeat(3 - Math.max(0, far.hearts))) : `💎 ${run.gems.filter(Boolean).length}/3`);
+        tagged();
         if (run.road === 0) $('way3').firstChild.style.width = `${(Math.min(1, run.s / st.track.finish) * 100).toFixed(1)}%`;
         if (rival && ghosts.includes(rival)) {
           const f = Math.min(run.time / 0.6, rival.way.length - 1), i = Math.floor(f), at = rival.way[i] + ((rival.way[i + 1] ?? st.track.finish) - rival.way[i]) * (f - i);
@@ -2461,7 +2478,7 @@ export function rollGame(k) {
     function toMenu() {
       if (bank()) backup();
       state = 'menu';
-      for (const n of ['winScreen', 'win3Screen', 'dressScreen', 'helpMe', 'ask3']) show($(n), false);
+      for (const n of ['winScreen', 'win3Screen', 'dressScreen', 'helpMe', 'ask3', 'tag3']) show($(n), false);
       show(hud, false); show(hintEl, false);
       const d3 = mode === 'd3' || mode === 'forever';
       world = mode === 'track' || d3 ? track?.def.world || world : 0;

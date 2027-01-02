@@ -106,6 +106,8 @@ const SOUNDS = {
   perfect(s) { [784, 988, 1175, 1568, 1976].forEach((f, i) => { s.tone(f, 0.34, 'triangle', 0.11, 0, i * 0.08); s.tone(f / 2, 0.34, 'sine', 0.06, 0, i * 0.08); }); },
   // obstacles, heard when they are near: v is how loud (0 to 1)
   whoosh(s, v) { s.hiss(0.34, 340, 1.6, 0.16 * v, 'bandpass', 0, 900); },
+  flame(s, v) { s.hiss(0.42, 520, 0.8, 0.26 * v, 'lowpass', 0, 1300); s.tone(120, 0.3, 'sine', 0.12 * v, 70); },
+  fireball(s, v) { s.tone(620, 0.24, 'sine', 0.07 * v, 180); s.hiss(0.2, 420, 0.8, 0.24 * v, 'lowpass', 0.14); },
   stomp(s, v) { s.tone(95, 0.22, 'sine', 0.42 * v, 42); s.hiss(0.12, 240, 0.8, 0.34 * v, 'lowpass'); },
   push(s, v) { s.hiss(0.16, 800, 1.4, 0.13 * v, 'bandpass', 0, 1500); s.tone(180, 0.1, 'triangle', 0.1 * v, 120, 0.05); },
   chomp(s, v) { s.tone(520, 0.05, 'square', 0.05 * v, 300); s.tone(300, 0.08, 'triangle', 0.16 * v, 150, 0.02); },
