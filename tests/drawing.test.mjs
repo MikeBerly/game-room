@@ -36,7 +36,7 @@ test('choices: 3 that are nothing alike, 4, or 8 that belong together; the same 
   assert.ok(promptFor('a', []).word >= 0);
 });
 
-describe('on several iPads', { concurrency: 3 }, () => {
+describe('on several iPads', { concurrency: 2 }, () => {
 const whole = (kids, rounds) => play(`draw & guess with ${kids.length}: a whole game`, { kids, level: { ana: 1, leo: 2, mia: 3 }, start: 'guess' }, async (g) => {
   const drew = [];
   for (let i = 0; i < rounds; i++) {

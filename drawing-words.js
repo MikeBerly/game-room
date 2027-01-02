@@ -80,6 +80,11 @@ export function promptFor(seed, used = []) {
 }
 export const extraOf = (i) => EXTRAS[i] || EXTRAS[0];
 
+/* ---------- a clue, half way through Say it out loud ---------- */
+const CLUES = { animal: 'It’s an animal.', sea: 'It lives in the sea.', bird: 'It can have wings.', bug: 'It’s a creepy-crawly.', dino: 'Think of dinosaurs!', go: 'It takes you places.', fruit: 'It’s a fruit or a vegetable.', treat: 'You can eat it.', sky: 'Look outside, and up!', outside: 'You see it outside.', wear: 'You can wear it or carry it.', thing: 'Look around the house.', play: 'You can play with it.', pretend: 'It’s a bit special.' };
+const BODY = ['tooth', 'ear', 'eye', 'nose', 'hand', 'foot'], MAGIC = ['ghost', 'robot', 'fairy', 'alien', 'wizard', 'clown'], OWN = { seashell: 'You find it on the beach.', egg: 'Something may hatch from it.', fire: 'It’s hot!', 'smiley face': 'It’s happy!', heart: 'It means love.', dragon: 'It’s from a story.', mermaid: 'It’s from a story.', unicorn: 'It’s from a story.' };
+export const clueOf = (n) => { const [w, , f] = wordOf(n); return OWN[w] || (BODY.includes(w) ? 'It’s a part of you.' : MAGIC.includes(w) ? 'It’s somebody from a story.' : CLUES[f] || CLUES.pretend); };
+
 /* ---------- the silly creatures' names ---------- */
 const A = ['Wobble', 'Zig', 'Bumble', 'Snorkel', 'Fluffa', 'Giggle', 'Tumble', 'Sprinkle', 'Boing', 'Waffle', 'Noodle', 'Jelly', 'Hiccup', 'Pickle', 'Twinkle', 'Mumble'];
 const B = ['saurus', 'pus', 'doodle', 'foot', 'bug', 'snout', 'wiggle', 'pants', 'whiskers', 'bottom', 'beast', 'tron', 'fish', 'toes', 'puff', 'bird'];
