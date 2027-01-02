@@ -1,9 +1,9 @@
 // Draw & guess (drawing.js) in the real app, one tab for each child; the tabs share this browser's records, as iPads share Firebase's.
-//   const g = await room(browser, site, { kids: ['ana', 'leo'], open (who is in already), level: { ana: 1 }, ms: { ALL_MS: 5000 }, size, scale, start: a mode, quick })
+//   const g = await room(browser, site, { kids: ['ana', 'leo'], open (who is in already), level: { ana: 1 }, ms: { ALL_MS: 5000 }, size, scale, start: a mode, kind, quick })
 //   g.pads.ana (the tab), g.enter('mia'), g.leave('mia'), await g.rec(), g.drawer(), g.phase('draw'), g.line('ana', [[x, y], …]) (0 to 1), g.said('ana'), g.errors
 import { readFileSync } from 'node:fs';
 const KIDS = { ana: ['Ana', '🦄', '#ec4899'], leo: ['Leo', '🚂', '#3b82f6'], mia: ['Mia', '🦖', '#22c55e'], zoe: ['Zoe', '🌻', '#f97316'] };
-export async function room(browser, site, { kids = ['ana', 'leo'], open = kids, level = {}, ms = {}, size = [1080, 740], scale = 1, start, quick = false } = {}) {
+export async function room(browser, site, { kids = ['ana', 'leo'], open = kids, level = {}, ms = {}, size = [1080, 740], scale = 1, start, kind = 'creature', quick = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: scale, hasTouch: true }), pads = {}, errors = [], group = [...kids].sort().join('+');
   ctx.setDefaultTimeout(20000);
   const board = { kids: kids.map((id) => ({ id, name: KIDS[id][0], avatar: KIDS[id][1], color: KIDS[id][2], sticker: '⭐', jobs: [], prizes: [], wishes: [] })), events: [] };
@@ -39,6 +39,6 @@ export async function room(browser, site, { kids = ['ana', 'leo'], open = kids, 
   // (they have to have heard from each other)
   for (const id of open) for (const o of open) if (o !== id) await pads[id].waitForFunction((n) => [...document.querySelectorAll('.pals *')].some((e) => e.textContent.includes(n) && !/away/.test(e.className + e.textContent)), KIDS[o][0]);
   await g.any().waitForTimeout(150);
-  if (start) { await pads[open[0]].click(`[data-mode="${start}"]`); await g.phase(start === 'guess' ? 'pick' : 'make'); }
+  if (start) { await pads[open[0]].click(`[data-mode="${start}"]`); if (start === 'beast') await pads[open[0]].click(`[data-kind="${kind}"]`); await g.phase(start === 'guess' || start === 'loud' ? 'pick' : 'make'); }
   return g;
 }
