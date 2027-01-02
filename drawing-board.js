@@ -5,10 +5,10 @@
  *   { c, w, p: [x, y, x, y, …], o?, j? }   a line (c: a color or 'rainbow'; o: how far along the rainbow it starts; j: it goes on from the mark before)
  *   { f: 1, c, p: [x, y] }                 the bucket, tipped out there
  *   { s, w, p: [x, y] }                    a stamp (STAMPS)
- * on paper 1000 wide and 750 high (500 for a third of a silly creature). new Paper(canvas).show(marks) paints it; new Pad(box, …) is a
- * paper with everything to draw with. dotsFor(word) and partDots(…) make the dots to trace, which only the child who draws sees.
+ * on paper 1000 wide and 750 high (500 for a third of a creature: drawing-parts.js). new Paper(canvas).show(marks) paints it; new Pad(box, …) is a
+ * paper with everything to draw with. dotsFor(word) makes the dots to trace, which only the child who draws sees.
  */
-import { DG_WORDS, dice, mix } from './drawing-words.js';
+import { DG_WORDS } from './drawing-words.js';
 
 export const INK = ['#1f2937', '#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#8b5a2b', 'rainbow'];
 const NAMES = ['black', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'brown', 'rainbow'], WHITE = '#ffffff';
@@ -54,8 +54,9 @@ function line(g, m) {
 }
 // The bucket. Little gaps in a line don't let it out: it runs on a coarse grid, where lines are a bit thicker than they look.
 function pour(g, m, W, H) {
-  const w = W * S, h = H * S, img = g.getImageData(0, 0, w, h), px = img.data, C = 3, cw = w / C, ch = h / C, n = cw * ch;
+  const w = W * S, h = H * S, img = g.getImageData(0, 0, w, h), px = img.data.slice(), out = img.data, C = 3, cw = w / C, ch = h / C, n = cw * ch;
   const at = (x, y) => (y * w + x) * 4, cx = Math.min(cw - 1, Math.floor((m.p[0] * S) / C)), cy = Math.min(ch - 1, Math.floor((m.p[1] * S) / C)), seed = cy * cw + cx;
+  for (let i = 3; i < px.length; i += 4) if (px[i] < 255) for (let j = 1; j < 4; j++) px[i - j] += ((255 - px[i - j]) * (255 - px[i])) / 255; // (clear paper counts as white)
   const s = at(Math.min(w - 1, Math.round(m.p[0] * S)), Math.min(h - 1, Math.round(m.p[1] * S))), [r0, g0, b0] = [px[s], px[s + 1], px[s + 2]];
   const same = (i) => Math.abs(px[i] - r0) + Math.abs(px[i + 1] - g0) + Math.abs(px[i + 2] - b0) < 80;
   const wall = new Uint8Array(n);
@@ -75,7 +76,7 @@ function pour(g, m, W, H) {
     const i = y * w + x;
     if (!paint[i] && !(x && paint[i - 1]) && !(x < w - 1 && paint[i + 1]) && !paint[i - w] && !paint[i + w]) continue; // (one dot further, under the line's soft edge)
     const t = rain ? tones[Math.floor((x + y) * 0.4) % 360] : c;
-    px[i * 4] = t[0]; px[i * 4 + 1] = t[1]; px[i * 4 + 2] = t[2];
+    out[i * 4] = t[0]; out[i * 4 + 1] = t[1]; out[i * 4 + 2] = t[2]; out[i * 4 + 3] = 255;
   }
   g.putImageData(img, 0, 0);
 }
@@ -84,25 +85,29 @@ function mark(g, m, W, H) {
   if (m.f) return pour(g, m, W, H);
   g.save();
   g.scale(S, S);
+  if (g.clear && m.c === WHITE) g.globalCompositeOperation = 'destination-out';
   if (m.s) { const z = stampSize(m.w); g.translate(m.p[0], m.p[1]); g.scale(z, z); STAMPS[m.s]?.(g); } else line(g, m);
   g.restore();
 }
 const sign = (m) => `${m.c || m.s}|${m.w || 0}|${m.p.length}|${m.p[0]}|${m.p[1]}|${m.p.at(-1)}`;
 export class Paper {
-  constructor(canvas, H = 750) {
+  // clear: see-through paper, with a scene behind it
+  constructor(canvas, H = 750, clear = false) {
     Object.assign(canvas, { width: 1000 * S, height: H * S });
     this.cv = canvas; this.g = canvas.getContext('2d'); this.H = H; this.done = null; this.key = null;
     this.under = document.createElement('canvas'); // everything but the last mark, which may still be growing
     Object.assign(this.under, { width: 1000 * S, height: H * S });
     this.u = this.under.getContext('2d');
+    this.g.clear = this.u.clear = clear;
   }
   show(marks) {
     const list = marks.filter((m) => m?.p?.length), signs = list.map(sign), key = signs.join(' ');
     if (key === this.key) return;
     this.key = key;
     const keep = Math.max(0, list.length - 1);
-    if (!this.done || this.done.length > keep || this.done.some((s, i) => s !== signs[i])) { this.u.fillStyle = WHITE; this.u.fillRect(0, 0, 1000 * S, this.H * S); this.done = []; }
+    if (!this.done || this.done.length > keep || this.done.some((s, i) => s !== signs[i])) { if (this.u.clear) this.u.clearRect(0, 0, 1000 * S, this.H * S); else { this.u.fillStyle = WHITE; this.u.fillRect(0, 0, 1000 * S, this.H * S); } this.done = []; }
     for (let i = this.done.length; i < keep; i++) { mark(this.u, list[i], 1000, this.H); this.done.push(signs[i]); }
+    if (this.g.clear) this.g.clearRect(0, 0, 1000 * S, this.H * S);
     this.g.drawImage(this.under, 0, 0);
     if (list.length) mark(this.g, list.at(-1), 1000, this.H);
   }
@@ -119,7 +124,7 @@ export const unpack = (s) => { try { return JSON.parse(s) || []; } catch { retur
 
 /* ---------- dots to trace ---------- */
 const DOTS = '#7c3aed';
-function dotted(g, p, shut = false) {
+export function dotted(g, p, shut = false) {
   g.save();
   Object.assign(g, { strokeStyle: DOTS, lineWidth: 9, lineCap: 'round', lineJoin: 'round', globalAlpha: 0.6 });
   g.setLineDash([0.1, 21]);
@@ -178,63 +183,6 @@ export function dotsFor(canvas, word) {
   } else paint((b) => { b.font = `${Z * 0.8}px system-ui, "Apple Color Emoji", "Noto Color Emoji", sans-serif`; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillText(pic, Z / 2, Z * 0.53); });
 }
 
-/* ---------- a silly creature's three parts (paper 500 high): where they join, shapes to trace, and a part for whoever went home ---------- */
-export const PART_H = 500;
-const NECK = [430, 570], HIPS = [360, 640], N = NECK, P = HIPS;
-const arc = (cx, cy, rx, ry, from, to, n = 26) => Array.from({ length: n + 1 }, (_, i) => { const a = ((from + ((to - from) * i) / n) * Math.PI) / 180; return [Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry)]; }).flat();
-const both = (p) => { const out = [...p]; for (let i = p.length - 2; i >= 0; i -= 2) out.push(1000 - p[i], p[i + 1]); return out; }; // the same again, mirrored
-// each: { line: [outlines], pour: [x, y], stamps: [[stamp, size, x, y]] }
-const SHAPES = [
-  [ // heads: the neck is at the bottom
-    { line: [[N[0], 500, ...arc(500, 250, 200, 180, 112, 428), N[1], 500], [420, 85, 380, 20], [580, 85, 620, 20]], pour: [500, 250], stamps: [['eye', 32, 425, 220], ['eye', 32, 575, 220], ['smile', 32, 500, 335]] },
-    { line: [both([N[0], 500, N[0], 420, 290, 420, 290, 100, 500, 100]), [500, 100, 500, 35]], pour: [500, 380], stamps: [['eye', 32, 410, 210], ['eye', 32, 590, 210], ['teeth', 32, 500, 330], ['nose', 8, 500, 32]] },
-    { line: [both([N[0], 500, N[0], 425, 320, 370, 285, 250, 290, 50, 400, 135, 500, 125])], pour: [500, 420], stamps: [['eye', 32, 500, 200], ['nose', 16, 500, 290], ['moustache', 32, 500, 350]] },
-  ],
-  [ // middles: neck at the top, hips at the bottom
-    { line: [both([P[0], 500, 300, 400, 270, 250, 330, 110, N[0], 50, N[0], 0]), [285, 200, 190, 130, 110, 60], [715, 200, 810, 130, 890, 60]], pour: [500, 250], stamps: [['spots', 32, 500, 200], ['spots', 32, 500, 360]] },
-    { line: [both([P[0], 500, P[0], 450, 290, 450, 290, 60, N[0], 60, N[0], 0]), [290, 150, 190, 210, 230, 290, 120, 350], [710, 150, 810, 210, 770, 290, 880, 350]], pour: [500, 300], stamps: [['bow', 32, 500, 120], ['star', 32, 500, 290]] },
-    { line: [both([P[0], 500, 210, 390, 190, 220, 320, 80, N[0], 50, N[0], 0]), [200, 260, 60, 190, 90, 330, 215, 370], [800, 260, 940, 190, 910, 330, 785, 370]], pour: [500, 300], stamps: [['heart', 32, 500, 250]] },
-  ],
-  [ // legs: the hips are at the top
-    { line: [both([P[0], 0, P[0], 380, 260, 400, 260, 460, 440, 460, 440, 160, 500, 150])], pour: [500, 80], stamps: [['spots', 16, 400, 260], ['spots', 16, 600, 260]] },
-    { line: [both([P[0], 0, 320, 200, 230, 400, 290, 450, 370, 400, 420, 240, 450, 420, 500, 450])], pour: [500, 120], stamps: [['flower', 16, 500, 130]] },
-    { line: [both([P[0], 0, 250, 330, 500, 330]), arc(350, 400, 62, 62, 0, 360), arc(650, 400, 62, 62, 0, 360)], pour: [500, 180], stamps: [['star', 32, 500, 170], ['spots', 8, 350, 400], ['spots', 8, 650, 400]] },
-  ],
-];
-const shapeOf = (part, seed) => SHAPES[part][Math.floor(dice(`${seed}/shape${part}`)() * 3)];
-/** Where this part has to join on (for everyone), and with `whole` a shape to trace. */
-export function partDots(canvas, part, seed, whole) {
-  Object.assign(canvas, { width: 1000, height: PART_H });
-  const g = canvas.getContext('2d'), tick = (x, y) => { g.strokeStyle = DOTS; g.lineWidth = 12; g.lineCap = 'round'; g.globalAlpha = 0.75; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y ? y - 34 : 34); g.stroke(); };
-  for (const [ends, y] of [[part === 0 ? NECK : part === 1 ? HIPS : null, PART_H], [part === 1 ? NECK : part === 2 ? HIPS : null, 0]]) ends?.forEach((x) => tick(x, y));
-  if (whole) for (const l of shapeOf(part, seed).line) dotted(g, l);
-}
-/** A part drawn by the iPad, for somebody who had to go or whose paper stayed empty. */
-export function robotPart(part, seed) {
-  const sh = shapeOf(part, seed), c = mix(INK.slice(1, 9), dice(`${seed}/c${part}`))[0];
-  return [...sh.line.map((p) => ({ c: INK[0], w: 16, p })), { f: 1, c, p: sh.pour }, ...sh.stamps.map(([s, w, x, y]) => ({ s, w, p: [x, y] }))];
-}
-
-/* ---------- a prize for everybody's picture: whatever it has more of than the others ---------- */
-const PRIZES = [
-  ['🌈', 'Most colorful', (m) => new Set(m.filter((x) => x.c && x.c !== WHITE).map((x) => x.c)).size + m.filter((x) => x.c === 'rainbow').length * 0.5],
-  ['🪣', 'Best coloring in', (m) => m.filter((x) => x.f).length],
-  ['🔍', 'Most little details', (m) => m.filter((x) => !x.f && !x.j).length],
-  ['🐘', 'Biggest and boldest', (m) => { const p = m.flatMap((x) => x.p), xs = p.filter((_, i) => !(i % 2)), ys = p.filter((_, i) => i % 2); return p.length ? ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / 1e5 + 1 : 0; }],
-  ['🎭', 'Funniest extras', (m) => m.filter((x) => x.s).length],
-  ['〰️', 'Best squiggles', (m) => m.reduce((n, x) => n + (x.s || x.f ? 0 : lengthOf(x.p)), 0) / 1000],
-];
-const SPARE = [['🌟', 'Superstar artist'], ['✨', 'Neat and lovely'], ['🎨', 'Most original'], ['👏', 'Wow! What a picture'], ['🥰', 'Cutest picture'], ['🚀', 'Out of this world']];
-/** { id: [emoji, words] } for { id: marks } */
-export function prizes(pics, seed) {
-  const ids = Object.keys(pics).sort(), out = {}, won = new Set(), bids = [];
-  for (const [i, [, , f]] of PRIZES.entries()) { const v = ids.map((id) => f(pics[id])); ids.forEach((id, k) => { const best = Math.max(0, ...v.filter((_, q) => q !== k)); if (v[k] > best) bids.push([v[k] / (best + 0.5), i, id]); }); }
-  for (const [, i, id] of bids.sort((a, b) => b[0] - a[0] || a[1] - b[1])) if (!out[id] && !won.has(i)) { out[id] = PRIZES[i].slice(0, 2); won.add(i); }
-  const spare = mix(SPARE, dice(`${seed}/prize`));
-  for (const id of ids) out[id] ||= spare.pop() || SPARE[0];
-  return out;
-}
-
 /* ---------- paper with everything to draw with ---------- */
 const kept = { ink: 0, size: 1, tool: 'pen', stamp: 'eye' }; // (the same pen in the next round)
 export class Pad {
@@ -243,17 +191,17 @@ export class Pad {
    * same; onGone([i, …]): undone; onClear(from): everything before mark `from` is wiped (undo brings it back). hide: stamps to leave out.
    * join: the paper's edges (0, H) where the next part goes on: a line that starts or stops close to one runs up to it, so the bucket can't leak out there.
    */
-  constructor(box, { H = 750, marks = [], from = 0, onMark = () => {}, onGone = () => {}, onClear = () => {}, hide = [], extra = '', side = '', join = [], every = () => 1000 }) {
+  constructor(box, { H = 750, marks = [], from = 0, onMark = () => {}, onGone = () => {}, onClear = () => {}, hide = [], extra = '', side = '', join = [], every = () => 1000, scene = false }) {
     Object.assign(this, { box, H, join, marks: [...marks], from, wiped: [], onMark, onGone, onClear, every, now: null, timer: null });
     const b = (cls, data, html, label) => `<button class="dw-tool ${cls}" ${data} aria-label="${label}">${html}</button>`;
     box.innerHTML = `<div class="dw-work${H < 700 ? ' wide' : ''}">
       <div class="dw-pens"><div class="dw-inks">${INK.map((c, i) => `<button class="dw-ink" data-ink="${i}" style="background:${c === 'rainbow' ? RAINBOW : c}" aria-label="${NAMES[i]}"></button>`).join('')}</div>
         <div class="dw-sizes">${SIZES.map((w, i) => `<button class="dw-tool dw-size" data-size="${i}" aria-label="${['thin', 'medium', 'thick'][i]}"><i style="width:${w * 0.8 + 3}px;height:${w * 0.8 + 3}px"></i></button>`).join('')}</div></div>
-      <div class="dw-paper" style="--w:1000;--h:${H}"><canvas class="dw-cv"></canvas><canvas class="dw-dots"></canvas></div>
+      <div class="dw-paper" style="--w:1000;--h:${H}">${scene ? '<canvas class="dw-back"></canvas>' : ''}<canvas class="dw-cv"></canvas><canvas class="dw-dots"></canvas></div>
       <div class="dw-side"><div class="dw-tools">${b('', 'data-tool="pen"', '🖍️', 'Draw')}${b('', 'data-tool="fill"', '🪣', 'Fill')}${b('', 'data-tool="stamp"', '👀', 'Stamps')}${b('', 'data-tool="rub"', '🧽', 'Rub out')}${b('', 'data-undo', '↩️', 'Undo')}${b('', 'data-wipe', '🗑️', 'Start again')}${extra}</div>
         <div class="dw-stamps" hidden>${Object.keys(STAMPS).filter((s) => !hide.includes(s)).map((s) => `<button class="dw-tool" data-stamp="${s}" aria-label="${s}"><canvas width="88" height="88"></canvas></button>`).join('')}</div>${side}</div></div>`;
     for (const e of box.querySelectorAll('[data-stamp]')) { const g = e.firstChild.getContext('2d'); g.translate(44, 44); g.scale(34, 34); STAMPS[e.dataset.stamp](g); }
-    this.paper = new Paper(box.querySelector('.dw-cv'), H);
+    this.paper = new Paper(box.querySelector('.dw-cv'), H, scene);
     this.dots = box.querySelector('.dw-dots');
     if (hide.includes(kept.stamp)) kept.stamp = Object.keys(STAMPS).find((q) => !hide.includes(q));
     this.lit();
