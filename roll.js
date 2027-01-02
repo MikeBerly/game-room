@@ -500,6 +500,19 @@ export function stepRun(run, ix, iy, dt, ev = () => {}) {
 export const medalFor = (def, t) => (t == null || !def.medals?.[0] ? 0 : t <= def.medals[0] ? 3 : t <= def.medals[1] ? 2 : 1);
 const MEDAL = ['', '🥉', '🥈', '🥇'];
 
+/**
+ * A player can start Roll Along over (⚙️ Settings, Edit: that puts the time in their `rollFresh`). Scores from before it don't
+ * count any more, on any device: here they go, and the same in the backups, boards and ghosts (`fresh`, `f`: what they belong to).
+ * Roads they built and how they like to steer stay.
+ */
+export function startOver(saved, fresh) {
+  if (!fresh || (saved.fresh || 0) >= fresh) return saved;
+  const { steer, help, world, seen3, roads, ghostPick } = saved;
+  return { ...JSON.parse(JSON.stringify({ steer, help, world, seen3, roads, ghostPick, picked: saved.picked || Object.keys(saved.best || {}).length > 0 || undefined })), fresh }; // (picked: a new iPad still gets their ball from the backup)
+}
+/** Does what was saved (fresh: f) belong to player p's scores of now? */
+const counts4 = (p, f) => (f || 0) >= (p?.rollFresh || 0);
+
 /* ---------- the game on screen ---------- */
 export function rollGame(k) {
   const { app, say, onCleanup, soloShell, playHref, live, others = () => [], esc = (s) => String(s), togetherHref = () => null, hero = null } = k;
@@ -524,7 +537,7 @@ export function rollGame(k) {
     //   made: { [level id]: seconds } best times on built roads that are shared,
     //   champ: { [level id]: 1 } 3D levels where they beat the champion ball (after gold),
     //   far: { date, d, n, s, all } the Forever Road: today's furthest (d), which stretch and where on it, and the best ever }
-    const saved = load();
+    const saved = startOver(load(), kid.rollFresh);
     saved.best = saved.best || {};
     saved.ghost = saved.ghost || {};
     saved.allStars = saved.allStars || {};
@@ -549,6 +562,7 @@ export function rollGame(k) {
         try { saved.ghost = {}; localStorage.setItem(KEY, JSON.stringify(saved)); } catch {}
       }
     };
+    if (saved.fresh && load().fresh !== saved.fresh) keep(); // (just started over)
     const FAR = { n: 17, em: '🌈', name: 'Forever Road' }, MINE = { n: 18, em: '🛠️', name: 'My Roads' }; // (they have their own tabs among the worlds)
     const worldOf3 = (def) => [...WORLDS3, FAR, MINE].find((w) => w.n === def.world);
     // In Dino Valley getting to the end is gold: nobody is timed there.
@@ -579,7 +593,7 @@ export function rollGame(k) {
     const BK = `roll-${kid.id}`;
     let heard = false, pending = false;
     const pack = () => ({
-      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests, done: saved.done, coins: saved.coins, bought: saved.bought, far: saved.far || null, roads: saved.roads, made: saved.made, champ: saved.champ, pace: saved.pace || 0, team: saved.team || 0, cups: saved.cups || 0,
+      best: saved.best, allStars: saved.allStars, dice: saved.dice, daily: saved.daily || null, gems: saved.gems, chests: saved.chests, done: saved.done, coins: saved.coins, bought: saved.bought, far: saved.far || null, roads: saved.roads, made: saved.made, champ: saved.champ, fresh: saved.fresh || 0, pace: saved.pace || 0, team: saved.team || 0, cups: saved.cups || 0,
       picks: { ball: saved.ball, hat: saved.hat, trail: saved.trail, sky: saved.sky, steer: saved.steer || '', help: !!saved.help }, at: Date.now(),
     });
     function absorb(rec) {
@@ -642,8 +656,9 @@ export function rollGame(k) {
     }
     if (live?.shared) {
       const stop = live.watch(BK, (rec) => {
+        if ((rec?.fresh || 0) > (saved.fresh || 0)) return; // (they've started over on another device, and this one hasn't heard: keep out of it)
         heard = true;
-        const { changed, missing } = absorb(rec || {});
+        const { changed, missing } = absorb((rec?.fresh || 0) < (saved.fresh || 0) ? {} : rec || {});
         if (changed) { keep(); if (state === 'menu') renderMenu(); }
         if (missing || pending) { pending = false; backup(); }
       }, () => {});
@@ -653,7 +668,8 @@ export function rollGame(k) {
     const sibs = {};
     if (live?.shared && !RS) {
       for (const o of others(kid)) {
-        const stop = live.watch(`roll-${o.id}`, (rec) => {
+        const stop = live.watch(`roll-${o.id}`, (all) => {
+          const rec = counts4(o, all?.fresh) ? all : null;
           sibs[o.id] = { name: o.name, daily: rec?.daily, best: rec?.best || {}, far: rec?.far };
           if (state === 'menu') renderMenu();
         }, () => {});
@@ -726,7 +742,7 @@ export function rollGame(k) {
       for (const [id, v] of Object.entries(shared)) {
         if (id === kid.id && list.length) continue;
         const p = personOf(id);
-        if (!p || !Array.isArray(v?.g) || !fits(v.g)) continue;
+        if (!p || !counts4(p, v?.f) || !Array.isArray(v?.g) || !fits(v.g)) continue;
         list.push({ id, t: v.t, g: v.g, p, ball: v.ball, hat: v.hat || '' });
       }
       if (rival && mode === 'd3') list.push(rival);
@@ -769,7 +785,7 @@ export function rollGame(k) {
     onCleanup(() => stopShared?.());
     function shareGhost(key, time, g) {
       if (!live?.shared || !key) return;
-      live.update(`rollghost-${key}`, { [kid.id]: { t: time, g, ball: saved.ball, hat: saved.hat || '' } }).catch(() => {});
+      live.update(`rollghost-${key}`, { [kid.id]: { t: time, g, ball: saved.ball, hat: saved.hat || '', ...(saved.fresh ? { f: saved.fresh } : {}) } }).catch(() => {});
     }
     const ghostWords = () => {
       const otherGhosts = ghosts.filter((g) => g.id !== kid.id);

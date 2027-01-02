@@ -169,7 +169,7 @@ const sorted = (list) => Object.values(list || {}).filter((p) => p?.id && p.name
 function savePlayers(list) {
   const rec = { list: Object.fromEntries(list.map((p, i) => [p.id, { ...p, order: i }])), at: Date.now() };
   players = sorted(rec.list);
-  return store.live.reset('players', rec).catch((err) => {
+  return store.live.reset('players', rec).then(() => true).catch((err) => {
     console.error(err);
     toast("⚠️ That change didn't save. Check the internet and try again.");
   });
@@ -367,6 +367,7 @@ function editSheet(p) {
         <div class="avatar-pick">${AVATARS.map((a) => `<button type="button" class="avatar-btn${a === editing.avatar ? ' on' : ''}" data-av="${a}">${a}</button>`).join('')}</div>
         <p class="label">Color</p>
         <div class="swatches">${COLORS.map((c) => `<button type="button" class="swatch-btn${c === editing.color ? ' on' : ''}" data-col="${c}" style="background:${c}" aria-label="Color"></button>`).join('')}</div>
+        ${playerById(p.id) ? '<div class="row"><button type="button" class="btn ghost" data-k="rollover">🟠 Start Roll Along over</button></div>' : ''}
         <div class="row end">
           ${playerById(p.id) ? '<button type="button" class="btn danger" data-k="remove">Remove</button><span class="grow"></span>' : ''}
           <button type="button" class="btn ghost" data-k="no">Cancel</button>
@@ -385,6 +386,12 @@ function editSheet(p) {
         return draw();
       }
       if (k === 'no') return closeModal();
+      if (k === 'rollover') {
+        closeModal();
+        const ok = await confirmDialog(`Start ${p.name}'s Roll Along over?`, `${p.name}'s medals, gems, coins, balls and best times in Roll Along go back to nothing, on every device. Roads ${p.name} built and all other games stay as they are.`, 'Start over', true);
+        if (ok) savePlayers(players.map((x) => (x.id === p.id ? { ...x, rollFresh: Date.now() } : x))).then((saved) => saved && toast(`${p.name} starts Roll Along from the beginning.`));
+        render();
+      }
       if (k === 'remove') {
         closeModal();
         const ok = await confirmDialog(`Remove ${p.name}?`, `${p.name} won't show in the Game Room any more. (Kids from the Sticker Board can be added back, with their game progress, using “Copy from the Sticker Board”.)`, 'Remove', true);
